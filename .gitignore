@@ -1,7 +1,3 @@
-zig-out/
-.zig-cache/
-zig-cache/
-
 CLAUDE.md
 .claude/
 
