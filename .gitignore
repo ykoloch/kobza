@@ -12,3 +12,6 @@ dummy.zig
 dummy.go
 
 zig-pkg/
+
+# Go
+/kobza
