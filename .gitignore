@@ -1,0 +1,14 @@
+zig-out/
+.zig-cache/
+zig-cache/
+
+CLAUDE.md
+.claude/
+
+.idea
+.zed/
+test_doc.txt
+dummy.zig
+dummy.go
+
+zig-pkg/
