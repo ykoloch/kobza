@@ -1,5 +1,7 @@
 package text
 
+import "slices"
+
 type kind int
 
 const (
@@ -71,6 +73,9 @@ func (b *Buffer) String() string {
 	return string(b.Bytes())
 }
 
+// locate returns the number of piece
+// and a positions of an element in the piece
+// where the element is located
 func (b *Buffer) locate(offset int) (int, int) {
 	var i, sum, local int
 	for i = 0; i < len(b.pieces); i++ {
@@ -81,4 +86,35 @@ func (b *Buffer) locate(offset int) (int, int) {
 		sum += b.pieces[i].length
 	}
 	return i, local
+}
+
+func (b *Buffer) Insert(offset int, text []byte) {
+	pNum, location := b.locate(offset)
+	addStart := len(b.add)
+	b.add = append(b.add, text...)
+	newPiece := piece{
+		src:    add,
+		start:  addStart,
+		length: len(text),
+	}
+
+	if location == 0 {
+		b.pieces = slices.Insert(b.pieces, pNum, newPiece)
+	} else {
+		old := b.pieces[pNum]
+		// split through location
+		left := piece{
+			src:    old.src,
+			start:  old.start,
+			length: location,
+		}
+
+		right := piece{
+			src:    old.src,
+			start:  old.start + location,
+			length: old.length - location,
+		}
+
+		b.pieces = slices.Replace(b.pieces, pNum, pNum+1, left, newPiece, right)
+	}
 }
