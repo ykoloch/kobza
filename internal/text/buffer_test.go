@@ -86,3 +86,47 @@ func TestInsertSplitAddPiece(t *testing.T) {
 	require.Equal(t, "hellowoXYZrld", b.String())
 	require.Equal(t, 13, b.Len())
 }
+
+func TestDelete(t *testing.T) {
+	cases := []struct {
+		name       string
+		initial    []byte
+		start, end int
+		want       string
+	}{
+		{"empty range is no-op", []byte("hello"), 2, 2, "hello"},
+		{"whole buffer", []byte("hello"), 0, 5, ""},
+		{"prefix", []byte("hello"), 0, 2, "llo"},
+		{"suffix", []byte("hello"), 3, 5, "hel"},
+		{"middle of one piece", []byte("hello"), 1, 4, "ho"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b := New(c.initial)
+			b.Delete(c.start, c.end)
+			require.Equal(t, c.want, b.String())
+			require.Equal(t, len(c.want), b.Len())
+		})
+	}
+}
+
+// Range starts in one piece and ends in another: both pieces get trimmed,
+// nothing in between survives.
+func TestDeleteAcrossPieces(t *testing.T) {
+	b := New([]byte("helloworld"))
+	b.Insert(5, []byte("XYZ")) // [hello][XYZ][world]
+	b.Delete(3, 10)            // "hel|loXYZwo|rld"
+	require.Equal(t, "helrld", b.String())
+	require.Equal(t, 6, b.Len())
+}
+
+// Range covers exactly one piece, edge to edge. The piece must vanish
+// entirely — no zero-length leftovers in the piece list.
+func TestDeleteWholePiece(t *testing.T) {
+	b := New([]byte("helloworld"))
+	b.Insert(5, []byte("XYZ")) // [hello][XYZ][world]
+	b.Delete(5, 8)
+	require.Equal(t, "helloworld", b.String())
+	require.Len(t, b.pieces, 2)
+}

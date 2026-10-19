@@ -118,3 +118,39 @@ func (b *Buffer) Insert(offset int, text []byte) {
 		b.pieces = slices.Replace(b.pieces, pNum, pNum+1, left, newPiece, right)
 	}
 }
+
+func (b *Buffer) Delete(start, end int) {
+	if start >= end {
+		return
+	}
+
+	startPiece, startLocal := b.locate(start)
+	endPiece, endLocal := b.locate(end)
+
+	keep := make([]piece, 0, 2)
+	// start cuts the [old] piece
+	if startLocal > 0 {
+		old := b.pieces[startPiece]
+		left := piece{
+			src:    old.src,
+			start:  old.start,
+			length: startLocal,
+		}
+		keep = append(keep, left)
+	}
+
+	// endPiece is replaced only if the cut ends inside it
+	upper := endPiece
+	if endLocal > 0 {
+		old := b.pieces[endPiece]
+		right := piece{
+			src:    old.src,
+			start:  old.start + endLocal,
+			length: old.length - endLocal,
+		}
+		keep = append(keep, right)
+		upper++
+	}
+
+	b.pieces = slices.Replace(b.pieces, startPiece, upper, keep...)
+}
