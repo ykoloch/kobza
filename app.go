@@ -32,6 +32,8 @@ func (a *App) Run() {
 			if ev.Rune() == 'q' {
 				return
 			}
+		case nil:
+			return
 		}
 	}
 }
