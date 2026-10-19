@@ -3,6 +3,7 @@ CLAUDE.md
 
 .idea
 .zed/
+.mcp.json
 test_doc.txt
 dummy.zig
 dummy.go
