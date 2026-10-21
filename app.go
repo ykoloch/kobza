@@ -4,10 +4,13 @@ import (
 	"log"
 
 	tcell "github.com/gdamore/tcell/v2"
+
+	"github.com/ykoloch/kobza/internal/text"
 )
 
 type App struct {
 	scr tcell.Screen
+	buf *text.Buffer
 }
 
 func (a *App) Init() {
