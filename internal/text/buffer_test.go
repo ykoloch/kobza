@@ -22,9 +22,9 @@ func TestLocate(t *testing.T) {
 	hello := piece{original, 0, 5}
 	world := piece{add, 0, 5}
 	b := Buffer{
-		[]byte("hello"),
-		[]byte("world"),
-		[]piece{hello, world},
+		original: []byte("hello"),
+		add:      []byte("world"),
+		pieces:   []piece{hello, world},
 	}
 
 	i, l := b.locate(0)
@@ -129,4 +129,86 @@ func TestDeleteWholePiece(t *testing.T) {
 	b.Delete(5, 8)
 	require.Equal(t, "helloworld", b.String())
 	require.Len(t, b.pieces, 2)
+}
+
+// scanLineStarts is the oracle: the slow, obviously-correct full scan.
+// Incremental updates must always agree with it.
+func scanLineStarts(b []byte) []int {
+	starts := []int{0}
+	for i, c := range b {
+		if c == '\n' {
+			starts = append(starts, i+1)
+		}
+	}
+	return starts
+}
+
+func TestNewLineStarts(t *testing.T) {
+	cases := []struct {
+		name    string
+		initial []byte
+		want    []int
+	}{
+		{"empty buffer has one line", nil, []int{0}},
+		{"no newline", []byte("abc"), []int{0}},
+		{"one newline", []byte("ab\ncd"), []int{0, 3}},
+		{"two newlines", []byte("a\nb\nc"), []int{0, 2, 4}},
+		{"trailing newline", []byte("ab\n"), []int{0, 3}},
+		{"empty lines", []byte("\n\n"), []int{0, 1, 2}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b := New(c.initial)
+			require.Equal(t, c.want, b.lineStarts)
+		})
+	}
+}
+
+// All cases start from "ab\ncd" -> lineStarts [0, 3].
+// "shift" cases insert text without '\n': only existing starts move.
+// "new" cases insert text with '\n': starts move AND new ones appear.
+func TestInsertLineStarts(t *testing.T) {
+	cases := []struct {
+		name   string
+		offset int
+		insert string
+		want   []int
+	}{
+		{"shift before line start", 1, "XY", []int{0, 5}},
+		{"shift at buffer start", 0, "XY", []int{0, 5}},
+		{"shift at line start", 3, "XY", []int{0, 3}},
+		{"shift at end", 5, "XY", []int{0, 3}},
+		{"new in middle", 1, "\n", []int{0, 2, 4}},
+		{"new at line start", 3, "x\n", []int{0, 3, 5}},
+		{"new several at end", 5, "\n\n", []int{0, 3, 6, 7}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b := New([]byte("ab\ncd"))
+			b.Insert(c.offset, []byte(c.insert))
+			require.Equal(t, c.want, b.lineStarts)
+			require.Equal(t, scanLineStarts(b.Bytes()), b.lineStarts)
+		})
+	}
+}
+
+// A run of edits checked against the oracle after every step.
+func TestInsertLineStartsSequential(t *testing.T) {
+	b := New(nil)
+	edits := []struct {
+		offset int
+		text   string
+	}{
+		{0, "hello"},
+		{5, "\nworld"},
+		{0, "// top\n"},
+		{7, "\n\n"},
+		{12, "X\nY"},
+	}
+	for _, e := range edits {
+		b.Insert(e.offset, []byte(e.text))
+		require.Equal(t, scanLineStarts(b.Bytes()), b.lineStarts, "after Insert(%d, %q)", e.offset, e.text)
+	}
 }

@@ -1,6 +1,9 @@
 package text
 
-import "slices"
+import (
+	"bytes"
+	"slices"
+)
 
 type kind int
 
@@ -16,9 +19,10 @@ type piece struct {
 }
 
 type Buffer struct {
-	original []byte
-	add      []byte
-	pieces   []piece
+	original   []byte
+	add        []byte
+	pieces     []piece
+	lineStarts []int
 }
 
 func New(b []byte) *Buffer {
@@ -35,6 +39,15 @@ func New(b []byte) *Buffer {
 		buf.pieces = []piece{p}
 	} else {
 		buf.pieces = make([]piece, 0)
+	}
+
+	// build lines starts
+	nCount := bytes.Count(b, []byte{'\n'})
+	buf.lineStarts = make([]int, 1, nCount+1)
+	for i, c := range b {
+		if c == '\n' {
+			buf.lineStarts = append(buf.lineStarts, i+1)
+		}
 	}
 
 	return buf
@@ -117,6 +130,29 @@ func (b *Buffer) Insert(offset int, text []byte) {
 
 		b.pieces = slices.Replace(b.pieces, pNum, pNum+1, left, newPiece, right)
 	}
+	// modify lines starts
+	// pos is the first element >= offset
+	pos, found := slices.BinarySearch(b.lineStarts, offset)
+
+	// idx is where to shift lines starts
+	idx := pos
+	if found {
+		idx = pos + 1
+	}
+	tail := b.lineStarts[idx:]
+	for i, num := range tail {
+		tail[i] = num + len(text)
+	}
+
+	// manage '\n's from the inserted text
+	nCount := bytes.Count(text, []byte{'\n'})
+	newStarts := make([]int, 0, nCount)
+	for i, c := range text {
+		if c == '\n' {
+			newStarts = append(newStarts, offset+i+1)
+		}
+	}
+	b.lineStarts = slices.Insert(b.lineStarts, idx, newStarts...)
 }
 
 func (b *Buffer) Delete(start, end int) {
