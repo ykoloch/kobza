@@ -21,12 +21,13 @@ func newScreen(t *testing.T, w, h int) tcell.SimulationScreen {
 }
 
 // rows reads the screen back as one string per row, trailing blanks trimmed.
-func rows(scr tcell.Screen) []string {
+// Reading starts at column `from`, so text tests can skip the gutter.
+func rows(scr tcell.Screen, from int) []string {
 	w, h := scr.Size()
 	out := make([]string, h)
 	for y := range h {
 		var sb strings.Builder
-		for x := range w {
+		for x := from; x < w; x++ {
 			r, _, _, _ := scr.GetContent(x, y)
 			sb.WriteRune(r)
 		}
@@ -58,7 +59,7 @@ func TestDraw(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 10, 3)
 			Draw(scr, text.New([]byte(c.content)))
-			require.Equal(t, c.want, rows(scr))
+			require.Equal(t, c.want, rows(scr, gutterWidth))
 		})
 	}
 }
@@ -69,5 +70,17 @@ func TestDrawClearsPreviousFrame(t *testing.T) {
 	scr := newScreen(t, 10, 3)
 	Draw(scr, text.New([]byte("hello\nworld")))
 	Draw(scr, text.New([]byte("hi")))
-	require.Equal(t, []string{"hi", "", ""}, rows(scr))
+	require.Equal(t, []string{"hi", "", ""}, rows(scr, gutterWidth))
+}
+
+// Text never lands in the gutter, whatever the content.
+func TestDrawGutterIsEmpty(t *testing.T) {
+	scr := newScreen(t, 10, 3)
+	Draw(scr, text.New([]byte("ab\n\tc\nпривет")))
+	for y := range 3 {
+		for x := range gutterWidth {
+			r, _, _, _ := scr.GetContent(x, y)
+			require.Equal(t, ' ', r, "gutter cell (%d,%d)", x, y)
+		}
+	}
 }

@@ -6,8 +6,11 @@ import (
 	"github.com/ykoloch/kobza/internal/text"
 )
 
-// todo: config
-const tabWidth = 4
+const (
+	// todo: config
+	tabWidth    = 4
+	gutterWidth = 1
+)
 
 func Draw(scr tcell.Screen, buf *text.Buffer) {
 	scr.Clear()
@@ -31,7 +34,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer) {
 			return
 		}
 
-		scr.SetContent(x, y, r, nil, tcell.StyleDefault)
+		scr.SetContent(x+gutterWidth, y, r, nil, tcell.StyleDefault)
 		x++
 	}
 }
