@@ -62,3 +62,12 @@ func TestDraw(t *testing.T) {
 		})
 	}
 }
+
+// Each frame is drawn from scratch: cells from the previous frame that the
+// new one doesn't cover must not survive.
+func TestDrawClearsPreviousFrame(t *testing.T) {
+	scr := newScreen(t, 10, 3)
+	Draw(scr, text.New([]byte("hello\nworld")))
+	Draw(scr, text.New([]byte("hi")))
+	require.Equal(t, []string{"hi", "", ""}, rows(scr))
+}

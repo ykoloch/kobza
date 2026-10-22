@@ -10,6 +10,7 @@ import (
 const tabWidth = 4
 
 func Draw(scr tcell.Screen, buf *text.Buffer) {
+	scr.Clear()
 	_, height := scr.Size()
 	var x, y int
 

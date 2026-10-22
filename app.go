@@ -37,6 +37,9 @@ func (a *App) Run() {
 			if ev.Rune() == 'q' {
 				return
 			}
+		case *tcell.EventResize:
+			// N.B. - expensive, according to tcell docs
+			a.scr.Sync()
 		case nil:
 			return
 		}
