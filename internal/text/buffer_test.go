@@ -212,3 +212,54 @@ func TestInsertLineStartsSequential(t *testing.T) {
 		require.Equal(t, scanLineStarts(b.Bytes()), b.lineStarts, "after Insert(%d, %q)", e.offset, e.text)
 	}
 }
+
+// All cases start from "ab\ncd\nef" -> lineStarts [0, 3, 6].
+//
+//	a b \n c d \n e f
+//	0 1 2  3 4 5  6 7
+func TestDeleteLineStarts(t *testing.T) {
+	cases := []struct {
+		name       string
+		start, end int
+		want       []int
+	}{
+		{"inside a line shifts the rest", 0, 1, []int{0, 2, 5}},
+		{"deleting a newline joins lines", 2, 3, []int{0, 5}},
+		{"start of line survives", 3, 4, []int{0, 3, 5}},
+		{"whole line", 3, 6, []int{0, 3}},
+		{"across several lines", 1, 7, []int{0}},
+		{"to the end", 5, 8, []int{0, 3}},
+		{"everything", 0, 8, []int{0}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b := New([]byte("ab\ncd\nef"))
+			b.Delete(c.start, c.end)
+			require.Equal(t, c.want, b.lineStarts)
+			require.Equal(t, scanLineStarts(b.Bytes()), b.lineStarts)
+		})
+	}
+}
+
+// Inserts and deletes interleaved, checked against the oracle after every step.
+func TestEditLineStartsSequential(t *testing.T) {
+	b := New([]byte("package main\n\nfunc main() {\n}\n"))
+
+	check := func(step string) {
+		t.Helper()
+		require.Equal(t, scanLineStarts(b.Bytes()), b.lineStarts, "after %s -> %q", step, b.String())
+	}
+
+	b.Insert(27, []byte("\n\tprintln(1)\n\tprintln(2)"))
+	check("insert two println lines")
+	b.Delete(13, 14)
+	check("join the blank line")
+	b.Delete(26, 38)
+	check(`drop "\n\tprintln(1)"`)
+	require.Equal(t, "package main\nfunc main() {\n\tprintln(2)\n}\n", b.String())
+	b.Insert(0, []byte("// header\n"))
+	check("insert header line")
+	b.Delete(0, b.Len())
+	check("delete everything")
+}

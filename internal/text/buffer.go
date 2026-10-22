@@ -101,6 +101,18 @@ func (b *Buffer) locate(offset int) (int, int) {
 	return i, local
 }
 
+// firstStartAfter returns the index in lineStarts
+// of the first line start strictly greater than offset
+func (b *Buffer) firstStartAfter(offset int) int {
+	// pos is the first element >= offset
+	pos, found := slices.BinarySearch(b.lineStarts, offset)
+	if found {
+		// a line starting exactly at offset is not "after" it
+		return pos + 1
+	}
+	return pos
+}
+
 func (b *Buffer) Insert(offset int, text []byte) {
 	pNum, location := b.locate(offset)
 	addStart := len(b.add)
@@ -131,14 +143,8 @@ func (b *Buffer) Insert(offset int, text []byte) {
 		b.pieces = slices.Replace(b.pieces, pNum, pNum+1, left, newPiece, right)
 	}
 	// modify lines starts
-	// pos is the first element >= offset
-	pos, found := slices.BinarySearch(b.lineStarts, offset)
-
 	// idx is where to shift lines starts
-	idx := pos
-	if found {
-		idx = pos + 1
-	}
+	idx := b.firstStartAfter(offset)
 	tail := b.lineStarts[idx:]
 	for i, num := range tail {
 		tail[i] = num + len(text)
@@ -189,4 +195,15 @@ func (b *Buffer) Delete(start, end int) {
 	}
 
 	b.pieces = slices.Replace(b.pieces, startPiece, upper, keep...)
+
+	// modify lines starts
+	// [lo:hi] lost their '\n', [hi:] lie after the cut
+	lo := b.firstStartAfter(start)
+	hi := b.firstStartAfter(end)
+	// shift first: hi is still valid before the removal
+	tail := b.lineStarts[hi:]
+	for i, num := range tail {
+		tail[i] = num - (end - start)
+	}
+	b.lineStarts = slices.Delete(b.lineStarts, lo, hi)
 }
