@@ -263,3 +263,62 @@ func TestEditLineStartsSequential(t *testing.T) {
 	b.Delete(0, b.Len())
 	check("delete everything")
 }
+
+// collectLines drains b.Lines(from) into strings, checking on the way that
+// line numbers start at `from` and go up by one.
+func collectLines(t *testing.T, b *Buffer, from int) []string {
+	t.Helper()
+	var out []string
+	for n, line := range b.Lines(from) {
+		require.Equal(t, from+len(out), n, "line numbers must be from, from+1, ...")
+		out = append(out, string(line))
+	}
+	return out
+}
+
+func TestLines(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		from    int
+		want    []string
+	}{
+		{"empty buffer is one empty line", "", 0, []string{""}},
+		{"no newline", "ab", 0, []string{"ab"}},
+		{"newline is not part of the line", "ab\ncd", 0, []string{"ab", "cd"}},
+		{"trailing newline opens an empty last line", "ab\n", 0, []string{"ab", ""}},
+		{"only newlines", "\n\n", 0, []string{"", "", ""}},
+		{"from the middle", "a\nb\nc", 1, []string{"b", "c"}},
+		{"from the last line", "a\nb\nc", 2, []string{"c"}},
+		{"from past the end yields nothing", "a\nb\nc", 3, nil},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, collectLines(t, New([]byte(c.content)), c.from))
+		})
+	}
+}
+
+// Lines must reflect edits, not the original file.
+func TestLinesAfterEdits(t *testing.T) {
+	b := New([]byte("ab\ncd"))
+	b.Insert(2, []byte("X\nY")) // "abX\nY\ncd"
+	b.Delete(0, 1)              // "bX\nY\ncd"
+	require.Equal(t, []string{"bX", "Y", "cd"}, collectLines(t, b, 0))
+}
+
+// A break in the caller's loop makes yield return false; the iterator must
+// stop right there. If it calls yield again, Go panics:
+// "range function continued iteration after function for loop body returned false".
+func TestLinesBreak(t *testing.T) {
+	b := New([]byte("a\nb\nc"))
+	var got []string
+	for _, line := range b.Lines(0) {
+		got = append(got, string(line))
+		if len(got) == 2 {
+			break
+		}
+	}
+	require.Equal(t, []string{"a", "b"}, got)
+}

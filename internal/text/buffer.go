@@ -2,6 +2,7 @@ package text
 
 import (
 	"bytes"
+	"iter"
 	"slices"
 )
 
@@ -206,4 +207,26 @@ func (b *Buffer) Delete(start, end int) {
 		tail[i] = num - (end - start)
 	}
 	b.lineStarts = slices.Delete(b.lineStarts, lo, hi)
+}
+
+// Lines is an iterator that returns a pair of values:
+// a line's number and this line's content
+func (b *Buffer) Lines(from int) iter.Seq2[int, []byte] {
+	return func(yield func(int, []byte) bool) {
+		// don't try to modify stuff that is taken from outside the closure
+		// snapshot is taken when "range" runs
+		data := b.Bytes()
+		for n := from; n < len(b.lineStarts); n++ {
+			start := b.lineStarts[n]
+			var end int
+			if (n + 1) < len(b.lineStarts) {
+				end = b.lineStarts[n+1] - 1 // -1 to drop the trailing '\n'
+			} else {
+				end = len(data)
+			}
+			if !yield(n, data[start:end]) {
+				return
+			}
+		}
+	}
 }
