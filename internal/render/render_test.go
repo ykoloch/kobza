@@ -46,6 +46,12 @@ func TestDraw(t *testing.T) {
 		{"empty line", "a\n\nb", []string{"a", "", "b"}},
 		{"cyrillic is one cell per rune", "привет", []string{"привет", "", ""}},
 		{"clipped at bottom edge", "a\nb\nc\nd", []string{"a", "b", "c"}},
+		// tabs: tab width 4, a tab jumps to the NEXT multiple of 4
+		{"tab at line start", "\tx", []string{"    x", "", ""}},
+		{"tab mid stop", "ab\tc", []string{"ab  c", "", ""}},
+		{"tab exactly on stop", "abcd\te", []string{"abcd    e", "", ""}},
+		{"two tabs", "\t\tx", []string{"        x", "", ""}},
+		{"tab does not leak to next line", "\tx\ny", []string{"    x", "y", ""}},
 	}
 
 	for _, c := range cases {

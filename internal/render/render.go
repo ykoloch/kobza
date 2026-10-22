@@ -6,6 +6,9 @@ import (
 	"github.com/ykoloch/kobza/internal/text"
 )
 
+// todo: config
+const tabWidth = 4
+
 func Draw(scr tcell.Screen, buf *text.Buffer) {
 	_, height := scr.Size()
 	var x, y int
@@ -17,6 +20,12 @@ func Draw(scr tcell.Screen, buf *text.Buffer) {
 			// skip '\n' itself, continue to the start of the next line
 			continue
 		}
+
+		if r == '\t' {
+			x = (x/tabWidth + 1) * tabWidth
+			continue
+		}
+
 		if y >= height {
 			return
 		}
