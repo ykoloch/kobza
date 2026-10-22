@@ -5,6 +5,7 @@ import (
 
 	tcell "github.com/gdamore/tcell/v2"
 
+	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
 )
 
@@ -27,6 +28,7 @@ func (a *App) Init() {
 
 func (a *App) Run() {
 	for {
+		render.Draw(a.scr, a.buf)
 		a.scr.Show()
 
 		ev := a.scr.PollEvent()
