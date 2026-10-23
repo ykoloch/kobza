@@ -7,34 +7,34 @@ import (
 )
 
 const (
-	// todo: config
-	tabWidth    = 4
-	gutterWidth = 1
+	tabWidth  = 4 // todo: config
+	signWidth = 1
 )
 
 func Draw(scr tcell.Screen, buf *text.Buffer) {
 	scr.Clear()
 	_, height := scr.Size()
-	var x, y int
 
-	for _, r := range buf.String() {
-		if r == '\n' {
-			x = 0
-			y++
-			// skip '\n' itself, continue to the start of the next line
-			continue
+	row := 0
+	for n, line := range buf.Lines(0) {
+		if n >= height {
+			break
 		}
+		row = n + 1
 
-		if r == '\t' {
-			x = (x/tabWidth + 1) * tabWidth
-			continue
+		// each line starts at 0
+		x := 0
+
+		for _, r := range string(line) {
+			if r == '\t' {
+				x = (x/tabWidth + 1) * tabWidth
+				continue
+			}
+			scr.SetContent(x+signWidth, n, r, nil, tcell.StyleDefault)
+			x++
 		}
-
-		if y >= height {
-			return
-		}
-
-		scr.SetContent(x+gutterWidth, y, r, nil, tcell.StyleDefault)
-		x++
+	}
+	if row < height {
+		scr.SetContent(signWidth, row, '~', nil, tcell.StyleDefault)
 	}
 }

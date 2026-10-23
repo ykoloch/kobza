@@ -59,7 +59,7 @@ func TestDraw(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 10, 3)
 			Draw(scr, text.New([]byte(c.content)))
-			require.Equal(t, c.want, rows(scr, gutterWidth))
+			require.Equal(t, c.want, rows(scr, signWidth))
 		})
 	}
 }
@@ -70,7 +70,7 @@ func TestDrawClearsPreviousFrame(t *testing.T) {
 	scr := newScreen(t, 10, 3)
 	Draw(scr, text.New([]byte("hello\nworld")))
 	Draw(scr, text.New([]byte("hi")))
-	require.Equal(t, []string{"hi", "", ""}, rows(scr, gutterWidth))
+	require.Equal(t, []string{"hi", "", ""}, rows(scr, signWidth))
 }
 
 // Text never lands in the gutter, whatever the content.
@@ -78,7 +78,7 @@ func TestDrawGutterIsEmpty(t *testing.T) {
 	scr := newScreen(t, 10, 3)
 	Draw(scr, text.New([]byte("ab\n\tc\nпривет")))
 	for y := range 3 {
-		for x := range gutterWidth {
+		for x := range signWidth {
 			r, _, _, _ := scr.GetContent(x, y)
 			require.Equal(t, ' ', r, "gutter cell (%d,%d)", x, y)
 		}
