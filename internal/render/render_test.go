@@ -62,7 +62,7 @@ func TestDraw(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)))
+			Draw(scr, text.New([]byte(c.content)), 0)
 			require.Equal(t, c.want, rows(scr, textCol))
 		})
 	}
@@ -72,8 +72,8 @@ func TestDraw(t *testing.T) {
 // new one doesn't cover must not survive.
 func TestDrawClearsPreviousFrame(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("hello\nworld")))
-	Draw(scr, text.New([]byte("hi")))
+	Draw(scr, text.New([]byte("hello\nworld")), 0)
+	Draw(scr, text.New([]byte("hi")), 0)
 	require.Equal(t, []string{"hi", "", ""}, rows(scr, textCol))
 }
 
@@ -104,8 +104,44 @@ func TestDrawGutter(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, c.height)
-			Draw(scr, text.New([]byte(c.content)))
+			Draw(scr, text.New([]byte(c.content)), 0)
 			require.Equal(t, c.want, rows(scr, 0))
+		})
+	}
+}
+
+// The terminal cursor lands on the cell of the cursor's byte offset.
+// ASCII only for now: here one byte is one cell, so the column in bytes
+// equals the column on screen. Tabs and multi-byte runes come next.
+func TestDrawCursor(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		cursor  int
+		wantX   int
+		wantY   int
+	}{
+		{"empty buffer", "", 0, textCol, 0},
+		{"start of buffer", "abc", 0, textCol, 0},
+		{"middle of a line", "abc", 1, textCol + 1, 0},
+		// offset 3 is past the last byte: the cell right after the text
+		{"end of buffer", "abc", 3, textCol + 3, 0},
+		// offset 2 is the '\n' itself: it has no glyph, but the block
+		// still sits on its cell, right after the last character
+		{"on the newline", "ab\ncd", 2, textCol + 2, 0},
+		// offset 3 is the first byte of line 1: column resets to 0
+		{"start of second line", "ab\ncd", 3, textCol, 1},
+		{"middle of second line", "ab\ncd", 4, textCol + 1, 1},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, 20, 3)
+			Draw(scr, text.New([]byte(c.content)), c.cursor)
+			x, y, visible := scr.GetCursor()
+			require.True(t, visible)
+			require.Equal(t, c.wantX, x, "x")
+			require.Equal(t, c.wantY, y, "y")
 		})
 	}
 }
