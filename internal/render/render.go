@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	tabWidth  = 4 // todo: config
-	signWidth = 1
+	tabWidth     = 4 // todo: config
+	signWidth    = 1
+	footerHeight = 2
 )
 
 func Draw(scr tcell.Screen, buf *text.Buffer) {
