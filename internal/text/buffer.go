@@ -230,3 +230,9 @@ func (b *Buffer) Lines(from int) iter.Seq2[int, []byte] {
 		}
 	}
 }
+
+// LineCount returns the number
+// of lines in the buffer
+func (b *Buffer) LineCount() int {
+	return len(b.lineStarts)
+}

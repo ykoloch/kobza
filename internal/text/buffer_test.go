@@ -322,3 +322,32 @@ func TestLinesBreak(t *testing.T) {
 	}
 	require.Equal(t, []string{"a", "b"}, got)
 }
+
+// LineCount must agree with what Lines yields, including after edits.
+func TestLineCount(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		want    int
+	}{
+		{"empty buffer is one line", "", 1},
+		{"no newline", "ab", 1},
+		{"one newline", "ab\ncd", 2},
+		{"trailing newline adds an empty line", "ab\n", 2},
+		{"only newlines", "\n\n", 3},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b := New([]byte(c.content))
+			require.Equal(t, c.want, b.LineCount())
+			require.Len(t, collectLines(t, b, 0), b.LineCount())
+		})
+	}
+
+	b := New([]byte("ab\ncd"))
+	b.Insert(2, []byte("\n\n"))
+	require.Equal(t, 4, b.LineCount())
+	b.Delete(0, b.Len())
+	require.Equal(t, 1, b.LineCount())
+}
