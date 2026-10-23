@@ -1,6 +1,9 @@
 package render
 
 import (
+	"fmt"
+	"strconv"
+
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/ykoloch/kobza/internal/text"
@@ -12,6 +15,12 @@ const (
 )
 
 func Draw(scr tcell.Screen, buf *text.Buffer) {
+	// calculate space required for lines numbers
+	numLinesWidth := len(strconv.Itoa(buf.LineCount()))
+
+	// the screen column where text starts with an empty separator
+	textLeft := signWidth + numLinesWidth + 1
+
 	scr.Clear()
 	_, height := scr.Size()
 
@@ -22,6 +31,12 @@ func Draw(scr tcell.Screen, buf *text.Buffer) {
 		}
 		row = n + 1
 
+		// draw lines numbers
+		num := fmt.Sprintf("%*d", numLinesWidth, n+1)
+		for i, c := range num {
+			scr.SetContent(signWidth+i, n, c, nil, tcell.StyleDefault)
+		}
+
 		// each line starts at 0
 		x := 0
 
@@ -30,7 +45,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer) {
 				x = (x/tabWidth + 1) * tabWidth
 				continue
 			}
-			scr.SetContent(x+signWidth, n, r, nil, tcell.StyleDefault)
+			scr.SetContent(x+textLeft, n, r, nil, tcell.StyleDefault)
 			x++
 		}
 	}

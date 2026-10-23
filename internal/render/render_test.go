@@ -36,6 +36,10 @@ func rows(scr tcell.Screen, from int) []string {
 	return out
 }
 
+// textCol is where text starts in TestDraw: every buffer there has fewer than
+// 10 lines, so the numbers column is 1 wide -> sign + 1 digit + space.
+const textCol = signWidth + 1 + 1
+
 func TestDraw(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -57,9 +61,9 @@ func TestDraw(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			scr := newScreen(t, 10, 3)
+			scr := newScreen(t, 20, 3)
 			Draw(scr, text.New([]byte(c.content)))
-			require.Equal(t, c.want, rows(scr, signWidth))
+			require.Equal(t, c.want, rows(scr, textCol))
 		})
 	}
 }
@@ -67,20 +71,41 @@ func TestDraw(t *testing.T) {
 // Each frame is drawn from scratch: cells from the previous frame that the
 // new one doesn't cover must not survive.
 func TestDrawClearsPreviousFrame(t *testing.T) {
-	scr := newScreen(t, 10, 3)
+	scr := newScreen(t, 20, 3)
 	Draw(scr, text.New([]byte("hello\nworld")))
 	Draw(scr, text.New([]byte("hi")))
-	require.Equal(t, []string{"hi", "", ""}, rows(scr, signWidth))
+	require.Equal(t, []string{"hi", "", ""}, rows(scr, textCol))
 }
 
-// Text never lands in the gutter, whatever the content.
-func TestDrawGutterIsEmpty(t *testing.T) {
-	scr := newScreen(t, 10, 3)
-	Draw(scr, text.New([]byte("ab\n\tc\nпривет")))
-	for y := range 3 {
-		for x := range signWidth {
-			r, _, _, _ := scr.GetContent(x, y)
-			require.Equal(t, ' ', r, "gutter cell (%d,%d)", x, y)
-		}
+// Whole rows, gutter included: [sign][numbers][space][text].
+// Numbers are 1-based and right-aligned to the widest one; a single "~"
+// marks the row right after the last line, in the numbers column.
+func TestDrawGutter(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		height  int
+		want    []string
+	}{
+		{"empty buffer", "", 3, []string{" 1", " ~", ""}},
+		{"numbers and tilde", "a\nb", 4, []string{" 1 a", " 2 b", " ~", ""}},
+		{"no tilde when the end is off screen", "a\nb\nc\nd", 3, []string{" 1 a", " 2 b", " 3 c"}},
+		{"tilde on the last screen row", "a\nb", 3, []string{" 1 a", " 2 b", " ~"}},
+		{
+			"numbers right-aligned to the widest", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj", 12,
+			[]string{
+				"  1 a", "  2 b", "  3 c", "  4 d", "  5 e",
+				"  6 f", "  7 g", "  8 h", "  9 i", " 10 j",
+				" ~", "",
+			},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, 20, c.height)
+			Draw(scr, text.New([]byte(c.content)))
+			require.Equal(t, c.want, rows(scr, 0))
+		})
 	}
 }
