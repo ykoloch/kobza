@@ -351,3 +351,33 @@ func TestLineCount(t *testing.T) {
 	b.Delete(0, b.Len())
 	require.Equal(t, 1, b.LineCount())
 }
+
+// "ab\ncd\n\nef" -> lineStarts [0, 3, 6, 7]
+//
+//	a b \n c d \n \n e f
+//	0 1 2  3 4 5  6  7 8   (Len = 9)
+func TestPosition(t *testing.T) {
+	cases := []struct {
+		name      string
+		offset    int
+		line, col int
+	}{
+		{"buffer start", 0, 0, 0},
+		{"inside first line", 1, 0, 1},
+		{"the newline belongs to its line", 2, 0, 2},
+		{"start of a line", 3, 1, 0},
+		{"end of a line (on its newline)", 5, 1, 2},
+		{"empty line", 6, 2, 0},
+		{"last line", 8, 3, 1},
+		{"one past the last byte is valid", 9, 3, 2},
+	}
+
+	b := New([]byte("ab\ncd\n\nef"))
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			line, col := b.Position(c.offset)
+			require.Equal(t, c.line, line, "line")
+			require.Equal(t, c.col, col, "col")
+		})
+	}
+}

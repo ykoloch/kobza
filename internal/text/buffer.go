@@ -236,3 +236,10 @@ func (b *Buffer) Lines(from int) iter.Seq2[int, []byte] {
 func (b *Buffer) LineCount() int {
 	return len(b.lineStarts)
 }
+
+// Position returns the row of offset and its column
+// within that line, in bytes (not screen columns)
+func (b *Buffer) Position(offset int) (row, col int) {
+	row = b.firstStartAfter(offset) - 1
+	return row, offset - b.lineStarts[row]
+}
