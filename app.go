@@ -25,6 +25,8 @@ func (a *App) Init() {
 	if err = a.scr.Init(); err != nil {
 		log.Fatal(err)
 	}
+
+	a.scr.SetCursorStyle(tcell.CursorStyleSteadyBlock)
 }
 
 func (a *App) Run() {
