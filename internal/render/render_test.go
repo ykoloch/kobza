@@ -111,8 +111,8 @@ func TestDrawGutter(t *testing.T) {
 }
 
 // The terminal cursor lands on the cell of the cursor's byte offset.
-// ASCII only for now: here one byte is one cell, so the column in bytes
-// equals the column on screen. Tabs and multi-byte runes come next.
+// Byte offsets map to screen cells: a tab spans up to tabWidth cells and a
+// multi-byte rune takes one, so the byte column is not the screen column.
 func TestDrawCursor(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -132,6 +132,19 @@ func TestDrawCursor(t *testing.T) {
 		// offset 3 is the first byte of line 1: column resets to 0
 		{"start of second line", "ab\ncd", 3, textCol, 1},
 		{"middle of second line", "ab\ncd", 4, textCol + 1, 1},
+		// tabs: on a tab the cursor sits on the first cell of its span,
+		// past a tab it sits after the whole span
+		{"on a tab at line start", "\tx", 0, textCol, 0},
+		{"after a tab", "\tx", 1, textCol + 4, 0},
+		{"on a tab mid stop", "ab\tc", 2, textCol + 2, 0},
+		{"after a tab mid stop", "ab\tc", 3, textCol + 4, 0},
+		{"end of line after a tab", "a\t", 2, textCol + 4, 0},
+		// cyrillic: 2 bytes per rune but 1 cell; byte offset 2 is the 2nd rune
+		{"cyrillic second rune", "привет", 2, textCol + 1, 0},
+		{"cyrillic end of line", "привет", 12, textCol + 6, 0},
+		// both at once: "п" takes bytes 0-1 and cell 0, the tab spans cells 1-3
+		{"tab after cyrillic", "п\tx", 3, textCol + 4, 0},
+		{"tab on second line", "ab\n\tx", 4, textCol + 4, 1},
 	}
 
 	for _, c := range cases {
