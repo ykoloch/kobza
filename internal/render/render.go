@@ -15,7 +15,7 @@ const (
 	footerHeight = 2
 )
 
-func Draw(scr tcell.Screen, buf *text.Buffer) {
+func Draw(scr tcell.Screen, buf *text.Buffer, cursor int) {
 	// calculate space required for lines numbers
 	numLinesWidth := len(strconv.Itoa(buf.LineCount()))
 
@@ -53,4 +53,8 @@ func Draw(scr tcell.Screen, buf *text.Buffer) {
 	if row < height {
 		scr.SetContent(signWidth, row, '~', nil, tcell.StyleDefault)
 	}
+
+	// set the cursor
+	cRow, cCol := buf.Position(cursor)
+	scr.ShowCursor(textLeft+cCol, cRow)
 }

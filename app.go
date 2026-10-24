@@ -12,6 +12,7 @@ import (
 type App struct {
 	scr tcell.Screen
 	buf *text.Buffer
+	sel text.Range
 }
 
 func (a *App) Init() {
@@ -28,7 +29,7 @@ func (a *App) Init() {
 
 func (a *App) Run() {
 	for {
-		render.Draw(a.scr, a.buf)
+		render.Draw(a.scr, a.buf, a.sel.Cursor())
 		a.scr.Show()
 
 		ev := a.scr.PollEvent()
