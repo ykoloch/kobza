@@ -41,3 +41,37 @@ func TestRight(t *testing.T) {
 		})
 	}
 }
+
+// Left is the mirror of Right: one rune back from the visible cursor,
+// collapsed, crossing line ends, and stopping at 0.
+func TestLeft(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    text.Range
+	}{
+		{"empty buffer stays", "", text.Range{}, text.Range{}},
+		{"start of buffer stays", "abc", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 0, Head: 0}},
+		{"one step", "abc", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 1, Head: 1}},
+		{"off the end of buffer", "abc", text.Range{Anchor: 3, Head: 3}, text.Range{Anchor: 2, Head: 2}},
+		// start of line -> the '\n' cell of the previous line
+		{"across the newline", "a\nb", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 1, Head: 1}},
+		// the rune BEFORE the cursor decides the step: "п" is 2 bytes
+		{"cyrillic is one step", "пр", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 0, Head: 0}},
+		{"cyrillic from the end", "пр", text.Range{Anchor: 4, Head: 4}, text.Range{Anchor: 2, Head: 2}},
+		{"invalid byte is one step", "a\xff", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 1, Head: 1}},
+		// a selection: start from Cursor(), not from Head, then collapse
+		{"forward selection", "abcd", text.Range{Anchor: 0, Head: 3}, text.Range{Anchor: 1, Head: 1}},
+		{"backward selection", "abcd", text.Range{Anchor: 3, Head: 1}, text.Range{Anchor: 0, Head: 0}},
+		// nowhere to go, but navigation still drops the selection
+		{"selection at start collapses", "abcd", text.Range{Anchor: 3, Head: 0}, text.Range{Anchor: 0, Head: 0}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			require.Equal(t, c.want, Left(buf, c.r))
+		})
+	}
+}
