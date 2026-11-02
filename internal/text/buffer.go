@@ -73,6 +73,7 @@ func (b *Buffer) Len() int {
 	return sum
 }
 
+// Bytes return whole byte content of the buffer
 func (b *Buffer) Bytes() []byte {
 	result := make([]byte, 0, b.Len())
 	for _, p := range b.pieces {
@@ -83,6 +84,7 @@ func (b *Buffer) Bytes() []byte {
 	return result
 }
 
+// String representation of the buffer's byte content
 func (b *Buffer) String() string {
 	return string(b.Bytes())
 }
