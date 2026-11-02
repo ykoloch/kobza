@@ -1,0 +1,43 @@
+package motion
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/ykoloch/kobza/internal/text"
+)
+
+// Right moves one rune forward from the visible cursor and collapses the
+// range. It ignores line boundaries (a '\n' is just a rune) and stops at
+// Len: the position past the last byte, where you append.
+func TestRight(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    text.Range
+	}{
+		{"empty buffer stays", "", text.Range{}, text.Range{}},
+		{"one step", "abc", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 1, Head: 1}},
+		{"onto the end of buffer", "abc", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 3, Head: 3}},
+		{"end of buffer stays", "abc", text.Range{Anchor: 3, Head: 3}, text.Range{Anchor: 3, Head: 3}},
+		// end of line -> the '\n' cell -> start of the next line
+		{"onto the newline", "a\nb", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 1, Head: 1}},
+		{"across the newline", "a\nb", text.Range{Anchor: 1, Head: 1}, text.Range{Anchor: 2, Head: 2}},
+		// "п" is 2 bytes: one step jumps over both, never into the middle
+		{"cyrillic is one step", "пр", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 2, Head: 2}},
+		// an invalid byte is one step of width 1, like Draw shows it as one cell
+		{"invalid byte is one step", "\xffa", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 1, Head: 1}},
+		// a selection: start from Cursor(), not from Head, then collapse
+		{"forward selection", "abcd", text.Range{Anchor: 0, Head: 3}, text.Range{Anchor: 3, Head: 3}},
+		{"backward selection", "abcd", text.Range{Anchor: 3, Head: 0}, text.Range{Anchor: 1, Head: 1}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			require.Equal(t, c.want, Right(buf, c.r))
+		})
+	}
+}
