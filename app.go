@@ -37,7 +37,7 @@ func (a *App) Run() {
 		ev := a.scr.PollEvent()
 		switch ev := ev.(type) {
 		case *tcell.EventKey:
-			if ev.Rune() == 'q' {
+			if a.handleKey(ev) {
 				return
 			}
 		case *tcell.EventResize:
