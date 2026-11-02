@@ -219,13 +219,7 @@ func (b *Buffer) Lines(from int) iter.Seq2[int, []byte] {
 		// snapshot is taken when "range" runs
 		data := b.Bytes()
 		for n := from; n < len(b.lineStarts); n++ {
-			start := b.lineStarts[n]
-			var end int
-			if (n + 1) < len(b.lineStarts) {
-				end = b.lineStarts[n+1] - 1 // -1 to drop the trailing '\n'
-			} else {
-				end = len(data)
-			}
+			start, end := b.lineBounds(n)
 			if !yield(n, data[start:end]) {
 				return
 			}
@@ -244,4 +238,28 @@ func (b *Buffer) LineCount() int {
 func (b *Buffer) Position(offset int) (row, col int) {
 	row = b.firstStartAfter(offset) - 1
 	return row, offset - b.lineStarts[row]
+}
+
+// Offset returns the absolute buffer offset based
+// on given row and col
+func (b *Buffer) Offset(row, col int) int {
+	return b.lineStarts[row] + col
+}
+
+// Line returns content of a line with number "n"
+func (b *Buffer) Line(n int) []byte {
+	start, end := b.lineBounds(n)
+	return b.Bytes()[start:end]
+}
+
+// lineBounds returns indexes of start and exclusive without '\n' end
+// of the line with number "n"
+func (b *Buffer) lineBounds(n int) (start, end int) {
+	start = b.lineStarts[n]
+	if (n + 1) < len(b.lineStarts) {
+		end = b.lineStarts[n+1] - 1 // -1 to drop the trailing '\n'
+	} else {
+		end = b.Len()
+	}
+	return start, end
 }

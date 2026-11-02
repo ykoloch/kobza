@@ -381,3 +381,71 @@ func TestPosition(t *testing.T) {
 		})
 	}
 }
+
+// Offset is the inverse of Position: (row, col) back to a byte offset.
+func TestOffset(t *testing.T) {
+	cases := []struct {
+		name     string
+		row, col int
+		want     int
+	}{
+		{"buffer start", 0, 0, 0},
+		{"inside first line", 0, 1, 1},
+		{"the newline of a line", 0, 2, 2},
+		{"start of a line", 1, 0, 3},
+		{"empty line", 2, 0, 6},
+		{"one past the last byte", 3, 2, 9},
+	}
+
+	b := New([]byte("ab\ncd\n\nef"))
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, b.Offset(c.row, c.col))
+		})
+	}
+}
+
+// Every valid offset survives the round trip Position -> Offset.
+// This is the property j/k rely on: decompose, change the row, recompose.
+func TestOffsetPositionRoundTrip(t *testing.T) {
+	b := New([]byte("ab\ncd\n\nef"))
+	b.Insert(4, []byte("x\ny"))
+	for off := 0; off <= b.Len(); off++ {
+		row, col := b.Position(off)
+		require.Equal(t, off, b.Offset(row, col), "offset %d", off)
+	}
+}
+
+// Line returns one line's content without its '\n', like Lines does.
+func TestLine(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		n       int
+		want    string
+	}{
+		{"empty buffer has one empty line", "", 0, ""},
+		{"first line drops the newline", "ab\ncd", 0, "ab"},
+		{"last line has no newline", "ab\ncd", 1, "cd"},
+		{"empty line in the middle", "a\n\nb", 1, ""},
+		{"empty last line after a trailing newline", "a\n", 1, ""},
+		{"multi-byte runes are kept whole", "пр\nx", 0, "пр"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b := New([]byte(c.content))
+			require.Equal(t, c.want, string(b.Line(c.n)))
+		})
+	}
+}
+
+// Line must agree with Lines after edits: both read the same line index.
+func TestLineAfterEdits(t *testing.T) {
+	b := New([]byte("one\ntwo"))
+	b.Insert(3, []byte("\nmid"))
+	b.Delete(0, 1)
+	for n, line := range b.Lines(0) {
+		require.Equal(t, string(line), string(b.Line(n)), "line %d", n)
+	}
+}
