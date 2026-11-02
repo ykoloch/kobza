@@ -7,10 +7,10 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/ykoloch/kobza/internal/text"
+	"github.com/ykoloch/kobza/internal/view"
 )
 
 const (
-	tabWidth     = 4 // todo: config
 	signWidth    = 1
 	footerHeight = 2
 )
@@ -51,7 +51,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, cursor int) {
 				cursorX = x
 			}
 			if r == '\t' {
-				x = (x/tabWidth + 1) * tabWidth
+				x = (x/view.TabWidth + 1) * view.TabWidth
 				continue
 			}
 			scr.SetContent(x+textLeft, n, r, nil, tcell.StyleDefault)
