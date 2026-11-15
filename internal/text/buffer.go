@@ -6,6 +6,7 @@ import (
 	"slices"
 )
 
+// kind names the backing slice, original or add
 type kind int
 
 const (
