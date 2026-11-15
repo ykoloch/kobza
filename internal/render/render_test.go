@@ -139,7 +139,7 @@ func TestDrawCursor(t *testing.T) {
 		{"on a tab mid stop", "ab\tc", 2, textCol + 2, 0},
 		{"after a tab mid stop", "ab\tc", 3, textCol + 4, 0},
 		{"end of line after a tab", "a\t", 2, textCol + 4, 0},
-		// cyrillic: 2 bytes per rune but 1 cell; byte offset 2 is the 2nd rune
+		// cyrillic: 2 bytes per rune but 1 cell; line offset 2 is the 2nd rune
 		{"cyrillic second rune", "привет", 2, textCol + 1, 0},
 		{"cyrillic end of line", "привет", 12, textCol + 6, 0},
 		// both at once: "п" takes bytes 0-1 and cell 0, the tab spans cells 1-3
