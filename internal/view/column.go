@@ -32,7 +32,7 @@ func LineOffset(line []byte, col int) int {
 }
 
 // runeEnd returns the column just past rune r
-// starting at column x
+// starting at column x.
 func runeEnd(r rune, x int) int {
 	if r == '\t' {
 		return (x/TabWidth + 1) * TabWidth
