@@ -6,11 +6,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Column converts a byte column within one line into a screen column:
+// CellCol converts a byte column within one line into a cell column:
 // the cell where the rune at that byte starts. It must agree with how
 // render.Draw lays a line out: a rune is one cell, a tab jumps to the
 // next multiple of TabWidth.
-func TestColumn(t *testing.T) {
+func TestCellCol(t *testing.T) {
 	cases := []struct {
 		name    string
 		line    string
@@ -37,7 +37,7 @@ func TestColumn(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			require.Equal(t, c.want, Column([]byte(c.line), c.byteCol))
+			require.Equal(t, c.want, CellCol([]byte(c.line), c.byteCol))
 		})
 	}
 }

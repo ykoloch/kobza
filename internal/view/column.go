@@ -1,10 +1,11 @@
 package view
 
+// TabWidth is the distance between tab stops, in cells.
 const TabWidth = 4 // todo: config
 
-// Column returns the screen's cell
-// number of a rune of line in a given column
-func Column(line []byte, byteCol int) int {
+// CellCol returns the cell column at which the byte at byteCol
+// of line is drawn: cells counted from the start of the text.
+func CellCol(line []byte, byteCol int) int {
 	x := 0
 	for i, r := range string(line) {
 		if i == byteCol {
