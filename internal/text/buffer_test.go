@@ -352,16 +352,16 @@ func TestLineCount(t *testing.T) {
 	require.Equal(t, 1, b.LineCount())
 }
 
-// RowCol splits an offset into its row and its byte column in that row.
+// LineOf splits an offset into its line and its line offset in that line.
 // "ab\ncd\n\nef" -> lineStarts [0, 3, 6, 7]
 //
 //	a b \n c d \n \n e f
 //	0 1 2  3 4 5  6  7 8   (Len = 9)
-func TestRowCol(t *testing.T) {
+func TestLineOf(t *testing.T) {
 	cases := []struct {
-		name     string
-		offset   int
-		row, col int
+		name          string
+		offset        int
+		line, lineOff int
 	}{
 		{"buffer start", 0, 0, 0},
 		{"inside first line", 1, 0, 1},
@@ -376,19 +376,19 @@ func TestRowCol(t *testing.T) {
 	b := New([]byte("ab\ncd\n\nef"))
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			row, col := b.RowCol(c.offset)
-			require.Equal(t, c.row, row, "row")
-			require.Equal(t, c.col, col, "col")
+			line, lineOff := b.LineOf(c.offset)
+			require.Equal(t, c.line, line, "line")
+			require.Equal(t, c.lineOff, lineOff, "lineOff")
 		})
 	}
 }
 
-// Offset is the inverse of RowCol: (row, col) back to a byte offset.
+// Offset is the inverse of LineOf: (line, line offset) back to an offset.
 func TestOffset(t *testing.T) {
 	cases := []struct {
-		name     string
-		row, col int
-		want     int
+		name          string
+		line, lineOff int
+		want          int
 	}{
 		{"buffer start", 0, 0, 0},
 		{"inside first line", 0, 1, 1},
@@ -401,19 +401,19 @@ func TestOffset(t *testing.T) {
 	b := New([]byte("ab\ncd\n\nef"))
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			require.Equal(t, c.want, b.Offset(c.row, c.col))
+			require.Equal(t, c.want, b.Offset(c.line, c.lineOff))
 		})
 	}
 }
 
-// Every valid offset survives the round trip RowCol -> Offset.
-// This is the property j/k rely on: decompose, change the row, recompose.
-func TestOffsetRowColRoundTrip(t *testing.T) {
+// Every valid offset survives the round trip LineOf -> Offset.
+// This is the property j/k rely on: decompose, change the line, recompose.
+func TestOffsetLineOfRoundTrip(t *testing.T) {
 	b := New([]byte("ab\ncd\n\nef"))
 	b.Insert(4, []byte("x\ny"))
 	for off := 0; off <= b.Len(); off++ {
-		row, col := b.RowCol(off)
-		require.Equal(t, off, b.Offset(row, col), "offset %d", off)
+		line, lineOff := b.LineOf(off)
+		require.Equal(t, off, b.Offset(line, lineOff), "offset %d", off)
 	}
 }
 

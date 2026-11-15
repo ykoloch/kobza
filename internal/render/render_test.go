@@ -110,9 +110,9 @@ func TestDrawGutter(t *testing.T) {
 	}
 }
 
-// The terminal cursor lands on the cell of the cursor's byte offset.
-// Byte offsets map to screen cells: a tab spans up to tabWidth cells and a
-// multi-byte rune takes one, so the byte column is not the screen column.
+// The terminal cursor lands on the cell of the cursor's offset.
+// Bytes map to screen cells: a tab spans up to TabWidth cells and a
+// multi-byte rune takes one, so the line offset is not the column.
 func TestDrawCursor(t *testing.T) {
 	cases := []struct {
 		name    string

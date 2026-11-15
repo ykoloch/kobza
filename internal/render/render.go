@@ -25,8 +25,8 @@ func Draw(scr tcell.Screen, buf *text.Buffer, cursor int) {
 	scr.Clear()
 	_, height := scr.Size()
 
-	// the cursor's screen column is found while drawing its line
-	cRow, cCol := buf.RowCol(cursor)
+	// the cursor's column is found while drawing its line
+	cLine, cOff := buf.LineOf(cursor)
 	cursorX := 0
 
 	row := 0
@@ -45,9 +45,9 @@ func Draw(scr tcell.Screen, buf *text.Buffer, cursor int) {
 		// each line starts at 0
 		x := 0
 
-		for bytePos, r := range string(line) {
+		for lineOff, r := range string(line) {
 			// before the tab jump: on a tab the cursor sits at its first cell
-			if n == cRow && bytePos == cCol {
+			if n == cLine && lineOff == cOff {
 				cursorX = x
 			}
 			if r == '\t' {
@@ -58,7 +58,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, cursor int) {
 			x++
 		}
 		// on '\n' or at the end of the buffer: no rune there, take the final x
-		if n == cRow && cCol == len(line) {
+		if n == cLine && cOff == len(line) {
 			cursorX = x
 		}
 	}
@@ -66,5 +66,6 @@ func Draw(scr tcell.Screen, buf *text.Buffer, cursor int) {
 		scr.SetContent(signWidth, row, '~', nil, tcell.StyleDefault)
 	}
 
-	scr.ShowCursor(textLeft+cursorX, cRow)
+	// line == row until scrolling
+	scr.ShowCursor(textLeft+cursorX, cLine)
 }

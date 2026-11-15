@@ -233,17 +233,17 @@ func (b *Buffer) LineCount() int {
 	return len(b.lineStarts)
 }
 
-// RowCol returns the row of offset and its byte column
-// within that row (bytes, not screen cells). Offset is the inverse.
-func (b *Buffer) RowCol(offset int) (row, col int) {
-	row = b.firstStartAfter(offset) - 1
-	return row, offset - b.lineStarts[row]
+// LineOf returns the line of offset and its line offset:
+// bytes from the start of that line. Offset is the inverse.
+func (b *Buffer) LineOf(offset int) (line, lineOff int) {
+	line = b.firstStartAfter(offset) - 1
+	return line, offset - b.lineStarts[line]
 }
 
-// Offset returns the absolute buffer offset based
-// on given row and col
-func (b *Buffer) Offset(row, col int) int {
-	return b.lineStarts[row] + col
+// Offset returns the offset of the byte
+// at line offset lineOff in line
+func (b *Buffer) Offset(line, lineOff int) int {
+	return b.lineStarts[line] + lineOff
 }
 
 // Line returns content of a line with number "n"
