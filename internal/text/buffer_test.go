@@ -352,15 +352,16 @@ func TestLineCount(t *testing.T) {
 	require.Equal(t, 1, b.LineCount())
 }
 
+// RowCol splits an offset into its row and its byte column in that row.
 // "ab\ncd\n\nef" -> lineStarts [0, 3, 6, 7]
 //
 //	a b \n c d \n \n e f
 //	0 1 2  3 4 5  6  7 8   (Len = 9)
-func TestPosition(t *testing.T) {
+func TestRowCol(t *testing.T) {
 	cases := []struct {
-		name      string
-		offset    int
-		line, col int
+		name     string
+		offset   int
+		row, col int
 	}{
 		{"buffer start", 0, 0, 0},
 		{"inside first line", 1, 0, 1},
@@ -375,14 +376,14 @@ func TestPosition(t *testing.T) {
 	b := New([]byte("ab\ncd\n\nef"))
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			line, col := b.Position(c.offset)
-			require.Equal(t, c.line, line, "line")
+			row, col := b.RowCol(c.offset)
+			require.Equal(t, c.row, row, "row")
 			require.Equal(t, c.col, col, "col")
 		})
 	}
 }
 
-// Offset is the inverse of Position: (row, col) back to a byte offset.
+// Offset is the inverse of RowCol: (row, col) back to a byte offset.
 func TestOffset(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -405,13 +406,13 @@ func TestOffset(t *testing.T) {
 	}
 }
 
-// Every valid offset survives the round trip Position -> Offset.
+// Every valid offset survives the round trip RowCol -> Offset.
 // This is the property j/k rely on: decompose, change the row, recompose.
-func TestOffsetPositionRoundTrip(t *testing.T) {
+func TestOffsetRowColRoundTrip(t *testing.T) {
 	b := New([]byte("ab\ncd\n\nef"))
 	b.Insert(4, []byte("x\ny"))
 	for off := 0; off <= b.Len(); off++ {
-		row, col := b.Position(off)
+		row, col := b.RowCol(off)
 		require.Equal(t, off, b.Offset(row, col), "offset %d", off)
 	}
 }

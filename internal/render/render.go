@@ -26,7 +26,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, cursor int) {
 	_, height := scr.Size()
 
 	// the cursor's screen column is found while drawing its line
-	cRow, cCol := buf.Position(cursor)
+	cRow, cCol := buf.RowCol(cursor)
 	cursorX := 0
 
 	row := 0
