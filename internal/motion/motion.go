@@ -4,6 +4,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ykoloch/kobza/internal/text"
+	"github.com/ykoloch/kobza/internal/view"
 )
 
 // Right moves the cursor one rune forward, across line ends,
@@ -33,4 +34,21 @@ func Left(buf *text.Buffer, r text.Range) text.Range {
 	_, width := utf8.DecodeLastRune(prevBytes)
 
 	return text.Range{Anchor: curs - width, Head: curs - width}
+}
+
+// Down moves the cursor to the same screen column on the next line,
+// clamped to that line's end, and collapses the range.
+// On the last line it stays put.
+func Down(buf *text.Buffer, r text.Range) text.Range {
+	lineNum, lineOff := buf.LineOf(r.Cursor())
+	if lineNum == buf.LineCount()-1 {
+		return text.Range{Head: r.Cursor(), Anchor: r.Cursor()}
+	}
+	lineContent := buf.Line(lineNum)
+	col := view.Column(lineContent, lineOff)
+
+	nextLineContent := buf.Line(lineNum + 1)
+	nextLineOff := view.LineOffset(nextLineContent, col)
+	offset := buf.Offset(lineNum+1, nextLineOff)
+	return text.Range{Anchor: offset, Head: offset}
 }

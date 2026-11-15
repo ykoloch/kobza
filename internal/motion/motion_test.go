@@ -75,3 +75,43 @@ func TestLeft(t *testing.T) {
 		})
 	}
 }
+
+// Down moves to the next line at the same screen column (not the same
+// line offset), collapsed. A next line too short for that column clamps
+// to its end: the '\n' cell, or Len on the last line. On the last line
+// it stays put.
+func TestDown(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    text.Range
+	}{
+		{"empty buffer stays", "", text.Range{}, text.Range{}},
+		{"last line stays", "ab\ncd", text.Range{Anchor: 4, Head: 4}, text.Range{Anchor: 4, Head: 4}},
+		// nowhere to go, but navigation still drops the selection
+		{"selection on last line collapses", "abcd", text.Range{Anchor: 0, Head: 3}, text.Range{Anchor: 2, Head: 2}},
+		{"same column", "abc\ndef", text.Range{Anchor: 1, Head: 1}, text.Range{Anchor: 5, Head: 5}},
+		// the '\n' cell is column 3; the last line has no '\n', so Len
+		{"from the newline cell", "abc\ndef", text.Range{Anchor: 3, Head: 3}, text.Range{Anchor: 7, Head: 7}},
+		// column 3 doesn't exist on "x": clamp to its '\n' cell
+		{"short line clamps", "abcd\nx\ny", text.Range{Anchor: 3, Head: 3}, text.Range{Anchor: 6, Head: 6}},
+		{"onto an empty line", "ab\n\ncd", text.Range{Anchor: 1, Head: 1}, text.Range{Anchor: 3, Head: 3}},
+		{"onto the empty last line", "ab\n", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 3, Head: 3}},
+		// 'x' after a tab is column 4, so 'e', not 'b' (line offset 1)
+		{"from after a tab", "\tx\nabcdef", text.Range{Anchor: 1, Head: 1}, text.Range{Anchor: 7, Head: 7}},
+		// column 2 is inside the tab's span: land on the tab
+		{"into a tab", "abc\n\tx", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 4, Head: 4}},
+		// 'р' is line offset 2 but column 1: lands on 'b', not past it
+		{"from cyrillic", "пр\nabc", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 6, Head: 6}},
+		// a selection: start from Cursor(), not from Head, then collapse
+		{"forward selection", "abc\ndef", text.Range{Anchor: 0, Head: 2}, text.Range{Anchor: 5, Head: 5}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			require.Equal(t, c.want, Down(buf, c.r))
+		})
+	}
+}
