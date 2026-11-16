@@ -62,7 +62,7 @@ func TestDraw(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), 0)
+			Draw(scr, text.New([]byte(c.content)), 0, 0)
 			require.Equal(t, c.want, rows(scr, textCol))
 		})
 	}
@@ -72,8 +72,8 @@ func TestDraw(t *testing.T) {
 // new one doesn't cover must not survive.
 func TestDrawClearsPreviousFrame(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("hello\nworld")), 0)
-	Draw(scr, text.New([]byte("hi")), 0)
+	Draw(scr, text.New([]byte("hello\nworld")), 0, 0)
+	Draw(scr, text.New([]byte("hi")), 0, 0)
 	require.Equal(t, []string{"hi", "", ""}, rows(scr, textCol))
 }
 
@@ -104,7 +104,7 @@ func TestDrawGutter(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, c.height)
-			Draw(scr, text.New([]byte(c.content)), 0)
+			Draw(scr, text.New([]byte(c.content)), 0, 0)
 			require.Equal(t, c.want, rows(scr, 0))
 		})
 	}
@@ -150,11 +150,47 @@ func TestDrawCursor(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), c.cursor)
+			Draw(scr, text.New([]byte(c.content)), 0, c.cursor)
 			x, y, visible := scr.GetCursor()
 			require.True(t, visible)
 			require.Equal(t, c.wantX, x, "x")
 			require.Equal(t, c.wantY, y, "y")
 		})
 	}
+}
+
+// Scrolled: drawing starts at line top, which lands on screen row 0.
+// Gutter numbers stay absolute (the line's number, not its row), and the
+// "~" still marks the row right after the buffer's last line.
+func TestDrawScrolled(t *testing.T) {
+	const content = "a\nb\nc\nd\ne"
+	cases := []struct {
+		name string
+		top  int
+		want []string
+	}{
+		{"not scrolled", 0, []string{" 1 a", " 2 b", " 3 c"}},
+		{"middle", 2, []string{" 3 c", " 4 d", " 5 e"}},
+		{"end reaches the screen", 3, []string{" 4 d", " 5 e", " ~"}},
+		{"last line on top", 4, []string{" 5 e", " ~", ""}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, 20, 3)
+			Draw(scr, text.New([]byte(content)), c.top, 0)
+			require.Equal(t, c.want, rows(scr, 0))
+		})
+	}
+}
+
+// Scrolled, the cursor's row is its line minus top: 'd' (offset 6) is on
+// line 3, drawn on row 1 when top is 2.
+func TestDrawCursorScrolled(t *testing.T) {
+	scr := newScreen(t, 20, 3)
+	Draw(scr, text.New([]byte("a\nb\nc\nd\ne")), 2, 6)
+	x, y, visible := scr.GetCursor()
+	require.True(t, visible)
+	require.Equal(t, textCol, x, "x")
+	require.Equal(t, 1, y, "y")
 }

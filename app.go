@@ -7,12 +7,14 @@ import (
 
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
+	"github.com/ykoloch/kobza/internal/view"
 )
 
 type App struct {
 	scr tcell.Screen
 	buf *text.Buffer
 	sel text.Range
+	top int
 }
 
 func (a *App) Init() {
@@ -31,7 +33,10 @@ func (a *App) Init() {
 
 func (a *App) Run() {
 	for {
-		render.Draw(a.scr, a.buf, a.sel.Cursor())
+		_, height := a.scr.Size()
+		cursorLine, _ := a.buf.LineOf(a.sel.Cursor())
+		a.top = view.Scroll(a.top, height, cursorLine)
+		render.Draw(a.scr, a.buf, a.top, a.sel.Cursor())
 		a.scr.Show()
 
 		ev := a.scr.PollEvent()

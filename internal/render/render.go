@@ -15,7 +15,7 @@ const (
 	footerHeight = 2
 )
 
-func Draw(scr tcell.Screen, buf *text.Buffer, cursor int) {
+func Draw(scr tcell.Screen, buf *text.Buffer, top, cursor int) {
 	// calculate space required for lines numbers
 	numLinesWidth := len(strconv.Itoa(buf.LineCount()))
 
@@ -30,16 +30,17 @@ func Draw(scr tcell.Screen, buf *text.Buffer, cursor int) {
 	cursorX := 0
 
 	row := 0
-	for n, line := range buf.Lines(0) {
-		if n >= height {
+	for n, line := range buf.Lines(top) {
+		y := n - top
+		if y >= height {
 			break
 		}
-		row = n + 1
+		row = y + 1
 
 		// draw lines numbers
 		num := fmt.Sprintf("%*d", numLinesWidth, n+1)
 		for i, c := range num {
-			scr.SetContent(signWidth+i, n, c, nil, tcell.StyleDefault)
+			scr.SetContent(signWidth+i, y, c, nil, tcell.StyleDefault)
 		}
 
 		// each line starts at 0
@@ -54,7 +55,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, cursor int) {
 				x = (x/view.TabWidth + 1) * view.TabWidth
 				continue
 			}
-			scr.SetContent(x+textLeft, n, r, nil, tcell.StyleDefault)
+			scr.SetContent(x+textLeft, y, r, nil, tcell.StyleDefault)
 			x++
 		}
 		// on '\n' or at the end of the buffer: no rune there, take the final x
@@ -66,6 +67,6 @@ func Draw(scr tcell.Screen, buf *text.Buffer, cursor int) {
 		scr.SetContent(signWidth, row, '~', nil, tcell.StyleDefault)
 	}
 
-	// line == row until scrolling
-	scr.ShowCursor(textLeft+cursorX, cLine)
+	// the cursor line is on screen: Scroll keeps it there
+	scr.ShowCursor(textLeft+cursorX, cLine-top)
 }
