@@ -50,21 +50,28 @@ func Up(buf *text.Buffer, r text.Range) text.Range {
 	return vertical(buf, r, -1)
 }
 
-// vertical moves the cursor delta lines (negative is up) to the same
-// screen column, clamped to the target line's end, and collapses the
-// range. If the target line is outside the buffer, it stays put.
+// vertical moves the cursor delta lines (negative is up) and collapses
+// the range. It aims for r's goal column if it has one, otherwise the
+// cursor's current screen column, clamped to the target line's end, and
+// keeps that column as the goal of the returned range. If the target
+// line is outside the buffer, it stays put and keeps r's goal as is.
 func vertical(buf *text.Buffer, r text.Range, delta int) text.Range {
 	lineNum, lineOff := buf.LineOf(r.Cursor())
 	target := lineNum + delta
 	if target < 0 || target >= buf.LineCount() {
-		return text.Range{Anchor: r.Cursor(), Head: r.Cursor()}
+		return text.Range{Anchor: r.Cursor(), Head: r.Cursor(), GoalCol: r.GoalCol, HasGoal: r.HasGoal}
 	}
 
 	lineContent := buf.Line(lineNum)
-	col := view.Column(lineContent, lineOff)
+	var col int
+	if r.HasGoal {
+		col = r.GoalCol
+	} else {
+		col = view.Column(lineContent, lineOff)
+	}
 
 	targetLineContent := buf.Line(target)
 	targetLineOff := view.LineOffset(targetLineContent, col)
 	offset := buf.Offset(target, targetLineOff)
-	return text.Range{Anchor: offset, Head: offset}
+	return text.Range{Anchor: offset, Head: offset, GoalCol: col, HasGoal: true}
 }

@@ -5,6 +5,11 @@ package text
 type Range struct {
 	Anchor int
 	Head   int
+	// GoalCol is the screen column j/k aim for, kept across vertical moves
+	// so a short line in between doesn't lose it. Meaningful only when
+	// HasGoal is set; any other motion clears both by leaving them zero.
+	GoalCol int
+	HasGoal bool
 }
 
 // Cursor returns the offset of the byte the block cursor sits on.

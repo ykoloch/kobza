@@ -76,10 +76,21 @@ func TestLeft(t *testing.T) {
 	}
 }
 
+// at is a collapsed range on offset with no goal column: what h/l leave.
+func at(offset int) text.Range {
+	return text.Range{Anchor: offset, Head: offset}
+}
+
+// goal is a collapsed range on offset aiming for screen column col: what
+// j/k leave.
+func goal(offset, col int) text.Range {
+	return text.Range{Anchor: offset, Head: offset, GoalCol: col, HasGoal: true}
+}
+
 // Down moves to the next line at the same screen column (not the same
 // line offset), collapsed. A next line too short for that column clamps
 // to its end: the '\n' cell, or Len on the last line. On the last line
-// it stays put.
+// it stays put. A move remembers the column it aimed for as the goal.
 func TestDown(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -87,25 +98,26 @@ func TestDown(t *testing.T) {
 		r       text.Range
 		want    text.Range
 	}{
-		{"empty buffer stays", "", text.Range{}, text.Range{}},
-		{"last line stays", "ab\ncd", text.Range{Anchor: 4, Head: 4}, text.Range{Anchor: 4, Head: 4}},
+		{"empty buffer stays", "", at(0), at(0)},
+		{"last line stays", "ab\ncd", at(4), at(4)},
 		// nowhere to go, but navigation still drops the selection
-		{"selection on last line collapses", "abcd", text.Range{Anchor: 0, Head: 3}, text.Range{Anchor: 2, Head: 2}},
-		{"same column", "abc\ndef", text.Range{Anchor: 1, Head: 1}, text.Range{Anchor: 5, Head: 5}},
+		{"selection on last line collapses", "abcd", text.Range{Anchor: 0, Head: 3}, at(2)},
+		{"same column", "abc\ndef", at(1), goal(5, 1)},
 		// the '\n' cell is column 3; the last line has no '\n', so Len
-		{"from the newline cell", "abc\ndef", text.Range{Anchor: 3, Head: 3}, text.Range{Anchor: 7, Head: 7}},
-		// column 3 doesn't exist on "x": clamp to its '\n' cell
-		{"short line clamps", "abcd\nx\ny", text.Range{Anchor: 3, Head: 3}, text.Range{Anchor: 6, Head: 6}},
-		{"onto an empty line", "ab\n\ncd", text.Range{Anchor: 1, Head: 1}, text.Range{Anchor: 3, Head: 3}},
-		{"onto the empty last line", "ab\n", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 3, Head: 3}},
+		{"from the newline cell", "abc\ndef", at(3), goal(7, 3)},
+		// column 3 doesn't exist on "x": clamp to its '\n' cell, but the
+		// goal stays 3
+		{"short line clamps", "abcd\nx\ny", at(3), goal(6, 3)},
+		{"onto an empty line", "ab\n\ncd", at(1), goal(3, 1)},
+		{"onto the empty last line", "ab\n", at(0), goal(3, 0)},
 		// 'x' after a tab is column 4, so 'e', not 'b' (line offset 1)
-		{"from after a tab", "\tx\nabcdef", text.Range{Anchor: 1, Head: 1}, text.Range{Anchor: 7, Head: 7}},
+		{"from after a tab", "\tx\nabcdef", at(1), goal(7, 4)},
 		// column 2 is inside the tab's span: land on the tab
-		{"into a tab", "abc\n\tx", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 4, Head: 4}},
+		{"into a tab", "abc\n\tx", at(2), goal(4, 2)},
 		// 'р' is line offset 2 but column 1: lands on 'b', not past it
-		{"from cyrillic", "пр\nabc", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 6, Head: 6}},
+		{"from cyrillic", "пр\nabc", at(2), goal(6, 1)},
 		// a selection: start from Cursor(), not from Head, then collapse
-		{"forward selection", "abc\ndef", text.Range{Anchor: 0, Head: 2}, text.Range{Anchor: 5, Head: 5}},
+		{"forward selection", "abc\ndef", text.Range{Anchor: 0, Head: 2}, goal(5, 1)},
 	}
 
 	for _, c := range cases {
@@ -125,24 +137,24 @@ func TestUp(t *testing.T) {
 		r       text.Range
 		want    text.Range
 	}{
-		{"empty buffer stays", "", text.Range{}, text.Range{}},
-		{"first line stays", "ab\ncd", text.Range{Anchor: 1, Head: 1}, text.Range{Anchor: 1, Head: 1}},
+		{"empty buffer stays", "", at(0), at(0)},
+		{"first line stays", "ab\ncd", at(1), at(1)},
 		// nowhere to go, but navigation still drops the selection
-		{"selection on first line collapses", "abcd", text.Range{Anchor: 0, Head: 3}, text.Range{Anchor: 2, Head: 2}},
-		{"same column", "abc\ndef", text.Range{Anchor: 5, Head: 5}, text.Range{Anchor: 1, Head: 1}},
+		{"selection on first line collapses", "abcd", text.Range{Anchor: 0, Head: 3}, at(2)},
+		{"same column", "abc\ndef", at(5), goal(1, 1)},
 		// Len is column 3 of the last line: lands on the '\n' cell above
-		{"from the end of buffer", "abc\ndef", text.Range{Anchor: 7, Head: 7}, text.Range{Anchor: 3, Head: 3}},
+		{"from the end of buffer", "abc\ndef", at(7), goal(3, 3)},
 		// 'd' is column 3; "x" is too short: clamp to its '\n' cell
-		{"short line clamps", "x\nabcd", text.Range{Anchor: 5, Head: 5}, text.Range{Anchor: 1, Head: 1}},
-		{"onto an empty line", "\nab", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 0, Head: 0}},
+		{"short line clamps", "x\nabcd", at(5), goal(1, 3)},
+		{"onto an empty line", "\nab", at(2), goal(0, 1)},
 		// 'x' after a tab is column 4, so 'e', not 'b' (line offset 1)
-		{"from after a tab", "abcdef\n\tx", text.Range{Anchor: 8, Head: 8}, text.Range{Anchor: 4, Head: 4}},
+		{"from after a tab", "abcdef\n\tx", at(8), goal(4, 4)},
 		// 'c' is column 2, inside the tab's span: land on the tab
-		{"into a tab", "\tx\nabc", text.Range{Anchor: 5, Head: 5}, text.Range{Anchor: 0, Head: 0}},
+		{"into a tab", "\tx\nabc", at(5), goal(0, 2)},
 		// 'р' is line offset 2 but column 1: lands on 'b'
-		{"from cyrillic", "abc\nпр", text.Range{Anchor: 6, Head: 6}, text.Range{Anchor: 1, Head: 1}},
+		{"from cyrillic", "abc\nпр", at(6), goal(1, 1)},
 		// a backward selection's Cursor() is Head itself
-		{"backward selection", "abc\ndef", text.Range{Anchor: 6, Head: 4}, text.Range{Anchor: 0, Head: 0}},
+		{"backward selection", "abc\ndef", text.Range{Anchor: 6, Head: 4}, goal(0, 0)},
 	}
 
 	for _, c := range cases {
@@ -151,4 +163,73 @@ func TestUp(t *testing.T) {
 			require.Equal(t, c.want, Up(buf, c.r))
 		})
 	}
+}
+
+// The sticky column: a goal column survives a short line in between, and
+// it is aimed for in screen cells, not line offsets. A horizontal move
+// forgets it, so the next j/k measures afresh.
+func TestGoalColumn(t *testing.T) {
+	// three lines: "abcdef" at 0, "ab" at 7, "abcdef" at 10
+	const content = "abcdef\nab\nabcdef"
+	buf := text.New([]byte(content))
+
+	t.Run("down through a short line comes back", func(t *testing.T) {
+		r := Down(buf, at(5)) // 'f', column 5 -> clamped to the '\n' of "ab"
+		require.Equal(t, goal(9, 5), r)
+		require.Equal(t, goal(15, 5), Down(buf, r)) // back to column 5: 'f'
+	})
+
+	t.Run("up through a short line comes back", func(t *testing.T) {
+		r := Up(buf, at(15))
+		require.Equal(t, goal(9, 5), r)
+		require.Equal(t, goal(5, 5), Up(buf, r))
+	})
+
+	// the goal wins over where the cursor actually is (column 2, the '\n')
+	t.Run("goal wins over the current column", func(t *testing.T) {
+		require.Equal(t, goal(15, 5), Down(buf, goal(9, 5)))
+	})
+
+	// h lands on 'b' (column 1) with no goal: j measures column 1 afresh
+	t.Run("a horizontal move forgets the goal", func(t *testing.T) {
+		r := Left(buf, goal(9, 5))
+		require.Equal(t, at(8), r)
+		require.Equal(t, goal(11, 1), Down(buf, r))
+	})
+
+	// the goal is in cells: 'x' after a tab is column 4, through "ab" and
+	// onto a long line it lands on column 4 ('e'), not line offset 1
+	t.Run("goal is a screen column", func(t *testing.T) {
+		buf := text.New([]byte("\tx\nab\nabcdefgh"))
+		r := Down(buf, at(1))
+		require.Equal(t, goal(5, 4), r)
+		require.Equal(t, goal(10, 4), Down(buf, r))
+	})
+}
+
+// At the buffer's edge j/k stay put but keep the goal: an extra j at the
+// bottom must not make the next k forget where it was aiming.
+func TestGoalColumnAtEdge(t *testing.T) {
+	// "abcdef" at 0, "ab" at 7: the short line is the last one
+	buf := text.New([]byte("abcdef\nab"))
+
+	t.Run("down at the last line keeps the goal", func(t *testing.T) {
+		require.Equal(t, goal(9, 5), Down(buf, goal(9, 5)))
+	})
+
+	t.Run("up at the first line keeps the goal", func(t *testing.T) {
+		require.Equal(t, goal(1, 5), Up(buf, goal(1, 5)))
+	})
+
+	// j onto "ab", one j too many, then k: back to column 5, 'f'
+	t.Run("goal survives an extra j", func(t *testing.T) {
+		r := Down(buf, at(5))
+		r = Down(buf, r)
+		require.Equal(t, goal(5, 5), Up(buf, r))
+	})
+
+	// no goal to keep: the edge doesn't invent one
+	t.Run("no goal stays no goal", func(t *testing.T) {
+		require.Equal(t, at(9), Down(buf, at(9)))
+	})
 }
