@@ -40,15 +40,31 @@ func Left(buf *text.Buffer, r text.Range) text.Range {
 // clamped to that line's end, and collapses the range.
 // On the last line it stays put.
 func Down(buf *text.Buffer, r text.Range) text.Range {
+	return vertical(buf, r, 1)
+}
+
+// Up moves the cursor to the same screen column on the upper line,
+// clamped to that line's end, and collapses the range.
+// On the first line it stays put.
+func Up(buf *text.Buffer, r text.Range) text.Range {
+	return vertical(buf, r, -1)
+}
+
+// vertical moves the cursor delta lines (negative is up) to the same
+// screen column, clamped to the target line's end, and collapses the
+// range. If the target line is outside the buffer, it stays put.
+func vertical(buf *text.Buffer, r text.Range, delta int) text.Range {
 	lineNum, lineOff := buf.LineOf(r.Cursor())
-	if lineNum == buf.LineCount()-1 {
-		return text.Range{Head: r.Cursor(), Anchor: r.Cursor()}
+	target := lineNum + delta
+	if target < 0 || target >= buf.LineCount() {
+		return text.Range{Anchor: r.Cursor(), Head: r.Cursor()}
 	}
+
 	lineContent := buf.Line(lineNum)
 	col := view.Column(lineContent, lineOff)
 
-	nextLineContent := buf.Line(lineNum + 1)
-	nextLineOff := view.LineOffset(nextLineContent, col)
-	offset := buf.Offset(lineNum+1, nextLineOff)
+	targetLineContent := buf.Line(target)
+	targetLineOff := view.LineOffset(targetLineContent, col)
+	offset := buf.Offset(target, targetLineOff)
 	return text.Range{Anchor: offset, Head: offset}
 }

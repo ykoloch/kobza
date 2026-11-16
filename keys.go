@@ -14,6 +14,10 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.sel = motion.Left(a.buf, a.sel)
 	case 'l':
 		a.sel = motion.Right(a.buf, a.sel)
+	case 'j':
+		a.sel = motion.Down(a.buf, a.sel)
+	case 'k':
+		a.sel = motion.Up(a.buf, a.sel)
 	}
 	return false
 }

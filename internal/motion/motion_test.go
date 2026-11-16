@@ -115,3 +115,40 @@ func TestDown(t *testing.T) {
 		})
 	}
 }
+
+// Up is the mirror of Down: the previous line at the same screen column,
+// clamped to that line's end, collapsed. On the first line it stays put.
+func TestUp(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    text.Range
+	}{
+		{"empty buffer stays", "", text.Range{}, text.Range{}},
+		{"first line stays", "ab\ncd", text.Range{Anchor: 1, Head: 1}, text.Range{Anchor: 1, Head: 1}},
+		// nowhere to go, but navigation still drops the selection
+		{"selection on first line collapses", "abcd", text.Range{Anchor: 0, Head: 3}, text.Range{Anchor: 2, Head: 2}},
+		{"same column", "abc\ndef", text.Range{Anchor: 5, Head: 5}, text.Range{Anchor: 1, Head: 1}},
+		// Len is column 3 of the last line: lands on the '\n' cell above
+		{"from the end of buffer", "abc\ndef", text.Range{Anchor: 7, Head: 7}, text.Range{Anchor: 3, Head: 3}},
+		// 'd' is column 3; "x" is too short: clamp to its '\n' cell
+		{"short line clamps", "x\nabcd", text.Range{Anchor: 5, Head: 5}, text.Range{Anchor: 1, Head: 1}},
+		{"onto an empty line", "\nab", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 0, Head: 0}},
+		// 'x' after a tab is column 4, so 'e', not 'b' (line offset 1)
+		{"from after a tab", "abcdef\n\tx", text.Range{Anchor: 8, Head: 8}, text.Range{Anchor: 4, Head: 4}},
+		// 'c' is column 2, inside the tab's span: land on the tab
+		{"into a tab", "\tx\nabc", text.Range{Anchor: 5, Head: 5}, text.Range{Anchor: 0, Head: 0}},
+		// 'р' is line offset 2 but column 1: lands on 'b'
+		{"from cyrillic", "abc\nпр", text.Range{Anchor: 6, Head: 6}, text.Range{Anchor: 1, Head: 1}},
+		// a backward selection's Cursor() is Head itself
+		{"backward selection", "abc\ndef", text.Range{Anchor: 6, Head: 4}, text.Range{Anchor: 0, Head: 0}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			require.Equal(t, c.want, Up(buf, c.r))
+		})
+	}
+}
