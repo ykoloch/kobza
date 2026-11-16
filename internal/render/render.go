@@ -47,16 +47,15 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top, cursor int) {
 		x := 0
 
 		for lineOff, r := range string(line) {
-			// before the tab jump: on a tab the cursor sits at its first cell
+			// before advancing: on a tab the cursor sits at its first cell
 			if n == cLine && lineOff == cOff {
 				cursorX = x
 			}
-			if r == '\t' {
-				x = (x/view.TabWidth + 1) * view.TabWidth
-				continue
+			// a tab is layout, not a glyph: RuneEnd already moved x past it
+			if r != '\t' {
+				scr.SetContent(x+textLeft, y, r, nil, tcell.StyleDefault)
 			}
-			scr.SetContent(x+textLeft, y, r, nil, tcell.StyleDefault)
-			x++
+			x = view.RuneEnd(r, x)
 		}
 		// on '\n' or at the end of the buffer: no rune there, take the final x
 		if n == cLine && cOff == len(line) {

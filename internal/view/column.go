@@ -11,7 +11,7 @@ func Column(line []byte, lineOff int) int {
 		if i == lineOff {
 			return x
 		}
-		x = runeEnd(r, x)
+		x = RuneEnd(r, x)
 	}
 	return x
 }
@@ -22,7 +22,7 @@ func Column(line []byte, lineOff int) int {
 func LineOffset(line []byte, col int) int {
 	x := 0
 	for i, r := range string(line) {
-		end := runeEnd(r, x)
+		end := RuneEnd(r, x)
 		if col < end {
 			return i
 		}
@@ -31,9 +31,9 @@ func LineOffset(line []byte, col int) int {
 	return len(line)
 }
 
-// runeEnd returns the column just past rune r
+// RuneEnd returns the column just past rune r
 // starting at column x.
-func runeEnd(r rune, x int) int {
+func RuneEnd(r rune, x int) int {
 	if r == '\t' {
 		return (x/TabWidth + 1) * TabWidth
 	}
