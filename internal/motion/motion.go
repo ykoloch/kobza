@@ -16,7 +16,8 @@ func Right(buf *text.Buffer, r text.Range) text.Range {
 		return text.Range{Anchor: bufLen, Head: bufLen}
 	}
 
-	nextBytes := buf.Bytes()[curs:]
+	// a rune is at most UTFMax bytes: no need for more of the buffer
+	nextBytes := buf.Slice(curs, min(curs+utf8.UTFMax, bufLen))
 	_, width := utf8.DecodeRune(nextBytes)
 
 	return text.Range{Anchor: curs + width, Head: curs + width}
@@ -30,7 +31,7 @@ func Left(buf *text.Buffer, r text.Range) text.Range {
 		return text.Range{Anchor: 0, Head: 0}
 	}
 
-	prevBytes := buf.Bytes()[:curs]
+	prevBytes := buf.Slice(max(curs-utf8.UTFMax, 0), curs)
 	_, width := utf8.DecodeLastRune(prevBytes)
 
 	return text.Range{Anchor: curs - width, Head: curs - width}

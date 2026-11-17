@@ -450,3 +450,57 @@ func TestLineAfterEdits(t *testing.T) {
 		require.Equal(t, string(line), string(b.Line(n)), "line %d", n)
 	}
 }
+
+// Slice copies [start, end) out of the pieces. "hello, world" below is
+// three pieces: "hello" (original), "," (add), " world" (original).
+func TestSlice(t *testing.T) {
+	b := New([]byte("hello world"))
+	b.Insert(5, []byte(","))
+
+	cases := []struct {
+		name       string
+		start, end int
+		want       string
+	}{
+		{"empty range", 3, 3, ""},
+		{"inside one piece", 1, 4, "ell"},
+		{"exactly one piece", 5, 6, ","},
+		{"starts on a piece boundary", 6, 12, " world"},
+		{"across two boundaries", 3, 8, "lo, w"},
+		{"whole buffer", 0, 12, "hello, world"},
+		{"ends at Len", 7, 12, "world"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, string(b.Slice(c.start, c.end)))
+		})
+	}
+}
+
+// Every [start, end) agrees with slicing the whole buffer.
+func TestSliceMatchesBytes(t *testing.T) {
+	b := New([]byte("ab\ncd"))
+	b.Insert(2, []byte("XY"))
+	b.Delete(0, 1)
+	all := b.Bytes()
+
+	for start := 0; start <= len(all); start++ {
+		for end := start; end <= len(all); end++ {
+			require.Equal(t, string(all[start:end]), string(b.Slice(start, end)), "[%d, %d)", start, end)
+		}
+	}
+}
+
+// An empty buffer has only the empty range.
+func TestSliceEmptyBuffer(t *testing.T) {
+	require.Empty(t, New(nil).Slice(0, 0))
+}
+
+// The result is a copy: writing to it never changes the buffer.
+func TestSliceIsACopy(t *testing.T) {
+	b := New([]byte("hello"))
+	s := b.Slice(0, 5)
+	s[0] = 'X'
+	require.Equal(t, "hello", b.String())
+}

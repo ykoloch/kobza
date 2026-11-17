@@ -85,6 +85,25 @@ func (b *Buffer) Bytes() []byte {
 	return result
 }
 
+// Slice returns a copy of bytes [start, end), copying only the pieces
+// that overlap the range, not the whole buffer.
+func (b *Buffer) Slice(start, end int) []byte {
+	remaining := end - start
+	result := make([]byte, 0, remaining)
+
+	i, local := b.locate(start)
+	for ; remaining > 0; i++ {
+		p := b.pieces[i]
+		n := min(p.length-local, remaining)
+		data := b.data(p.src)
+		result = append(result, data[p.start+local:p.start+local+n]...)
+		remaining -= n
+		local = 0 // pieces after the first are read from their start
+	}
+
+	return result
+}
+
 // String representation of the buffer's byte content
 func (b *Buffer) String() string {
 	return string(b.Bytes())
@@ -212,16 +231,12 @@ func (b *Buffer) Delete(start, end int) {
 	b.lineStarts = slices.Delete(b.lineStarts, lo, hi)
 }
 
-// Lines is an iterator that returns a pair of values:
-// a line's number and this line's content
+// Lines yields each line's number and content from line from on,
+// copying a line only when it is reached.
 func (b *Buffer) Lines(from int) iter.Seq2[int, []byte] {
 	return func(yield func(int, []byte) bool) {
-		// don't try to modify stuff that is taken from outside the closure
-		// snapshot is taken when "range" runs
-		data := b.Bytes()
 		for n := from; n < len(b.lineStarts); n++ {
-			start, end := b.lineBounds(n)
-			if !yield(n, data[start:end]) {
+			if !yield(n, b.Line(n)) {
 				return
 			}
 		}
@@ -250,7 +265,7 @@ func (b *Buffer) Offset(line, lineOff int) int {
 // Line returns content of a line with number "n"
 func (b *Buffer) Line(n int) []byte {
 	start, end := b.lineBounds(n)
-	return b.Bytes()[start:end]
+	return b.Slice(start, end)
 }
 
 // lineBounds returns indexes of start and exclusive without '\n' end
