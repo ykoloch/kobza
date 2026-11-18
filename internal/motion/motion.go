@@ -28,8 +28,7 @@ func Left(buf *text.Buffer, r text.Range) text.Range {
 		return text.Range{Anchor: 0, Head: 0}
 	}
 
-	prevBytes := buf.Slice(max(curs-utf8.UTFMax, 0), curs)
-	_, width := utf8.DecodeLastRune(prevBytes)
+	_, width := runeBefore(buf, curs)
 
 	return text.Range{Anchor: curs - width, Head: curs - width}
 }
@@ -80,4 +79,11 @@ func runeAt(buf *text.Buffer, offset int) (rune, int) {
 	// a rune is at most UTFMax bytes: no need for more of the buffer
 	nextBytes := buf.Slice(offset, min(offset+utf8.UTFMax, buf.Len()))
 	return utf8.DecodeRune(nextBytes)
+}
+
+// runeBefore returns the rune ending at offset and its width in bytes.
+// offset must be greater than 0.
+func runeBefore(buf *text.Buffer, offset int) (rune, int) {
+	prevBytes := buf.Slice(max(offset-utf8.UTFMax, 0), offset)
+	return utf8.DecodeLastRune(prevBytes)
 }

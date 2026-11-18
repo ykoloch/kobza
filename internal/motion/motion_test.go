@@ -60,6 +60,8 @@ func TestLeft(t *testing.T) {
 		// the rune BEFORE the cursor decides the step: "п" is 2 bytes
 		{"cyrillic is one step", "пр", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 0, Head: 0}},
 		{"cyrillic from the end", "пр", text.Range{Anchor: 4, Head: 4}, text.Range{Anchor: 2, Head: 2}},
+		// mixed widths: the rune before the cursor is "п" (2 bytes), not "a"
+		{"cyrillic after ascii", "aп", text.Range{Anchor: 3, Head: 3}, text.Range{Anchor: 1, Head: 1}},
 		{"invalid byte is one step", "a\xff", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 1, Head: 1}},
 		// a selection: start from Cursor(), not from Head, then collapse
 		{"forward selection", "abcd", text.Range{Anchor: 0, Head: 3}, text.Range{Anchor: 1, Head: 1}},
