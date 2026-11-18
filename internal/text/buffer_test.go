@@ -560,3 +560,59 @@ func TestRunesBreak(t *testing.T) {
 	}
 	require.Equal(t, []rune{'f'}, got)
 }
+
+// collectRunesBack drains RunesBack(from) into "offset:rune" pairs.
+func collectRunesBack(b *Buffer, from int) []string {
+	out := []string{}
+	for off, r := range b.RunesBack(from) {
+		out = append(out, fmt.Sprintf("%d:%c", off, r))
+	}
+	return out
+}
+
+// RunesBack yields the runes before from, right to left, each with its
+// start offset: the same numbers Runes gives, in reverse.
+func TestRunesBack(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		from    int
+		want    []string
+	}{
+		{"empty buffer", "", 0, []string{}},
+		{"from 0 yields nothing", "foo", 0, []string{}},
+		{"ascii from Len", "foo", 3, []string{"2:o", "1:o", "0:f"}},
+		// the rune at from itself ('b') is not yielded
+		{"from the middle", "foo bar", 4, []string{"3: ", "2:o", "1:o", "0:f"}},
+		// offsets jump by 2: each is where the rune starts, not ends
+		{"cyrillic", "пр", 4, []string{"2:р", "0:п"}},
+		// a 2-byte rune right after ascii: the window must decode the last rune
+		{"cyrillic after ascii", "aп", 3, []string{"1:п", "0:a"}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, collectRunesBack(New([]byte(c.content)), c.from))
+		})
+	}
+}
+
+// A multi-byte rune inserted between pieces decodes whole going left too.
+func TestRunesBackAcrossPieces(t *testing.T) {
+	b := New([]byte("ab"))
+	b.Insert(1, []byte("п"))
+	require.Equal(t, []string{"3:b", "1:п", "0:a"}, collectRunesBack(b, 4))
+}
+
+// A break in the range loop stops the iterator.
+func TestRunesBackBreak(t *testing.T) {
+	b := New([]byte("foo"))
+	got := []rune{}
+	for _, r := range b.RunesBack(3) {
+		got = append(got, r)
+		if r == 'o' {
+			break
+		}
+	}
+	require.Equal(t, []rune{'o'}, got)
+}

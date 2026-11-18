@@ -296,3 +296,18 @@ func (b *Buffer) Runes(from int) iter.Seq2[int, rune] {
 		}
 	}
 }
+
+// RunesBack yields each rune's start offset and the rune, going left from
+// offset from to the start: the mirror of Runes.
+func (b *Buffer) RunesBack(from int) iter.Seq2[int, rune] {
+	return func(yield func(int, rune) bool) {
+		for off := from; off > 0; {
+			window := b.Slice(max(off-utf8.UTFMax, 0), off)
+			r, width := utf8.DecodeLastRune(window)
+			off -= width
+			if !yield(off, r) {
+				return
+			}
+		}
+	}
+}
