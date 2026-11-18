@@ -1,6 +1,7 @@
 package text
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -503,4 +504,59 @@ func TestSliceIsACopy(t *testing.T) {
 	s := b.Slice(0, 5)
 	s[0] = 'X'
 	require.Equal(t, "hello", b.String())
+}
+
+// collectRunes drains Runes(from) into "offset:rune" pairs.
+func collectRunes(b *Buffer, from int) []string {
+	out := []string{}
+	for off, r := range b.Runes(from) {
+		out = append(out, fmt.Sprintf("%d:%c", off, r))
+	}
+	return out
+}
+
+// Runes yields each rune's start offset and the rune, from offset from
+// to the end. Offsets step by the rune's width in bytes, not by one.
+func TestRunes(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		from    int
+		want    []string
+	}{
+		{"empty buffer", "", 0, []string{}},
+		{"ascii", "foo", 0, []string{"0:f", "1:o", "2:o"}},
+		{"from the middle", "foo bar", 4, []string{"4:b", "5:a", "6:r"}},
+		{"from Len yields nothing", "foo", 3, []string{}},
+		// "п" and "р" are 2 bytes each: offsets jump by 2
+		{"cyrillic", "пр", 0, []string{"0:п", "2:р"}},
+		// an invalid byte is one RuneError of width 1, then decoding resyncs
+		{"invalid byte", "\xffa", 0, []string{"0:�", "1:a"}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, collectRunes(New([]byte(c.content)), c.from))
+		})
+	}
+}
+
+// A multi-byte rune inserted between pieces decodes whole.
+func TestRunesAcrossPieces(t *testing.T) {
+	b := New([]byte("ab"))
+	b.Insert(1, []byte("п"))
+	require.Equal(t, []string{"0:a", "1:п", "3:b"}, collectRunes(b, 0))
+}
+
+// A break in the range loop stops the iterator: no more runes are decoded.
+func TestRunesBreak(t *testing.T) {
+	b := New([]byte("foo"))
+	got := []rune{}
+	for _, r := range b.Runes(0) {
+		got = append(got, r)
+		if r == 'f' {
+			break
+		}
+	}
+	require.Equal(t, []rune{'f'}, got)
 }

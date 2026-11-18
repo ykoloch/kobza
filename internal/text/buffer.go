@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"iter"
 	"slices"
+	"unicode/utf8"
 )
 
 // kind names the backing slice, original or add.
@@ -278,4 +279,20 @@ func (b *Buffer) lineBounds(n int) (start, end int) {
 		end = b.Len()
 	}
 	return start, end
+}
+
+// Runes yields each rune's start offset and the rune, from offset from
+// to the end, decoding UTFMax-byte windows instead of copying the buffer.
+func (b *Buffer) Runes(from int) iter.Seq2[int, rune] {
+	return func(yield func(int, rune) bool) {
+		end := b.Len()
+		for off := from; off < end; {
+			window := b.Slice(off, min(off+utf8.UTFMax, end))
+			r, width := utf8.DecodeRune(window)
+			if !yield(off, r) {
+				return
+			}
+			off += width
+		}
+	}
 }
