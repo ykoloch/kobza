@@ -68,6 +68,31 @@ func TestIsWordStart(t *testing.T) {
 	}
 }
 
+// Going left, right is the rune just passed and left the next one:
+// true means b stops with the head on right.
+func TestIsPrevWordStart(t *testing.T) {
+	cases := []struct {
+		name        string
+		right, left rune
+		want        bool
+	}{
+		{"word after space", 'b', ' ', true},
+		{"space trails the word", ' ', 'o', false},
+		{"punct after word", '.', 'o', true},
+		{"same word goes on", 'o', 'o', false},
+		{"word at line start", 'o', '\n', true},
+		{"indent at line start", ' ', '\n', true},
+		{"line end is not a word", '\n', 'o', false},
+		{"blank lines go on", '\n', '\n', false},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, isPrevWordStart(c.right, c.left))
+		})
+	}
+}
+
 // NextWordStart (w) selects from the cursor up to the next word start:
 // Head is that start (exclusive), so the block lands just before the word.
 // Cases are ported from Helix's movement.rs, converted to byte offsets.
@@ -114,6 +139,52 @@ func TestNextWordStart(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			buf := text.New([]byte(c.content))
 			require.Equal(t, c.want, NextWordStart(buf, c.r))
+		})
+	}
+}
+
+// Ported from Helix movement.rs test_behaviour_when_moving_to_start_of_previous_words
+// (count 1 only), in byte offsets. b returns a backward range: Head on the
+// word start, Anchor just past where the cursor was.
+func TestPrevWordStart(t *testing.T) {
+	sel := func(anchor, head int) text.Range { return text.Range{Anchor: anchor, Head: head} }
+	cases := []struct {
+		name    string
+		content string
+		from    text.Range
+		want    text.Range
+	}{
+		{"empty buffer stays", "", sel(0, 0), sel(0, 0)},
+		{"at 0 stays", "foo", sel(0, 0), sel(0, 0)},
+		{"from mid-word", "Basic backward", sel(3, 3), sel(4, 0)},
+		{"word after spaces", "    Jump to", sel(5, 5), sel(6, 4)},
+		// on a word start: the object is the spaces + word before
+		{"from a word start to line start", "    Jump", sel(4, 4), sel(4, 0)},
+		{"previous anchor is irrelevant", "Previous anchor", sel(12, 5), sel(6, 0)},
+		{"from spaces to the first space", "    Starting", sel(0, 4), sel(4, 0)},
+		{"underscores join a word", "Identifiers_with_underscores are", sel(0, 20), sel(20, 0)},
+		{"through a newline selects the indent", "Jumping\n    \nback", sel(0, 13), sel(12, 8)},
+		{"from the word end selects the word", "Jumping to", sel(6, 7), sel(7, 0)},
+		{"punct is its own word", "alphanumeric.!,and.?=punctuation", sel(29, 30), sel(30, 21)},
+		{"punct block before a word", "alphanumeric.!,and.?=punctuation", sel(30, 21), sel(21, 18)},
+		{"word before a punct block", "alphanumeric.!,and.?=punctuation", sel(21, 18), sel(18, 15)},
+		{"punct and spaces", "...   ... punctuation", sel(0, 10), sel(10, 6)},
+		{"punct block back to start", "...   ... punctuation", sel(10, 6), sel(6, 0)},
+		{"'_' doesn't join punct", ".._.._ punctuation", sel(0, 6), sel(5, 3)},
+		{"newlines are bridged", "Newlines\n\nare", sel(0, 10), sel(8, 0)},
+		{"from within a newline group", "Jumping    \n\n\n\n\nback", sel(0, 13), sel(11, 0)},
+		{"all newlines", "\n\n\n\n\n", sel(5, 5), sel(0, 0)},
+		{"space block after a newline", "   \n   \nJumping", sel(0, 8), sel(7, 4)},
+		{"space block at the start", "   \n   \nJumping", sel(7, 4), sel(3, 0)},
+		// from Len: no rune under the cursor, the object starts right there
+		{"from Len", "foo bar", sel(7, 7), sel(7, 4)},
+		// "привет " is 13 bytes, "р" of "мир" starts at 17
+		{"cyrillic", "привет мир", sel(17, 17), sel(19, 13)},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, PrevWordStart(text.New([]byte(c.content)), c.from))
 		})
 	}
 }

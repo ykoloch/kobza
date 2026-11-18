@@ -20,6 +20,8 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.sel = motion.Up(a.buf, a.sel)
 	case 'w':
 		a.sel = motion.NextWordStart(a.buf, a.sel)
+	case 'b':
+		a.sel = motion.PrevWordStart(a.buf, a.sel)
 	}
 	return false
 }
