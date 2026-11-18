@@ -68,13 +68,13 @@ func TestIsWordStart(t *testing.T) {
 	}
 }
 
-// Going left, right is the rune just passed and left the next one:
-// true means b stops with the head on right.
-func TestIsPrevWordStart(t *testing.T) {
+// last is the rune just passed, beyond the next one in the scan direction:
+// true means last is a word's edge (b stops on it, e selects up to it).
+func TestIsWordEdge(t *testing.T) {
 	cases := []struct {
-		name        string
-		right, left rune
-		want        bool
+		name         string
+		last, beyond rune
+		want         bool
 	}{
 		{"word after space", 'b', ' ', true},
 		{"space trails the word", ' ', 'o', false},
@@ -88,7 +88,7 @@ func TestIsPrevWordStart(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			require.Equal(t, c.want, isPrevWordStart(c.right, c.left))
+			require.Equal(t, c.want, isWordEdge(c.last, c.beyond))
 		})
 	}
 }
@@ -187,6 +187,52 @@ func TestPrevWordStart(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			require.Equal(t, c.want, PrevWordStart(text.New([]byte(c.content)), c.from))
+		})
+	}
+}
+
+// Ported from Helix movement.rs test_behaviour_when_moving_to_end_of_next_words
+// (count 1 only), in byte offsets. e returns a forward range: the block
+// (Head-1) sits on the word's last rune.
+func TestNextWordEnd(t *testing.T) {
+	sel := func(anchor, head int) text.Range { return text.Range{Anchor: anchor, Head: head} }
+	cases := []struct {
+		name    string
+		content string
+		from    text.Range
+		want    text.Range
+	}{
+		{"empty buffer stays", "", sel(0, 0), sel(0, 0)},
+		{"at Len stays", "foo", sel(3, 3), sel(3, 3)},
+		{"from a word start to its end", "Basic forward", sel(0, 0), sel(0, 5)},
+		// on the word's last rune: the next object is " motion"
+		{"from a word end to the next end", "Basic forward motion", sel(0, 5), sel(5, 13)},
+		{"from mid-word", "Basic forward", sel(2, 2), sel(2, 5)},
+		// spaces lead the word: they join the object
+		{"spaces before a word", "    Jumping to", sel(0, 0), sel(0, 11)},
+		{"previous anchor is irrelevant", "Previous anchor is", sel(12, 2), sel(2, 8)},
+		{"underscores join a word", "Identifiers_with_underscores are", sel(0, 0), sel(0, 28)},
+		{"through a newline into indent", "Jumping\n    into starting", sel(0, 7), sel(8, 16)},
+		{"word up to punct", "alphanumeric.!,and.?=punctuation", sel(0, 0), sel(0, 12)},
+		{"punct block", "alphanumeric.!,and.?=punctuation", sel(0, 12), sel(12, 15)},
+		{"word after punct", "alphanumeric.!,and.?=punctuation", sel(12, 15), sel(15, 18)},
+		{"punct alone", "...   ... punctuation", sel(0, 0), sel(0, 3)},
+		{"spaces then punct", "...   ... punctuation", sel(0, 3), sel(3, 9)},
+		{"'_' doesn't join punct", ".._.._ punctuation", sel(0, 0), sel(0, 2)},
+		{"word before newlines", "Newlines\n\nare bridged", sel(0, 0), sel(0, 8)},
+		{"newlines are bridged", "Newlines\n\nare bridged", sel(0, 8), sel(10, 13)},
+		{"from newlines through indent", "Jumping\n\n\n\n\n\n   from newlines", sel(0, 8), sel(13, 20)},
+		{"all newlines", "\n\n\n\n\n", sel(0, 0), sel(5, 5)},
+		{"space block after a newline", "\n   \n   \n Jumping", sel(0, 0), sel(1, 4)},
+		{"next space block", "\n   \n   \n Jumping", sel(1, 4), sel(5, 8)},
+		// "привет" is 12 bytes: the block lands on "т" (10)
+		{"cyrillic", "привет мир", sel(0, 0), sel(0, 12)},
+		{"cyrillic next word", "привет мир", sel(0, 12), sel(12, 19)},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, NextWordEnd(text.New([]byte(c.content)), c.from))
 		})
 	}
 }
