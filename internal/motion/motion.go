@@ -10,7 +10,7 @@ import (
 // Right moves the cursor one rune forward, across line ends,
 // and collapses the range.
 func Right(buf *text.Buffer, r text.Range) text.Range {
-	curs := r.Cursor()
+	curs := r.Cursor(buf)
 	bufLen := buf.Len()
 	if curs >= bufLen {
 		return text.Range{Anchor: bufLen, Head: bufLen}
@@ -23,7 +23,7 @@ func Right(buf *text.Buffer, r text.Range) text.Range {
 // Left moves the cursor one rune backward, across line ends,
 // and collapses the range.
 func Left(buf *text.Buffer, r text.Range) text.Range {
-	curs := r.Cursor()
+	curs := r.Cursor(buf)
 	if curs <= 0 {
 		return text.Range{Anchor: 0, Head: 0}
 	}
@@ -53,10 +53,11 @@ func Up(buf *text.Buffer, r text.Range) text.Range {
 // keeps that column as the goal of the returned range. If the target
 // line is outside the buffer, it stays put and keeps r's goal as is.
 func vertical(buf *text.Buffer, r text.Range, delta int) text.Range {
-	lineNum, lineOff := buf.LineOf(r.Cursor())
+	curs := r.Cursor(buf)
+	lineNum, lineOff := buf.LineOf(curs)
 	target := lineNum + delta
 	if target < 0 || target >= buf.LineCount() {
-		return text.Range{Anchor: r.Cursor(), Head: r.Cursor(), GoalCol: r.GoalCol, HasGoal: r.HasGoal}
+		return text.Range{Anchor: curs, Head: curs, GoalCol: r.GoalCol, HasGoal: r.HasGoal}
 	}
 
 	lineContent := buf.Line(lineNum)

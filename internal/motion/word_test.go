@@ -119,9 +119,11 @@ func TestNextWordStart(t *testing.T) {
 		{"word stops at punct", "foo.bar", sel(0, 0), sel(0, 3)},
 		{"punct run is one object", ":= x", sel(0, 0), sel(0, 3)},
 		{"underscores join a word", "my_var x", sel(0, 0), sel(0, 7)},
-		// a forward selection starts from Cursor() = Head-1, not from Head
+		// a forward selection starts from Cursor(): the last selected rune, not Head
 		{"from a forward selection", "oh oh oh", sel(0, 2), sel(1, 3)},
 		{"backward selection: anchor is irrelevant", "foo bar baz", sel(9, 0), sel(0, 4)},
+		// cursor on "т" (10), not its tail byte 11: next comes the lone "."
+		{"from a forward selection ending in cyrillic", "привет.мир", sel(0, 12), sel(12, 13)},
 		// '\n' is a wall: the word stops before it...
 		{"stops at the line end", "foo\nbar", sel(0, 0), sel(0, 3)},
 		// ...and the next w jumps over it to the next line

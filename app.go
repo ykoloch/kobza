@@ -34,9 +34,9 @@ func (a *App) Init() {
 func (a *App) Run() {
 	for {
 		_, height := a.scr.Size()
-		cursorLine, _ := a.buf.LineOf(a.sel.Cursor())
+		cursorLine, _ := a.buf.LineOf(a.sel.Cursor(a.buf))
 		a.top = view.Scroll(a.top, height, cursorLine)
-		render.Draw(a.scr, a.buf, a.top, a.sel.Cursor())
+		render.Draw(a.scr, a.buf, a.top, a.sel.Cursor(a.buf))
 		a.scr.Show()
 
 		ev := a.scr.PollEvent()

@@ -12,12 +12,14 @@ type Range struct {
 	HasGoal bool
 }
 
-// Cursor returns the offset of the byte the block cursor sits on.
-// For a forward range that is the last selected byte (Head-1),
-// since Head is exclusive; otherwise it is Head itself.
-func (r Range) Cursor() int {
+// Cursor returns the start of the rune the block cursor sits on: for a
+// forward range the last selected rune (Head is exclusive), otherwise Head.
+func (r Range) Cursor(buf *Buffer) int {
 	if r.Head > r.Anchor {
-		return r.Head - 1
+		// the first rune going left from Head is the last one selected
+		for off := range buf.RunesBack(r.Head) {
+			return off
+		}
 	}
 	return r.Head
 }

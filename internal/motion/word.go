@@ -45,7 +45,7 @@ func isPrevWordStart(right, left rune) bool {
 // NextWordStart (w) selects from the cursor up to the next word start,
 // so the block lands just before that word. Spaces trail the word.
 func NextWordStart(buf *text.Buffer, r text.Range) text.Range {
-	curs := r.Cursor()
+	curs := r.Cursor(buf)
 	if curs >= buf.Len() {
 		return text.Range{Anchor: curs, Head: curs}
 	}
@@ -85,7 +85,7 @@ func NextWordStart(buf *text.Buffer, r text.Range) text.Range {
 // PrevWordStart (b) selects from the cursor back to the start of the word
 // before it, as a backward range: Head sits on the word start.
 func PrevWordStart(buf *text.Buffer, r text.Range) text.Range {
-	curs := r.Cursor()
+	curs := r.Cursor(buf)
 	if curs == 0 {
 		return text.Range{}
 	}

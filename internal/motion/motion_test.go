@@ -66,6 +66,8 @@ func TestLeft(t *testing.T) {
 		// a selection: start from Cursor(), not from Head, then collapse
 		{"forward selection", "abcd", text.Range{Anchor: 0, Head: 3}, text.Range{Anchor: 1, Head: 1}},
 		{"backward selection", "abcd", text.Range{Anchor: 3, Head: 1}, text.Range{Anchor: 0, Head: 0}},
+		// the cursor is on "т" (10): one step left is "е" (8), not "т" itself
+		{"forward selection ending in cyrillic", "привет", text.Range{Anchor: 0, Head: 12}, text.Range{Anchor: 8, Head: 8}},
 		// nowhere to go, but navigation still drops the selection
 		{"selection at start collapses", "abcd", text.Range{Anchor: 3, Head: 0}, text.Range{Anchor: 0, Head: 0}},
 	}
