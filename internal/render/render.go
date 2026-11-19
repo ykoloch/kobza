@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/gdamore/tcell/v2"
+	tcell "github.com/gdamore/tcell/v2"
 
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/view"
@@ -13,6 +13,10 @@ import (
 const (
 	signWidth    = 1
 	footerHeight = 2
+)
+
+var (
+	selectionStyle = tcell.StyleDefault.Background(tcell.Color103)
 )
 
 func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
@@ -47,14 +51,21 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 		// each line starts at 0
 		x := 0
 
+		lineStart := buf.Offset(n, 0)
+
 		for lineOff, r := range string(line) {
 			// before advancing: on a tab the cursor sits at its first cell
 			if n == cLine && lineOff == cOff {
 				cursorX = x
 			}
+			bufOff := lineOff + lineStart
+			style := tcell.StyleDefault
 			// a tab is layout, not a glyph: RuneEnd already moved x past it
 			if r != '\t' {
-				scr.SetContent(x+textLeft, y, r, nil, tcell.StyleDefault)
+				if bufOff >= sel.From() && bufOff < sel.To() {
+					style = selectionStyle
+				}
+				scr.SetContent(x+textLeft, y, r, nil, style)
 			}
 			x = view.RuneEnd(r, x)
 		}

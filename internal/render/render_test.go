@@ -221,3 +221,57 @@ func TestDrawCursorFromSelection(t *testing.T) {
 		})
 	}
 }
+
+// marks reads the text area back as one string per row: '#' where a cell
+// has selectionStyle, '.' elsewhere, trailing dots trimmed.
+func marks(scr tcell.Screen) []string {
+	w, h := scr.Size()
+	out := make([]string, h)
+	for y := range h {
+		var sb strings.Builder
+		for x := textCol; x < w; x++ {
+			_, _, style, _ := scr.GetContent(x, y)
+			if style == selectionStyle {
+				sb.WriteByte('#')
+			} else {
+				sb.WriteByte('.')
+			}
+		}
+		out[y] = strings.TrimRight(sb.String(), ".")
+	}
+	return out
+}
+
+// Cells whose byte offset is in [From, To) get selectionStyle. Offsets are
+// absolute, so a rune on line 1 is lineStart + lineOff, not lineOff alone.
+func TestDrawSelection(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		top     int
+		sel     text.Range
+		want    []string
+	}{
+		{"empty selection paints nothing", "abc", 0, text.Range{Anchor: 1, Head: 1}, []string{"", "", ""}},
+		{"forward", "hello world", 0, text.Range{Anchor: 0, Head: 5}, []string{"#####", "", ""}},
+		// same span backward: direction only moves the cursor
+		{"backward", "hello world", 0, text.Range{Anchor: 5, Head: 0}, []string{"#####", "", ""}},
+		// Head is exclusive: [6, 11) is "world", the space at 5 stays clear
+		{"head is exclusive", "hello world", 0, text.Range{Anchor: 6, Head: 11}, []string{"......#####", "", ""}},
+		// "cd" starts at offset 3: lineOff alone (0, 1) would paint "ab"
+		{"second line uses absolute offsets", "ab\ncd", 0, text.Range{Anchor: 3, Head: 5}, []string{"", "##", ""}},
+		{"spans lines", "ab\ncd", 0, text.Range{Anchor: 1, Head: 4}, []string{".#", "#", ""}},
+		// "пр" is bytes 0-3 but cells 0-1: offsets select, cells display
+		{"cyrillic", "привет", 0, text.Range{Anchor: 0, Head: 4}, []string{"##", "", ""}},
+		// scrolled to line 1: the selection follows its text, not the row
+		{"scrolled", "ab\ncd\nef", 1, text.Range{Anchor: 3, Head: 5}, []string{"##", "", ""}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, 20, 3)
+			Draw(scr, text.New([]byte(c.content)), c.top, c.sel)
+			require.Equal(t, c.want, marks(scr))
+		})
+	}
+}
