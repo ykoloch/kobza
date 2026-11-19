@@ -17,6 +17,7 @@ const (
 
 var (
 	selectionStyle = tcell.StyleDefault.Background(tcell.Color103)
+	cursorStyle    = tcell.StyleDefault.Reverse(true)
 )
 
 func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
@@ -64,6 +65,9 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 			if r != '\t' {
 				if bufOff >= sel.From() && bufOff < sel.To() {
 					style = selectionStyle
+				}
+				if bufOff == cursor {
+					style = cursorStyle
 				}
 				scr.SetContent(x+textLeft, y, r, nil, style)
 			}
