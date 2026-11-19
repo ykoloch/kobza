@@ -76,6 +76,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 		// on '\n' or at the end of the buffer: no rune there, take the final x
 		if n == cLine && cOff == len(line) {
 			cursorX = x
+			scr.SetContent(x+textLeft, y, ' ', nil, cursorStyle)
 		}
 	}
 	if row < height {

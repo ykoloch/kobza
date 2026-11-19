@@ -269,6 +269,14 @@ func TestDrawSelection(t *testing.T) {
 		{"cyrillic", "привет", 0, text.Range{Anchor: 0, Head: 4}, []string{"#@", "", ""}},
 		// scrolled to line 1: the selection follows its text, not the row
 		{"scrolled", "ab\ncd\nef", 1, text.Range{Anchor: 3, Head: 5}, []string{"#@", "", ""}},
+		// no rune under the cursor: a cursor cell is drawn right after the text
+		{"cursor on the newline", "ab\ncd", 0, text.Range{Anchor: 2, Head: 2}, []string{"..@", "", ""}},
+		{"cursor at end of buffer", "abc", 0, text.Range{Anchor: 3, Head: 3}, []string{"...@", "", ""}},
+		{"cursor in empty buffer", "", 0, text.Range{}, []string{"@", "", ""}},
+		// "ab\n" has an empty line 1: the end of the buffer is its start
+		{"cursor after trailing newline", "ab\n", 0, text.Range{Anchor: 3, Head: 3}, []string{"", "@", ""}},
+		// [0, 3) ends on the '\n': the cursor lands there, after "ab"
+		{"selection ending on the newline", "ab\ncd", 0, text.Range{Anchor: 0, Head: 3}, []string{"##@", "", ""}},
 	}
 
 	for _, c := range cases {
