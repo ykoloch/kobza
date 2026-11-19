@@ -62,7 +62,7 @@ func TestDraw(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), 0, 0)
+			Draw(scr, text.New([]byte(c.content)), 0, text.Range{})
 			require.Equal(t, c.want, rows(scr, textCol))
 		})
 	}
@@ -72,8 +72,8 @@ func TestDraw(t *testing.T) {
 // new one doesn't cover must not survive.
 func TestDrawClearsPreviousFrame(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("hello\nworld")), 0, 0)
-	Draw(scr, text.New([]byte("hi")), 0, 0)
+	Draw(scr, text.New([]byte("hello\nworld")), 0, text.Range{})
+	Draw(scr, text.New([]byte("hi")), 0, text.Range{})
 	require.Equal(t, []string{"hi", "", ""}, rows(scr, textCol))
 }
 
@@ -104,7 +104,7 @@ func TestDrawGutter(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, c.height)
-			Draw(scr, text.New([]byte(c.content)), 0, 0)
+			Draw(scr, text.New([]byte(c.content)), 0, text.Range{})
 			require.Equal(t, c.want, rows(scr, 0))
 		})
 	}
@@ -150,7 +150,7 @@ func TestDrawCursor(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), 0, c.cursor)
+			Draw(scr, text.New([]byte(c.content)), 0, at(c.cursor))
 			x, y, visible := scr.GetCursor()
 			require.True(t, visible)
 			require.Equal(t, c.wantX, x, "x")
@@ -178,7 +178,7 @@ func TestDrawScrolled(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(content)), c.top, 0)
+			Draw(scr, text.New([]byte(content)), c.top, text.Range{})
 			require.Equal(t, c.want, rows(scr, 0))
 		})
 	}
@@ -188,9 +188,36 @@ func TestDrawScrolled(t *testing.T) {
 // line 3, drawn on row 1 when top is 2.
 func TestDrawCursorScrolled(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("a\nb\nc\nd\ne")), 2, 6)
+	Draw(scr, text.New([]byte("a\nb\nc\nd\ne")), 2, at(6))
 	x, y, visible := scr.GetCursor()
 	require.True(t, visible)
 	require.Equal(t, textCol, x, "x")
 	require.Equal(t, 1, y, "y")
+}
+
+// at is an empty selection at off: its cursor sits on off itself.
+func at(off int) text.Range { return text.Range{Anchor: off, Head: off} }
+
+// Draw places the cursor via Range.Cursor: on a forward selection that's
+// the last selected rune, not Head (which is one past it).
+func TestDrawCursorFromSelection(t *testing.T) {
+	cases := []struct {
+		name  string
+		sel   text.Range
+		wantX int
+	}{
+		// "abc" with [0,2) selected: the block sits on 'b', not on 'c'
+		{"forward", text.Range{Anchor: 0, Head: 2}, textCol + 1},
+		// backward [2,0): Head is the cursor itself, on 'a'
+		{"backward", text.Range{Anchor: 2, Head: 0}, textCol},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, 20, 3)
+			Draw(scr, text.New([]byte("abc")), 0, c.sel)
+			x, _, _ := scr.GetCursor()
+			require.Equal(t, c.wantX, x)
+		})
+	}
 }
