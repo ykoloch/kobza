@@ -23,3 +23,13 @@ func (r Range) Cursor(buf *Buffer) int {
 	}
 	return r.Head
 }
+
+// From returns the start of the range, inclusive, whatever its direction.
+func (r Range) From() int {
+	return min(r.Anchor, r.Head)
+}
+
+// To returns the end of the range, exclusive: [From, To) is the selection.
+func (r Range) To() int {
+	return max(r.Anchor, r.Head)
+}

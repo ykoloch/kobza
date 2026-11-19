@@ -32,3 +32,28 @@ func TestRangeCursor(t *testing.T) {
 		})
 	}
 }
+
+// From/To order the ends: direction matters for the cursor, not for which
+// bytes are covered, so [From, To) is the same span either way.
+func TestRangeFromTo(t *testing.T) {
+	cases := []struct {
+		name     string
+		r        Range
+		from, to int
+	}{
+		{"zero value is empty at 0", Range{}, 0, 0},
+		{"collapsed is empty", Range{Anchor: 3, Head: 3}, 3, 3},
+		{"forward", Range{Anchor: 2, Head: 5}, 2, 5},
+		// same span as forward: only the cursor end differs
+		{"backward", Range{Anchor: 5, Head: 2}, 2, 5},
+		// goal column is vertical-move state, not part of the span
+		{"goal column ignored", Range{Anchor: 1, Head: 4, GoalCol: 9, HasGoal: true}, 1, 4},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.from, c.r.From(), "from")
+			require.Equal(t, c.to, c.r.To(), "to")
+		})
+	}
+}
