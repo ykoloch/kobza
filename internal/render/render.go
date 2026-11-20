@@ -31,10 +31,6 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 	scr.Clear()
 	_, height := scr.Size()
 
-	// the cursor's column is found while drawing its line
-	cLine, cOff := buf.LineOf(cursor)
-	cursorX := 0
-
 	row := 0
 	for n, line := range buf.Lines(top) {
 		y := n - top
@@ -55,10 +51,6 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 		lineStart := buf.Offset(n, 0)
 
 		for lineOff, r := range string(line) {
-			// before advancing: on a tab the cursor sits at its first cell
-			if n == cLine && lineOff == cOff {
-				cursorX = x
-			}
 			bufOff := lineOff + lineStart
 			style := tcell.StyleDefault
 			// a tab is layout, not a glyph: RuneEnd already moved x past it
@@ -73,9 +65,9 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 			}
 			x = view.RuneEnd(r, x)
 		}
-		// on '\n' or at the end of the buffer: no rune there, take the final x
-		if n == cLine && cOff == len(line) {
-			cursorX = x
+		// on '\n' or at the end of the buffer: no rune there, the cursor
+		// cell goes right after the text
+		if lineStart+len(line) == cursor {
 			scr.SetContent(x+textLeft, y, ' ', nil, cursorStyle)
 		}
 	}
@@ -83,6 +75,6 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 		scr.SetContent(signWidth, row, '~', nil, tcell.StyleDefault)
 	}
 
-	// the cursor line is on screen: Scroll keeps it there
-	scr.ShowCursor(textLeft+cursorX, cLine-top)
+	// we don't use terminal cursor
+	scr.HideCursor()
 }
