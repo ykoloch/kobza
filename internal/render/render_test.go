@@ -120,44 +120,42 @@ func TestDrawCursor(t *testing.T) {
 		cursor  int
 		wantX   int
 		wantY   int
-		skip    string
+		wantW   int
 	}{
-		{"empty buffer", "", 0, textCol, 0, ""},
-		{"start of buffer", "abc", 0, textCol, 0, ""},
-		{"middle of a line", "abc", 1, textCol + 1, 0, ""},
+		{"empty buffer", "", 0, textCol, 0, 1},
+		{"start of buffer", "abc", 0, textCol, 0, 1},
+		{"middle of a line", "abc", 1, textCol + 1, 0, 1},
 		// offset 3 is past the last byte: the cell right after the text
-		{"end of buffer", "abc", 3, textCol + 3, 0, ""},
+		{"end of buffer", "abc", 3, textCol + 3, 0, 1},
 		// offset 2 is the '\n' itself: it has no glyph, but the block
 		// still sits on its cell, right after the last character
-		{"on the newline", "ab\ncd", 2, textCol + 2, 0, ""},
+		{"on the newline", "ab\ncd", 2, textCol + 2, 0, 1},
 		// offset 3 is the first byte of line 1: column resets to 0
-		{"start of second line", "ab\ncd", 3, textCol, 1, ""},
-		{"middle of second line", "ab\ncd", 4, textCol + 1, 1, ""},
-		// tabs: on a tab the cursor sits on the first cell of its span,
-		// past a tab it sits after the whole span
-		{"on a tab at line start", "\tx", 0, textCol, 0, "a tab under the cursor is not drawn yet: next step"},
-		{"after a tab", "\tx", 1, textCol + 4, 0, ""},
-		{"on a tab mid stop", "ab\tc", 2, textCol + 2, 0, "a tab under the cursor is not drawn yet: next step"},
-		{"after a tab mid stop", "ab\tc", 3, textCol + 4, 0, ""},
-		{"end of line after a tab", "a\t", 2, textCol + 4, 0, ""},
+		{"start of second line", "ab\ncd", 3, textCol, 1, 1},
+		{"middle of second line", "ab\ncd", 4, textCol + 1, 1, 1},
+		// tabs: on a tab the cursor covers its whole span (like Helix),
+		// past a tab it sits after it
+		{"on a tab at line start", "\tx", 0, textCol, 0, 4},
+		{"after a tab", "\tx", 1, textCol + 4, 0, 1},
+		{"on a tab mid stop", "ab\tc", 2, textCol + 2, 0, 2},
+		{"after a tab mid stop", "ab\tc", 3, textCol + 4, 0, 1},
+		{"end of line after a tab", "a\t", 2, textCol + 4, 0, 1},
 		// cyrillic: 2 bytes per rune but 1 cell; line offset 2 is the 2nd rune
-		{"cyrillic second rune", "привет", 2, textCol + 1, 0, ""},
-		{"cyrillic end of line", "привет", 12, textCol + 6, 0, ""},
+		{"cyrillic second rune", "привет", 2, textCol + 1, 0, 1},
+		{"cyrillic end of line", "привет", 12, textCol + 6, 0, 1},
 		// both at once: "п" takes bytes 0-1 and cell 0, the tab spans cells 1-3
-		{"tab after cyrillic", "п\tx", 3, textCol + 4, 0, ""},
-		{"tab on second line", "ab\n\tx", 4, textCol + 4, 1, ""},
+		{"tab after cyrillic", "п\tx", 3, textCol + 4, 0, 1},
+		{"tab on second line", "ab\n\tx", 4, textCol + 4, 1, 1},
 	}
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			if c.skip != "" {
-				t.Skip(c.skip)
-			}
 			Draw(scr, text.New([]byte(c.content)), 0, at(c.cursor))
-			x, y := cursorCell(t, scr)
+			x, y, w := cursorCell(t, scr)
 			require.Equal(t, c.wantX, x, "x")
 			require.Equal(t, c.wantY, y, "y")
+			require.Equal(t, c.wantW, w, "width")
 		})
 	}
 }
@@ -192,29 +190,32 @@ func TestDrawScrolled(t *testing.T) {
 func TestDrawCursorScrolled(t *testing.T) {
 	scr := newScreen(t, 20, 3)
 	Draw(scr, text.New([]byte("a\nb\nc\nd\ne")), 2, at(6))
-	x, y := cursorCell(t, scr)
+	x, y, _ := cursorCell(t, scr)
 	require.Equal(t, textCol, x, "x")
 	require.Equal(t, 1, y, "y")
 }
 
-// cursorCell finds the one cell drawn with cursorStyle; the terminal's own
-// cursor must stay hidden, ours is the only one.
-func cursorCell(t *testing.T, scr tcell.SimulationScreen) (x, y int) {
+// cursorCell finds the cursor: one run of cursorStyle cells on one row,
+// wider than 1 only on a tab. The terminal's own cursor must stay hidden.
+func cursorCell(t *testing.T, scr tcell.SimulationScreen) (x, y, width int) {
 	t.Helper()
 	_, _, visible := scr.GetCursor()
 	require.False(t, visible, "terminal cursor")
 	w, h := scr.Size()
-	found := 0
 	for cy := range h {
 		for cx := range w {
 			if _, _, style, _ := scr.GetContent(cx, cy); style == cursorStyle {
-				x, y = cx, cy
-				found++
+				if width == 0 {
+					x, y = cx, cy
+				}
+				// rows are scanned in order: a second cursor breaks the run
+				require.Equal(t, [2]int{x + width, y}, [2]int{cx, cy}, "cursor cells not one run")
+				width++
 			}
 		}
 	}
-	require.Equal(t, 1, found, "cursor cells")
-	return x, y
+	require.NotZero(t, width, "no cursor cell")
+	return x, y, width
 }
 
 // at is an empty selection at off: its cursor sits on off itself.
@@ -238,7 +239,7 @@ func TestDrawCursorFromSelection(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
 			Draw(scr, text.New([]byte("abc")), 0, c.sel)
-			x, _ := cursorCell(t, scr)
+			x, _, _ := cursorCell(t, scr)
 			require.Equal(t, c.wantX, x)
 		})
 	}
@@ -298,6 +299,10 @@ func TestDrawSelection(t *testing.T) {
 		// "ab\n" has an empty line 1: the end of the buffer is its start
 		{"cursor after trailing newline", "ab\n", 0, text.Range{Anchor: 3, Head: 3}, []string{"", "@", ""}},
 		// [0, 3) ends on the '\n': the cursor lands there, after "ab"
+		// a tab paints every cell of its span, with the style of its offset
+		{"cursor on a tab", "ab\tc", 0, text.Range{Anchor: 2, Head: 2}, []string{"..@@", "", ""}},
+		{"selected tab has no hole", "ab\tc", 0, text.Range{Anchor: 2, Head: 4}, []string{"..##@", "", ""}},
+		{"selection ending on a tab", "ab\tc", 0, text.Range{Anchor: 0, Head: 3}, []string{"##@@", "", ""}},
 		{"selection ending on the newline", "ab\ncd", 0, text.Range{Anchor: 0, Head: 3}, []string{"##@", "", ""}},
 	}
 

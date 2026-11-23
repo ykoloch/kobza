@@ -16,7 +16,7 @@ const (
 )
 
 var (
-	selectionStyle = tcell.StyleDefault.Background(tcell.Color103)
+	selectionStyle = tcell.StyleDefault.Background(tcell.ColorDarkRed)
 	cursorStyle    = tcell.StyleDefault.Reverse(true)
 )
 
@@ -53,18 +53,25 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 		for lineOff, r := range string(line) {
 			bufOff := lineOff + lineStart
 			style := tcell.StyleDefault
-			// a tab is layout, not a glyph: RuneEnd already moved x past it
-			if r != '\t' {
-				if bufOff >= sel.From() && bufOff < sel.To() {
-					style = selectionStyle
+			if bufOff >= sel.From() && bufOff < sel.To() {
+				style = selectionStyle
+			}
+			if bufOff == cursor {
+				style = cursorStyle
+			}
+
+			end := view.RuneEnd(r, x)
+			if r == '\t' {
+				// a tab is layout, not a glyph: spaces across its whole span
+				for cx := x; cx < end; cx++ {
+					scr.SetContent(cx+textLeft, y, ' ', nil, style)
 				}
-				if bufOff == cursor {
-					style = cursorStyle
-				}
+			} else {
 				scr.SetContent(x+textLeft, y, r, nil, style)
 			}
-			x = view.RuneEnd(r, x)
+			x = end
 		}
+
 		// on '\n' or at the end of the buffer: no rune there, the cursor
 		// cell goes right after the text
 		if lineStart+len(line) == cursor {
