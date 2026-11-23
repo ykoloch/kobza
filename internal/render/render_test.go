@@ -287,7 +287,8 @@ func TestDrawSelection(t *testing.T) {
 		{"head is exclusive", "hello world", 0, text.Range{Anchor: 6, Head: 11}, []string{"......####@", "", ""}},
 		// "cd" starts at offset 3: lineOff alone (0, 1) would paint "ab"
 		{"second line uses absolute offsets", "ab\ncd", 0, text.Range{Anchor: 3, Head: 5}, []string{"", "#@", ""}},
-		{"spans lines", "ab\ncd", 0, text.Range{Anchor: 1, Head: 4}, []string{".#", "@", ""}},
+		// the '\n' at 2 is selected: a cell after "ab" shows it
+		{"spans lines", "ab\ncd", 0, text.Range{Anchor: 1, Head: 4}, []string{".##", "@", ""}},
 		// "пр" is bytes 0-3 but cells 0-1: offsets select, cells display
 		{"cyrillic", "привет", 0, text.Range{Anchor: 0, Head: 4}, []string{"#@", "", ""}},
 		// scrolled to line 1: the selection follows its text, not the row
@@ -303,6 +304,12 @@ func TestDrawSelection(t *testing.T) {
 		{"cursor on a tab", "ab\tc", 0, text.Range{Anchor: 2, Head: 2}, []string{"..@@", "", ""}},
 		{"selected tab has no hole", "ab\tc", 0, text.Range{Anchor: 2, Head: 4}, []string{"..##@", "", ""}},
 		{"selection ending on a tab", "ab\tc", 0, text.Range{Anchor: 0, Head: 3}, []string{"##@@", "", ""}},
+		// "a\nb\nc" fully selected: both '\n' cells painted, no gaps between lines
+		{"newlines inside a selection", "a\nb\nc", 0, text.Range{Anchor: 0, Head: 5}, []string{"##", "##", "@"}},
+		// an empty line's only cell is its '\n'
+		{"selected empty line", "a\n\nb", 0, text.Range{Anchor: 0, Head: 4}, []string{"##", "#", "@"}},
+		// EOF is never inside [From, To): To <= Len, the end is exclusive
+		{"end of buffer is not selected", "ab\ncd", 0, text.Range{Anchor: 5, Head: 3}, []string{"", "@#", ""}},
 		{"selection ending on the newline", "ab\ncd", 0, text.Range{Anchor: 0, Head: 3}, []string{"##@", "", ""}},
 	}
 

@@ -20,6 +20,18 @@ var (
 	cursorStyle    = tcell.StyleDefault.Reverse(true)
 )
 
+// cellStyle is the style of the cell at offset off: the cursor wins over
+// the selection, which wins over the default.
+func cellStyle(off int, sel text.Range, cursor int) tcell.Style {
+	switch {
+	case off == cursor:
+		return cursorStyle
+	case off >= sel.From() && off < sel.To():
+		return selectionStyle
+	}
+	return tcell.StyleDefault
+}
+
 func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 	cursor := sel.Cursor(buf)
 	// calculate space required for lines numbers
@@ -51,15 +63,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 		lineStart := buf.Offset(n, 0)
 
 		for lineOff, r := range string(line) {
-			bufOff := lineOff + lineStart
-			style := tcell.StyleDefault
-			if bufOff >= sel.From() && bufOff < sel.To() {
-				style = selectionStyle
-			}
-			if bufOff == cursor {
-				style = cursorStyle
-			}
-
+			style := cellStyle(lineStart+lineOff, sel, cursor)
 			end := view.RuneEnd(r, x)
 			if r == '\t' {
 				// a tab is layout, not a glyph: spaces across its whole span
@@ -72,10 +76,10 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 			x = end
 		}
 
-		// on '\n' or at the end of the buffer: no rune there, the cursor
-		// cell goes right after the text
-		if lineStart+len(line) == cursor {
-			scr.SetContent(x+textLeft, y, ' ', nil, cursorStyle)
+		// '\n' or the end of the buffer: no rune there, but a selected or
+		// cursor cell still goes right after the text
+		if style := cellStyle(lineStart+len(line), sel, cursor); style != tcell.StyleDefault {
+			scr.SetContent(x+textLeft, y, ' ', nil, style)
 		}
 	}
 	if row < height {
