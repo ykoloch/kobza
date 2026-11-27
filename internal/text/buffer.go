@@ -281,14 +281,20 @@ func (b *Buffer) lineBounds(n int) (start, end int) {
 	return start, end
 }
 
+// RuneAt returns the rune starting at offset and its width in bytes, as
+// decoded: an invalid byte is RuneError of width 1. At Len the width is 0.
+func (b *Buffer) RuneAt(offset int) (rune, int) {
+	// a rune is at most UTFMax bytes: no need for more of the buffer
+	return utf8.DecodeRune(b.Slice(offset, min(offset+utf8.UTFMax, b.Len())))
+}
+
 // Runes yields each rune's start offset and the rune, from offset from
 // to the end, decoding UTFMax-byte windows instead of copying the buffer.
 func (b *Buffer) Runes(from int) iter.Seq2[int, rune] {
 	return func(yield func(int, rune) bool) {
 		end := b.Len()
 		for off := from; off < end; {
-			window := b.Slice(off, min(off+utf8.UTFMax, end))
-			r, width := utf8.DecodeRune(window)
+			r, width := b.RuneAt(off)
 			if !yield(off, r) {
 				return
 			}

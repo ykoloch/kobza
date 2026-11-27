@@ -57,3 +57,32 @@ func TestRangeFromTo(t *testing.T) {
 		})
 	}
 }
+
+// MinWidth1 makes an empty range cover the rune the block sits on, by its
+// decoded width; anything else, and an empty range at EOF, is left alone.
+func TestRangeMinWidth1(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		r       Range
+		want    Range
+	}{
+		{"ascii", "foo bar", Range{Anchor: 3, Head: 3}, Range{Anchor: 3, Head: 4}},
+		// "п" is 2 bytes: +1 would end mid-rune
+		{"cyrillic", "привет", Range{Anchor: 0, Head: 0}, Range{Anchor: 0, Head: 2}},
+		// a stray byte decodes as RuneError of width 1; utf8.RuneLen says 3
+		{"invalid byte is one wide", "\xffab", Range{Anchor: 0, Head: 0}, Range{Anchor: 0, Head: 1}},
+		{"newline", "ab\ncd", Range{Anchor: 2, Head: 2}, Range{Anchor: 2, Head: 3}},
+		{"at EOF stays empty", "foo", Range{Anchor: 3, Head: 3}, Range{Anchor: 3, Head: 3}},
+		{"empty buffer", "", Range{}, Range{}},
+		{"non-empty forward stays", "foo bar", Range{Anchor: 0, Head: 4}, Range{Anchor: 0, Head: 4}},
+		{"non-empty backward stays", "foo bar", Range{Anchor: 4, Head: 0}, Range{Anchor: 4, Head: 0}},
+		{"drops the goal", "abc", Range{Anchor: 1, Head: 1, GoalCol: 1, HasGoal: true}, Range{Anchor: 1, Head: 2}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, c.r.MinWidth1(New([]byte(c.content))))
+		})
+	}
+}

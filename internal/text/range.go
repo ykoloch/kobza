@@ -33,3 +33,14 @@ func (r Range) From() int {
 func (r Range) To() int {
 	return max(r.Anchor, r.Head)
 }
+
+// MinWidth1 widens an empty range to the rune under the cursor block, like
+// Helix's min_width_1; a non-empty range or one at EOF stays as it is.
+func (r Range) MinWidth1(buf *Buffer) Range {
+	if r.Anchor != r.Head {
+		return r
+	}
+	// the decoded width, not utf8.RuneLen: a stray byte is 1 wide, not 3
+	_, width := buf.RuneAt(r.Head)
+	return Range{Anchor: r.Head, Head: r.Head + width}
+}

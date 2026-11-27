@@ -48,7 +48,7 @@ func Right(buf *text.Buffer, r text.Range) text.Range {
 	if curs >= bufLen {
 		return text.Range{Anchor: bufLen, Head: bufLen}
 	}
-	_, width := runeAt(buf, curs)
+	_, width := buf.RuneAt(curs)
 
 	return text.Range{Anchor: curs + width, Head: curs + width}
 }
@@ -105,14 +105,6 @@ func vertical(buf *text.Buffer, r text.Range, delta int) text.Range {
 	targetLineOff := view.LineOffset(targetLineContent, col)
 	offset := buf.Offset(target, targetLineOff)
 	return text.Range{Anchor: offset, Head: offset, GoalCol: col, HasGoal: true}
-}
-
-// runeAt returns the rune starting at offset and its width in bytes.
-// offset must be less than buf.Len().
-func runeAt(buf *text.Buffer, offset int) (rune, int) {
-	// a rune is at most UTFMax bytes: no need for more of the buffer
-	nextBytes := buf.Slice(offset, min(offset+utf8.UTFMax, buf.Len()))
-	return utf8.DecodeRune(nextBytes)
 }
 
 // runeBefore returns the rune ending at offset and its width in bytes.

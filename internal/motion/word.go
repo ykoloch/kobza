@@ -62,7 +62,7 @@ func nextObject(buf *text.Buffer, r text.Range, stop func(prev, next rune) bool)
 	if curs >= buf.Len() {
 		return text.Range{Anchor: curs, Head: curs}
 	}
-	prev, width := runeAt(buf, curs)
+	prev, width := buf.RuneAt(curs)
 	start := curs + width
 	anchor := curs
 
@@ -106,7 +106,7 @@ func PrevWordStart(buf *text.Buffer, r text.Range) text.Range {
 	prev, anchor, head := '\n', curs, curs
 	if curs < buf.Len() {
 		var width int
-		prev, width = runeAt(buf, curs)
+		prev, width = buf.RuneAt(curs)
 		anchor = curs + width
 	}
 

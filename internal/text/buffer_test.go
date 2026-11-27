@@ -3,6 +3,7 @@ package text
 import (
 	"fmt"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 )
@@ -615,4 +616,40 @@ func TestRunesBackBreak(t *testing.T) {
 		}
 	}
 	require.Equal(t, []rune{'o'}, got)
+}
+
+// RuneAt decodes the rune at an offset and reports the bytes it really
+// takes: a stray byte is RuneError of width 1, Len gives width 0.
+func TestRuneAt(t *testing.T) {
+	cases := []struct {
+		name      string
+		content   string
+		offset    int
+		wantRune  rune
+		wantWidth int
+	}{
+		{"ascii", "ab", 1, 'b', 1},
+		{"cyrillic", "пр", 2, 'р', 2},
+		{"emoji", "a😀", 1, '😀', 4},
+		{"invalid byte", "a\xffb", 1, utf8.RuneError, 1},
+		{"at Len", "ab", 2, utf8.RuneError, 0},
+		{"empty buffer", "", 0, utf8.RuneError, 0},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r, w := New([]byte(c.content)).RuneAt(c.offset)
+			require.Equal(t, c.wantRune, r, "rune")
+			require.Equal(t, c.wantWidth, w, "width")
+		})
+	}
+}
+
+// A rune split across pieces still decodes whole: the window spans them.
+func TestRuneAtAcrossPieces(t *testing.T) {
+	buf := New([]byte("a\xd0"))
+	buf.Insert(2, []byte("\xbfb")) // "a" + "п" split over two pieces + "b"
+	r, w := buf.RuneAt(1)
+	require.Equal(t, 'п', r)
+	require.Equal(t, 2, w)
 }
