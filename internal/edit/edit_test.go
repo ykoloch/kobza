@@ -8,8 +8,8 @@ import (
 	"github.com/ykoloch/kobza/internal/text"
 )
 
-// Delete cuts [From, To) and collapses the selection to From: whatever
-// was right of the cut has moved left onto it. Direction doesn't matter.
+// Delete cuts [From, To), or the rune under an empty selection's cursor,
+// and collapses to From. Direction doesn't matter.
 func TestDelete(t *testing.T) {
 	sel := func(anchor, head int) text.Range { return text.Range{Anchor: anchor, Head: head} }
 
@@ -31,6 +31,15 @@ func TestDelete(t *testing.T) {
 		{"across a line end", "ab\ncd", sel(1, 4), "ad", sel(1, 1)},
 		{"cyrillic", "привет", sel(0, 4), "ивет", sel(0, 0)},
 		// the goal column belongs to j/k: a deletion drops it
+		// empty: the rune under the cursor block goes (Helix's min_width_1)
+		{"cursor deletes the rune under it", "foo bar", sel(3, 3), "foobar", sel(3, 3)},
+		{"cursor on cyrillic takes both bytes", "привет", sel(0, 0), "ривет", sel(0, 0)},
+		// the block on the '\n' cell: the lines join
+		{"cursor on the newline joins lines", "ab\ncd", sel(2, 2), "abcd", sel(2, 2)},
+		{"cursor on the last rune", "abc", sel(2, 2), "ab", sel(2, 2)},
+		// nothing under the block at EOF: nothing goes
+		{"cursor at EOF deletes nothing", "abc", sel(3, 3), "abc", sel(3, 3)},
+		{"empty buffer", "", sel(0, 0), "", sel(0, 0)},
 		{"drops the goal", "abc\ndef", text.Range{Anchor: 4, Head: 5, GoalCol: 3, HasGoal: true}, "abc\nef", sel(4, 4)},
 	}
 
