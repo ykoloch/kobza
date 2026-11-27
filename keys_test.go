@@ -61,3 +61,48 @@ func TestCountCapKeepsKeys(t *testing.T) {
 	quit := a.handleKey(tcell.NewEventKey(tcell.KeyRune, 'q', tcell.ModNone))
 	require.True(t, quit)
 }
+
+// Motions take the count: words span the whole way, navigation repeats.
+// Without a count every motion is a single step.
+func TestCountedMotions(t *testing.T) {
+	sel := func(anchor, head int) text.Range { return text.Range{Anchor: anchor, Head: head} }
+
+	cases := []struct {
+		name    string
+		content string
+		start   int
+		keys    string
+		want    text.Range
+	}{
+		{"w without a count", "foo bar baz qux", 0, "w", sel(0, 4)},
+		{"3w selects three words", "foo bar baz qux", 0, "3w", sel(0, 12)},
+		{"3e", "foo bar baz qux", 0, "3e", sel(0, 11)},
+		{"3b from the end", "foo bar baz qux", 15, "3b", sel(15, 4)},
+		{"3l moves three runes", "abcdef", 0, "3l", sel(3, 3)},
+		{"l without a count", "abcdef", 0, "l", sel(1, 1)},
+		// a two-digit count: 12 steps, not 1 and then 2
+		{"12l", "abcdefghijklmnop", 0, "12l", sel(12, 12)},
+		// the count is gone after one motion: the second w is a single step
+		{"count lives for one motion", "foo bar baz qux", 0, "2ww", sel(8, 12)},
+		// an unbound key eats the count too: w after it is a single step
+		{"unbound key drops the count", "foo bar baz qux", 0, "3xw", sel(0, 4)},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := &App{buf: text.New([]byte(c.content)), sel: sel(c.start, c.start)}
+			typeKeys(a, c.keys)
+			sel := a.sel
+			sel.GoalCol, sel.HasGoal = 0, false
+			require.Equal(t, c.want, sel)
+		})
+	}
+}
+
+// 2j: Down twice, the goal column carried across both steps.
+func TestCountedDown(t *testing.T) {
+	a := &App{buf: text.New([]byte("abc\nx\nabc"))}
+	a.sel = text.Range{Anchor: 2, Head: 2}
+	typeKeys(a, "2j")
+	require.Equal(t, text.Range{Anchor: 8, Head: 8, GoalCol: 2, HasGoal: true}, a.sel)
+}

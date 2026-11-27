@@ -21,23 +21,28 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		return false
 	}
 
+	// any other key takes the count: it lives for one command only
+	n := max(a.count, 1)
+	a.count = 0
+
 	switch key {
 	case 'q':
 		return true
+	// navigation repeats; word objects span the whole way (3w = 3 words)
 	case 'h':
-		a.sel = motion.Left(a.buf, a.sel)
+		a.sel = motion.Repeat(motion.Left, a.buf, a.sel, n)
 	case 'l':
-		a.sel = motion.Right(a.buf, a.sel)
+		a.sel = motion.Repeat(motion.Right, a.buf, a.sel, n)
 	case 'j':
-		a.sel = motion.Down(a.buf, a.sel)
+		a.sel = motion.Repeat(motion.Down, a.buf, a.sel, n)
 	case 'k':
-		a.sel = motion.Up(a.buf, a.sel)
+		a.sel = motion.Repeat(motion.Up, a.buf, a.sel, n)
 	case 'w':
-		a.sel = motion.NextWordStart(a.buf, a.sel)
+		a.sel = motion.Span(motion.NextWordStart, a.buf, a.sel, n)
 	case 'b':
-		a.sel = motion.PrevWordStart(a.buf, a.sel)
+		a.sel = motion.Span(motion.PrevWordStart, a.buf, a.sel, n)
 	case 'e':
-		a.sel = motion.NextWordEnd(a.buf, a.sel)
+		a.sel = motion.Span(motion.NextWordEnd, a.buf, a.sel, n)
 	}
 	return false
 }
