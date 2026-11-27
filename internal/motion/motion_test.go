@@ -318,3 +318,32 @@ func TestSpan(t *testing.T) {
 		})
 	}
 }
+
+// Deselect collapses onto the cursor block: the last selected rune of a
+// forward range, Head of a backward one. Never a half rune, never < 0.
+func TestDeselect(t *testing.T) {
+	sel := func(anchor, head int) text.Range { return text.Range{Anchor: anchor, Head: head} }
+
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    text.Range
+	}{
+		{"empty buffer", "", sel(0, 0), at(0)},
+		{"already collapsed", "foo", sel(1, 1), at(1)},
+		// [0, 4) is "foo ": the block sits on the space at 3
+		{"forward", "foo bar", sel(0, 4), at(3)},
+		// after 3b the block is on the left end: it must not jump right
+		{"backward", "foo bar baz", sel(11, 0), at(0)},
+		// "т" is bytes 10-11: To-1 = 11 would be half of it
+		{"forward after cyrillic", "привет", sel(0, 12), at(10)},
+		{"drops the goal", "abc", goal(2, 2), at(2)},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, Deselect(text.New([]byte(c.content)), c.r))
+		})
+	}
+}

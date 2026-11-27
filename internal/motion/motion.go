@@ -33,6 +33,13 @@ func Span(m Motion, buf *text.Buffer, r text.Range, n int) text.Range {
 	return text.Range{Head: last.Head, Anchor: first.Anchor}
 }
 
+// Deselect drops the selection and keeps the cursor where the block was
+// (Helix's ';'), whatever the direction.
+func Deselect(buf *text.Buffer, r text.Range) text.Range {
+	c := r.Cursor(buf)
+	return text.Range{Anchor: c, Head: c}
+}
+
 // Right moves the cursor one rune forward, across line ends,
 // and collapses the range.
 func Right(buf *text.Buffer, r text.Range) text.Range {

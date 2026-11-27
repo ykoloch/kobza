@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/gdamore/tcell/v2"
 
+	"github.com/ykoloch/kobza/internal/edit"
 	"github.com/ykoloch/kobza/internal/motion"
 )
 
@@ -43,6 +44,11 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.sel = motion.Span(motion.PrevWordStart, a.buf, a.sel, n)
 	case 'e':
 		a.sel = motion.Span(motion.NextWordEnd, a.buf, a.sel, n)
+	case ';':
+		a.sel = motion.Deselect(a.buf, a.sel)
+	// verbs act on the selection: 3wd deletes the three words 3w made
+	case 'd':
+		a.sel = edit.Delete(a.buf, a.sel)
 	}
 	return false
 }
