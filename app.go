@@ -11,10 +11,11 @@ import (
 )
 
 type App struct {
-	scr tcell.Screen
-	buf *text.Buffer
-	sel text.Range
-	top int
+	scr   tcell.Screen
+	buf   *text.Buffer
+	sel   text.Range
+	top   int
+	count int // zero means "not typed in"
 }
 
 func (a *App) Init() {

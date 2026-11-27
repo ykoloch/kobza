@@ -6,8 +6,22 @@ import (
 	"github.com/ykoloch/kobza/internal/motion"
 )
 
+// maxCount caps the count, like Helix: a held digit can't overflow it.
+const maxCount = 100_000_000
+
 func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
-	switch ev.Rune() {
+	// a digit starts or continues the count; a lone '0' doesn't start one
+	key := ev.Rune()
+	if key >= '0' && key <= '9' && !(key == '0' && a.count == 0) {
+		next := a.count*10 + int(key-'0')
+		if next > maxCount {
+			return false
+		}
+		a.count = next
+		return false
+	}
+
+	switch key {
 	case 'q':
 		return true
 	case 'h':
