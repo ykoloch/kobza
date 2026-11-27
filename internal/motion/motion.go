@@ -22,6 +22,17 @@ func Repeat(m Motion, buf *text.Buffer, r text.Range, n int) text.Range {
 	return r
 }
 
+// Span applies m n times and selects the whole way: the first step's
+// Anchor to the last step's Head. n <= 0 leaves r as it is.
+func Span(m Motion, buf *text.Buffer, r text.Range, n int) text.Range {
+	if n <= 0 {
+		return r
+	}
+	first := m(buf, r)
+	last := Repeat(m, buf, first, n-1)
+	return text.Range{Head: last.Head, Anchor: first.Anchor}
+}
+
 // Right moves the cursor one rune forward, across line ends,
 // and collapses the range.
 func Right(buf *text.Buffer, r text.Range) text.Range {

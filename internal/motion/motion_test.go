@@ -280,3 +280,41 @@ func TestRepeatCallCount(t *testing.T) {
 	Repeat(count, text.New(nil), text.Range{}, 3)
 	require.Equal(t, 3, calls)
 }
+
+// Span runs a motion n times like Repeat, but selects the whole way: the
+// first step's Anchor to the last step's Head (3w selects 3 words).
+func TestSpan(t *testing.T) {
+	sel := func(anchor, head int) text.Range { return text.Range{Anchor: anchor, Head: head} }
+
+	cases := []struct {
+		name    string
+		m       Motion
+		content string
+		r       text.Range
+		n       int
+		want    text.Range
+	}{
+		{"zero leaves r", NextWordStart, "foo bar", sel(0, 0), 0, sel(0, 0)},
+		{"negative leaves r", NextWordStart, "foo bar", sel(0, 0), -1, sel(0, 0)},
+		{"one is a single step", NextWordStart, "foo bar", sel(0, 0), 1, sel(0, 4)},
+		// Repeat would give [8, 12): only "baz "
+		{"3w selects three words", NextWordStart, "foo bar baz qux", sel(0, 0), 3, sel(0, 12)},
+		// backward: Anchor stays at the first step's 12, Head walks to 0
+		{"3b selects back three words", PrevWordStart, "foo bar baz qux", sel(12, 12), 3, sel(12, 0)},
+		{"3e selects to the third word end", NextWordEnd, "foo bar baz qux", sel(0, 0), 3, sel(0, 11)},
+		// the anchor comes from the first step, not from r: after a w,
+		// "foo " is the old object and 2w starts at "bar"
+		{"anchor from the first step", NextWordStart, "foo bar baz", sel(0, 4), 2, sel(4, 11)},
+		// whitespace under the cursor is the first step's object, like w
+		{"leading whitespace", NextWordStart, "   foo bar baz", sel(0, 0), 2, sel(0, 7)},
+		{"crosses a line end", NextWordStart, "foo\nbar baz", sel(0, 0), 2, sel(0, 8)},
+		{"more than there is stops at Len", NextWordStart, "foo bar", sel(0, 0), 5, sel(0, 7)},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			require.Equal(t, c.want, Span(c.m, buf, c.r, c.n))
+		})
+	}
+}
