@@ -7,6 +7,21 @@ import (
 	"github.com/ykoloch/kobza/internal/view"
 )
 
+// Motion maps a selection to a new one.
+type Motion func(buf *text.Buffer, r text.Range) text.Range
+
+// Repeat applies m n times, each step from the previous one's range;
+// n <= 0 leaves r as it is.
+func Repeat(m Motion, buf *text.Buffer, r text.Range, n int) text.Range {
+	if n <= 0 {
+		return r
+	}
+	for range n {
+		r = m(buf, r)
+	}
+	return r
+}
+
 // Right moves the cursor one rune forward, across line ends,
 // and collapses the range.
 func Right(buf *text.Buffer, r text.Range) text.Range {

@@ -237,3 +237,46 @@ func TestGoalColumnAtEdge(t *testing.T) {
 		require.Equal(t, at(9), Down(buf, at(9)))
 	})
 }
+
+// Repeat runs a motion exactly n times, each step fed the previous range.
+// It doesn't span: 3w via Repeat selects the 3rd word only, like Helix.
+func TestRepeat(t *testing.T) {
+	sel := func(anchor, head int) text.Range { return text.Range{Anchor: anchor, Head: head} }
+
+	cases := []struct {
+		name    string
+		m       Motion
+		content string
+		r       text.Range
+		n       int
+		want    text.Range
+	}{
+		{"zero leaves r", Down, "a\nb\nc\nd", at(0), 0, at(0)},
+		{"negative leaves r", Down, "a\nb\nc\nd", at(0), -2, at(0)},
+		{"one is a single step", Down, "a\nb\nc\nd", at(0), 1, goal(2, 0)},
+		// n steps, not n+1: line 3 ('d' at 6), not past it
+		{"three steps down", Down, "a\nb\nc\nd", at(0), 3, goal(6, 0)},
+		// the goal column carries across steps: "x" clamps, "abcd" restores it
+		{"goal survives a short line", Down, "abcd\nx\nabcd", at(3), 2, goal(10, 3)},
+		{"past the end stays", Down, "a\nb", at(0), 5, goal(2, 0)},
+		{"right three runes", Right, "abcdef", at(0), 3, at(3)},
+		// each step replaces the selection: only the last word is selected
+		{"word steps replace", NextWordStart, "foo bar baz qux", sel(0, 0), 3, sel(8, 12)},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			require.Equal(t, c.want, Repeat(c.m, buf, c.r, c.n))
+		})
+	}
+}
+
+// Repeat calls the motion exactly n times: an off-by-one shows here even
+// when the motion stops moving at the buffer's edge.
+func TestRepeatCallCount(t *testing.T) {
+	calls := 0
+	count := func(_ *text.Buffer, r text.Range) text.Range { calls++; return r }
+	Repeat(count, text.New(nil), text.Range{}, 3)
+	require.Equal(t, 3, calls)
+}
