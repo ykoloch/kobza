@@ -7,12 +7,14 @@ import (
 
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
+	"github.com/ykoloch/kobza/internal/theme"
 	"github.com/ykoloch/kobza/internal/view"
 )
 
 type App struct {
 	scr   tcell.Screen
 	buf   *text.Buffer
+	theme *theme.Theme
 	sel   text.Range
 	top   int
 	count int // zero means "not typed in"
@@ -28,6 +30,11 @@ func (a *App) Init() {
 	if err = a.scr.Init(); err != nil {
 		log.Fatal(err)
 	}
+
+	// hard-coded until the theme comes from config
+	if a.theme, err = theme.Load("ao"); err != nil {
+		log.Fatal(err)
+	}
 }
 
 func (a *App) Run() {
@@ -35,7 +42,7 @@ func (a *App) Run() {
 		_, height := a.scr.Size()
 		cursorLine, _ := a.buf.LineOf(a.sel.Cursor(a.buf))
 		a.top = view.Scroll(a.top, height, cursorLine)
-		render.Draw(a.scr, a.buf, a.top, a.sel)
+		render.Draw(a.scr, a.buf, a.top, a.sel, a.theme)
 		a.scr.Show()
 
 		ev := a.scr.PollEvent()

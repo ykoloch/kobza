@@ -8,7 +8,31 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ykoloch/kobza/internal/text"
+	"github.com/ykoloch/kobza/internal/theme"
 )
+
+// Tests draw with the bundled ao theme and compare cells to its styles.
+var (
+	ao = mustLoad("ao")
+	u  = newUI(ao)
+
+	baseStyle       = u.base.Tcell()
+	cursorlineStyle = u.cursorline.Tcell()
+	lineNrStyle     = u.linenr
+	lineNrSelStyle  = u.linenrSel
+	// ao's cursor sets fg and bg, its selection only bg: on any line,
+	// under any selection, they come out the same as over base
+	selectionStyle = u.base.Patch(u.selection).Tcell()
+	cursorStyle    = u.base.Patch(u.cursor).Tcell()
+)
+
+func mustLoad(name string) *theme.Theme {
+	th, err := theme.Load(name)
+	if err != nil {
+		panic(err)
+	}
+	return th
+}
 
 // newScreen returns an in-memory screen of the given size: no terminal needed.
 func newScreen(t *testing.T, w, h int) tcell.SimulationScreen {
@@ -62,7 +86,7 @@ func TestDraw(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), 0, text.Range{})
+			Draw(scr, text.New([]byte(c.content)), 0, text.Range{}, ao)
 			require.Equal(t, c.want, rows(scr, textCol))
 		})
 	}
@@ -72,8 +96,8 @@ func TestDraw(t *testing.T) {
 // new one doesn't cover must not survive.
 func TestDrawClearsPreviousFrame(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("hello\nworld")), 0, text.Range{})
-	Draw(scr, text.New([]byte("hi")), 0, text.Range{})
+	Draw(scr, text.New([]byte("hello\nworld")), 0, text.Range{}, ao)
+	Draw(scr, text.New([]byte("hi")), 0, text.Range{}, ao)
 	require.Equal(t, []string{"hi", "", ""}, rows(scr, textCol))
 }
 
@@ -104,7 +128,7 @@ func TestDrawGutter(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, c.height)
-			Draw(scr, text.New([]byte(c.content)), 0, text.Range{})
+			Draw(scr, text.New([]byte(c.content)), 0, text.Range{}, ao)
 			require.Equal(t, c.want, rows(scr, 0))
 		})
 	}
@@ -151,7 +175,7 @@ func TestDrawCursor(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), 0, at(c.cursor))
+			Draw(scr, text.New([]byte(c.content)), 0, at(c.cursor), ao)
 			x, y, w := cursorCell(t, scr)
 			require.Equal(t, c.wantX, x, "x")
 			require.Equal(t, c.wantY, y, "y")
@@ -179,7 +203,7 @@ func TestDrawScrolled(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(content)), c.top, text.Range{})
+			Draw(scr, text.New([]byte(content)), c.top, text.Range{}, ao)
 			require.Equal(t, c.want, rows(scr, 0))
 		})
 	}
@@ -189,7 +213,7 @@ func TestDrawScrolled(t *testing.T) {
 // line 3, drawn on row 1 when top is 2.
 func TestDrawCursorScrolled(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("a\nb\nc\nd\ne")), 2, at(6))
+	Draw(scr, text.New([]byte("a\nb\nc\nd\ne")), 2, at(6), ao)
 	x, y, _ := cursorCell(t, scr)
 	require.Equal(t, textCol, x, "x")
 	require.Equal(t, 1, y, "y")
@@ -238,7 +262,7 @@ func TestDrawCursorFromSelection(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte("abc")), 0, c.sel)
+			Draw(scr, text.New([]byte("abc")), 0, c.sel, ao)
 			x, _, _ := cursorCell(t, scr)
 			require.Equal(t, c.wantX, x)
 		})
@@ -316,7 +340,7 @@ func TestDrawSelection(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), c.top, c.sel)
+			Draw(scr, text.New([]byte(c.content)), c.top, c.sel, ao)
 			require.Equal(t, c.want, marks(scr))
 		})
 	}
@@ -327,7 +351,7 @@ func TestDrawSelection(t *testing.T) {
 // The cursor sits on line 1 ('d'), so row 0 shows the plain, unselected styles.
 func TestDrawTheme(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("ab\ncd")), 0, at(4))
+	Draw(scr, text.New([]byte("ab\ncd")), 0, at(4), ao)
 	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
 
 	require.Equal(t, baseStyle, style(textCol, 0), "text")
@@ -362,7 +386,7 @@ func TestDrawGutterSelected(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), c.top, at(c.cursor))
+			Draw(scr, text.New([]byte(c.content)), c.top, at(c.cursor), ao)
 			_, h := scr.Size()
 			for y := range h {
 				_, _, num, _ := scr.GetContent(signWidth, y)
@@ -433,7 +457,7 @@ func TestDrawCursorline(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 10, 3)
-			Draw(scr, text.New([]byte(c.content)), c.top, c.sel)
+			Draw(scr, text.New([]byte(c.content)), c.top, c.sel, ao)
 			got := make([]string, 3)
 			for y := range got {
 				got[y] = rowMarks(scr, y)
@@ -441,4 +465,33 @@ func TestDrawCursorline(t *testing.T) {
 			require.Equal(t, c.want, got)
 		})
 	}
+}
+
+// Layers patch, not replace: a selection that sets only bg keeps the fg
+// of the line under it. ao can't show it (its band sets only bg too), so
+// here the cursor line also sets its own fg.
+func TestDrawLayers(t *testing.T) {
+	th, err := theme.Parse([]byte(`
+"ui.background" = { bg = "#000001" }
+"ui.text" = "#000002"
+"ui.cursorline.primary" = { fg = "#000003", bg = "#000004" }
+"ui.selection.primary" = { bg = "#000005" }
+"ui.cursor.primary" = { modifiers = ["reversed"] }
+`))
+	require.NoError(t, err)
+	hex := tcell.NewHexColor
+
+	scr := newScreen(t, 10, 2)
+	// "ab\ncd", [3,5) selects "cd" on line 1; the cursor sits on 'd'
+	Draw(scr, text.New([]byte("ab\ncd")), 0, text.Range{Anchor: 3, Head: 5}, th)
+	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
+
+	plain := tcell.StyleDefault.Foreground(hex(2)).Background(hex(1))
+	band := tcell.StyleDefault.Foreground(hex(3)).Background(hex(4))
+	require.Equal(t, plain, style(textCol, 0), "line 0: background + text")
+	require.Equal(t, band, style(textCol+5, 1), "band past the text")
+	// selection's bg over the band's fg
+	require.Equal(t, band.Background(hex(5)), style(textCol, 1), "selected 'c'")
+	// the cursor only adds reversed: everything under it stays
+	require.Equal(t, band.Background(hex(5)).Reverse(true), style(textCol+1, 1), "cursor on 'd'")
 }

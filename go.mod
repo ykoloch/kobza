@@ -3,6 +3,7 @@ module github.com/ykoloch/kobza
 go 1.27.0
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/gdamore/tcell/v2 v2.13.10
 	github.com/stretchr/testify v1.12.1
 )

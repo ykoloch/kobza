@@ -7,6 +7,7 @@ import (
 	tcell "github.com/gdamore/tcell/v2"
 
 	"github.com/ykoloch/kobza/internal/text"
+	"github.com/ykoloch/kobza/internal/theme"
 	"github.com/ykoloch/kobza/internal/view"
 )
 
@@ -15,19 +16,21 @@ const (
 	footerHeight = 2
 )
 
-// cellStyle is the style of the cell at offset off: the cursor wins over
-// the selection, which wins over base, the line's own style.
-func cellStyle(off int, sel text.Range, cursor int, base tcell.Style) tcell.Style {
-	switch {
-	case off == cursor:
-		return cursorStyle
-	case off >= sel.From() && off < sel.To():
-		return selectionStyle
+// cellStyle is the style of the cell at offset off: the selection is laid
+// over line, the line's own style, and the cursor over both.
+func cellStyle(off int, sel text.Range, cursor int, line theme.Style, u *ui) tcell.Style {
+	s := line
+	if off >= sel.From() && off < sel.To() {
+		s = s.Patch(u.selection)
 	}
-	return base
+	if off == cursor {
+		s = s.Patch(u.cursor)
+	}
+	return s.Tcell()
 }
 
-func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
+func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, th *theme.Theme) {
+	u := newUI(th)
 	cursor := sel.Cursor(buf)
 	cursorLineNumber, _ := buf.LineOf(cursor)
 
@@ -38,7 +41,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 	textLeft := signWidth + numLinesWidth + 1
 
 	// Fill, not Clear: Clear paints StyleDefault, the terminal's own background
-	scr.Fill(' ', baseStyle)
+	scr.Fill(' ', u.base.Tcell())
 	width, height := scr.Size()
 
 	row := 0
@@ -51,14 +54,14 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 
 		// the cursor's line gets a solid gutter (sign, number, separator)
 		// and a band across the text area up to the right edge
-		gutterStyle, lineBase := lineNrStyle, baseStyle
+		gutterStyle, lineBase := u.linenr, u.base
 		if n == cursorLineNumber {
-			gutterStyle, lineBase = lineNrSelStyle, cursorlineStyle
+			gutterStyle, lineBase = u.linenrSel, u.cursorline
 			for x := range textLeft {
 				scr.SetContent(x, y, ' ', nil, gutterStyle)
 			}
 			for x := textLeft; x < width; x++ {
-				scr.SetContent(x, y, ' ', nil, lineBase)
+				scr.SetContent(x, y, ' ', nil, lineBase.Tcell())
 			}
 		}
 
@@ -74,7 +77,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 		lineStart := buf.Offset(n, 0)
 
 		for lineOff, r := range string(line) {
-			style := cellStyle(lineStart+lineOff, sel, cursor, lineBase)
+			style := cellStyle(lineStart+lineOff, sel, cursor, lineBase, &u)
 			end := view.RuneEnd(r, x)
 			if r == '\t' {
 				// a tab is layout, not a glyph: spaces across its whole span
@@ -87,14 +90,12 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 			x = end
 		}
 
-		// '\n' or the end of the buffer: no rune there, but a selected or
-		// cursor cell still goes right after the text
-		if style := cellStyle(lineStart+len(line), sel, cursor, lineBase); style != baseStyle {
-			scr.SetContent(x+textLeft, y, ' ', nil, style)
-		}
+		// '\n' or the end of the buffer: no rune there, but its cell right
+		// after the text still shows the cursor or the selection
+		scr.SetContent(x+textLeft, y, ' ', nil, cellStyle(lineStart+len(line), sel, cursor, lineBase, &u))
 	}
 	if row < height {
-		scr.SetContent(signWidth, row, '~', nil, lineNrStyle)
+		scr.SetContent(signWidth, row, '~', nil, u.linenr)
 	}
 
 	// we don't use terminal cursor
