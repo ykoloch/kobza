@@ -39,7 +39,7 @@ func (a *App) Init() {
 
 func (a *App) Run() {
 	for {
-		_, height := a.scr.Size()
+		height := render.TextHeight(a.scr)
 		cursorLine, _ := a.buf.LineOf(a.sel.Cursor(a.buf))
 		a.top = view.Scroll(a.top, height, cursorLine)
 		render.Draw(a.scr, a.buf, a.top, a.sel, a.theme)

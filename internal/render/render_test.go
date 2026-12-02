@@ -34,20 +34,22 @@ func mustLoad(name string) *theme.Theme {
 	return th
 }
 
-// newScreen returns an in-memory screen of the given size: no terminal needed.
+// newScreen returns an in-memory screen, no terminal needed, whose text
+// area is w by h: the footer's rows come on top of h.
 func newScreen(t *testing.T, w, h int) tcell.SimulationScreen {
 	t.Helper()
 	scr := tcell.NewSimulationScreen("UTF-8")
 	require.NoError(t, scr.Init())
-	scr.SetSize(w, h)
+	scr.SetSize(w, h+footerHeight)
 	t.Cleanup(scr.Fini)
 	return scr
 }
 
-// rows reads the screen back as one string per row, trailing blanks trimmed.
-// Reading starts at column `from`, so text tests can skip the gutter.
+// rows reads the text area back as one string per row, trailing blanks
+// trimmed. Reading starts at column `from`, so text tests can skip the gutter.
 func rows(scr tcell.Screen, from int) []string {
-	w, h := scr.Size()
+	w, _ := scr.Size()
+	h := TextHeight(scr)
 	out := make([]string, h)
 	for y := range h {
 		var sb strings.Builder
@@ -272,7 +274,8 @@ func TestDrawCursorFromSelection(t *testing.T) {
 // marks reads the text area back as one string per row: '@' for the
 // cursor cell, '#' for selectionStyle, '.' elsewhere, trailing dots trimmed.
 func marks(scr tcell.Screen) []string {
-	w, h := scr.Size()
+	w, _ := scr.Size()
+	h := TextHeight(scr)
 	out := make([]string, h)
 	for y := range h {
 		var sb strings.Builder
@@ -387,8 +390,7 @@ func TestDrawGutterSelected(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
 			Draw(scr, text.New([]byte(c.content)), c.top, at(c.cursor), ao)
-			_, h := scr.Size()
-			for y := range h {
+			for y := range TextHeight(scr) {
 				_, _, num, _ := scr.GetContent(signWidth, y)
 				if y == c.wantRow {
 					for x := range textCol {
@@ -494,4 +496,52 @@ func TestDrawLayers(t *testing.T) {
 	require.Equal(t, band.Background(hex(5)), style(textCol, 1), "selected 'c'")
 	// the cursor only adds reversed: everything under it stays
 	require.Equal(t, band.Background(hex(5)).Reverse(true), style(textCol+1, 1), "cursor on 'd'")
+}
+
+// TextHeight is the screen minus the footer's rows, never negative: on a
+// screen too short for the footer there's no room for text at all.
+func TestTextHeight(t *testing.T) {
+	cases := []struct {
+		screen, want int
+	}{
+		{24, 24 - footerHeight},
+		{footerHeight + 1, 1},
+		{footerHeight, 0},
+		{1, 0},
+		{0, 0},
+	}
+	for _, c := range cases {
+		scr := tcell.NewSimulationScreen("UTF-8")
+		require.NoError(t, scr.Init())
+		scr.SetSize(10, c.screen)
+		require.Equal(t, c.want, TextHeight(scr), "screen %d", c.screen)
+		scr.Fini()
+	}
+}
+
+// Text stops above the footer: a buffer taller than the text area leaves
+// the footer's rows to the footer, and so does the "~" row.
+func TestDrawLeavesFooterAlone(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+	}{
+		// 5 lines on a 3-row text area: lines 4 and 5 must not spill down
+		{"buffer taller than the area", "a\nb\nc\nd\ne"},
+		// 3 lines fill the area: the "~" would land on the first footer row
+		{"buffer exactly fills the area", "a\nb\nc"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, 20, 3)
+			Draw(scr, text.New([]byte(c.content)), 0, at(0), ao)
+			w, h := scr.Size()
+			for y := TextHeight(scr); y < h; y++ {
+				for x := range w {
+					r, _, _, _ := scr.GetContent(x, y)
+					require.Equal(t, ' ', r, "footer row %d col %d", y, x)
+				}
+			}
+		})
+	}
 }

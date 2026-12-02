@@ -42,7 +42,8 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, th *theme
 
 	// Fill, not Clear: Clear paints StyleDefault, the terminal's own background
 	scr.Fill(' ', u.base.Tcell())
-	width, height := scr.Size()
+	width, _ := scr.Size()
+	height := TextHeight(scr)
 
 	row := 0
 	for n, line := range buf.Lines(top) {
@@ -100,4 +101,11 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, th *theme
 
 	// we don't use terminal cursor
 	scr.HideCursor()
+}
+
+// TextHeight is how many screen rows the text gets: all but the footer's,
+// never negative on a screen too short for the footer.
+func TextHeight(scr tcell.Screen) int {
+	_, height := scr.Size()
+	return max(0, height-footerHeight)
 }
