@@ -1,16 +1,32 @@
 package render
 
-import tcell "github.com/gdamore/tcell/v2"
+import (
+	"fmt"
 
-// drawStatusline paints row y as the statusline's bar, edge to edge,
-// with the mode chip at its left end.
-func drawStatusline(scr tcell.Screen, u *ui, y int) {
+	tcell "github.com/gdamore/tcell/v2"
+)
+
+// drawStatusline paints row y as the statusline's bar, edge to edge: the
+// mode chip at its left end, then the file's path or "[scratch]".
+func drawStatusline(scr tcell.Screen, u *ui, y int, path string) {
 	width, _ := scr.Size()
 	for x := range width {
 		scr.SetContent(x, y, ' ', nil, u.statusline)
 	}
 
-	for i, c := range " NORMAL " {
-		scr.SetContent(i, y, c, nil, u.modeNormal)
+	start := setString(scr, 0, y, " NORMAL ", u.modeNormal)
+	if path == "" {
+		path = "[scratch]"
 	}
+	setString(scr, start, y, fmt.Sprintf(" %s ", path), u.statusline)
+}
+
+// setString writes s on row y from column x, one cell per rune, and
+// returns the column right after it, where the next piece can start.
+func setString(scr tcell.Screen, x, y int, s string, style tcell.Style) int {
+	for _, r := range s {
+		scr.SetContent(x, y, r, nil, style)
+		x++
+	}
+	return x
 }

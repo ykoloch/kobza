@@ -29,7 +29,7 @@ func cellStyle(off int, sel text.Range, cursor int, line theme.Style, u *ui) tce
 	return s.Tcell()
 }
 
-func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, th *theme.Theme) {
+func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, th *theme.Theme, path string) {
 	u := newUI(th)
 	cursor := sel.Cursor(buf)
 	cursorLineNumber, _ := buf.LineOf(cursor)
@@ -99,7 +99,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, th *theme
 		scr.SetContent(signWidth, row, '~', nil, u.linenr)
 	}
 
-	drawStatusline(scr, &u, height)
+	drawStatusline(scr, &u, height, path)
 
 	// we don't use terminal cursor
 	scr.HideCursor()

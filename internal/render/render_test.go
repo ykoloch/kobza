@@ -90,7 +90,7 @@ func TestDraw(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), 0, text.Range{}, ao)
+			Draw(scr, text.New([]byte(c.content)), 0, text.Range{}, ao, "")
 			require.Equal(t, c.want, rows(scr, textCol))
 		})
 	}
@@ -100,8 +100,8 @@ func TestDraw(t *testing.T) {
 // new one doesn't cover must not survive.
 func TestDrawClearsPreviousFrame(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("hello\nworld")), 0, text.Range{}, ao)
-	Draw(scr, text.New([]byte("hi")), 0, text.Range{}, ao)
+	Draw(scr, text.New([]byte("hello\nworld")), 0, text.Range{}, ao, "")
+	Draw(scr, text.New([]byte("hi")), 0, text.Range{}, ao, "")
 	require.Equal(t, []string{"hi", "", ""}, rows(scr, textCol))
 }
 
@@ -132,7 +132,7 @@ func TestDrawGutter(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, c.height)
-			Draw(scr, text.New([]byte(c.content)), 0, text.Range{}, ao)
+			Draw(scr, text.New([]byte(c.content)), 0, text.Range{}, ao, "")
 			require.Equal(t, c.want, rows(scr, 0))
 		})
 	}
@@ -179,7 +179,7 @@ func TestDrawCursor(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), 0, at(c.cursor), ao)
+			Draw(scr, text.New([]byte(c.content)), 0, at(c.cursor), ao, "")
 			x, y, w := cursorCell(t, scr)
 			require.Equal(t, c.wantX, x, "x")
 			require.Equal(t, c.wantY, y, "y")
@@ -207,7 +207,7 @@ func TestDrawScrolled(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(content)), c.top, text.Range{}, ao)
+			Draw(scr, text.New([]byte(content)), c.top, text.Range{}, ao, "")
 			require.Equal(t, c.want, rows(scr, 0))
 		})
 	}
@@ -217,7 +217,7 @@ func TestDrawScrolled(t *testing.T) {
 // line 3, drawn on row 1 when top is 2.
 func TestDrawCursorScrolled(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("a\nb\nc\nd\ne")), 2, at(6), ao)
+	Draw(scr, text.New([]byte("a\nb\nc\nd\ne")), 2, at(6), ao, "")
 	x, y, _ := cursorCell(t, scr)
 	require.Equal(t, textCol, x, "x")
 	require.Equal(t, 1, y, "y")
@@ -266,7 +266,7 @@ func TestDrawCursorFromSelection(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte("abc")), 0, c.sel, ao)
+			Draw(scr, text.New([]byte("abc")), 0, c.sel, ao, "")
 			x, _, _ := cursorCell(t, scr)
 			require.Equal(t, c.wantX, x)
 		})
@@ -345,7 +345,7 @@ func TestDrawSelection(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), c.top, c.sel, ao)
+			Draw(scr, text.New([]byte(c.content)), c.top, c.sel, ao, "")
 			require.Equal(t, c.want, marks(scr))
 		})
 	}
@@ -356,7 +356,7 @@ func TestDrawSelection(t *testing.T) {
 // The cursor sits on line 1 ('d'), so row 0 shows the plain, unselected styles.
 func TestDrawTheme(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("ab\ncd")), 0, at(4), ao)
+	Draw(scr, text.New([]byte("ab\ncd")), 0, at(4), ao, "")
 	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
 
 	require.Equal(t, baseStyle, style(textCol, 0), "text")
@@ -391,7 +391,7 @@ func TestDrawGutterSelected(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), c.top, at(c.cursor), ao)
+			Draw(scr, text.New([]byte(c.content)), c.top, at(c.cursor), ao, "")
 			for y := range TextHeight(scr) {
 				_, _, num, _ := scr.GetContent(signWidth, y)
 				if y == c.wantRow {
@@ -461,7 +461,7 @@ func TestDrawCursorline(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 10, 3)
-			Draw(scr, text.New([]byte(c.content)), c.top, c.sel, ao)
+			Draw(scr, text.New([]byte(c.content)), c.top, c.sel, ao, "")
 			got := make([]string, 3)
 			for y := range got {
 				got[y] = rowMarks(scr, y)
@@ -487,7 +487,7 @@ func TestDrawLayers(t *testing.T) {
 
 	scr := newScreen(t, 10, 2)
 	// "ab\ncd", [3,5) selects "cd" on line 1; the cursor sits on 'd'
-	Draw(scr, text.New([]byte("ab\ncd")), 0, text.Range{Anchor: 3, Head: 5}, th)
+	Draw(scr, text.New([]byte("ab\ncd")), 0, text.Range{Anchor: 3, Head: 5}, th, "")
 	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
 
 	plain := tcell.StyleDefault.Foreground(hex(2)).Background(hex(1))
@@ -538,7 +538,7 @@ func TestDrawLeavesFooterAlone(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), 0, at(0), ao)
+			Draw(scr, text.New([]byte(c.content)), 0, at(0), ao, "")
 			w, h := scr.Size()
 			for y := TextHeight(scr) + 1; y < h; y++ {
 				for x := range w {
@@ -566,7 +566,7 @@ func TestDrawStatusline(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), 0, at(0), ao)
+			Draw(scr, text.New([]byte(c.content)), 0, at(0), ao, "")
 			w, _ := scr.Size()
 			status := TextHeight(scr)
 
@@ -594,4 +594,33 @@ func rowText(scr tcell.Screen, y int) string {
 		sb.WriteRune(r)
 	}
 	return sb.String()
+}
+
+// After the mode chip comes the file name, padded by a blank on each side
+// like Helix's: the path as typed, or "[scratch]" when there's none.
+// Columns count runes, not bytes: a Cyrillic name leaves no holes.
+func TestDrawStatuslineFile(t *testing.T) {
+	cases := []struct {
+		name string
+		path string
+		want string
+	}{
+		{"file", "main.go", " NORMAL  main.go "},
+		{"path as typed", "internal/text/buffer.go", " NORMAL  internal/text/buffer.go "},
+		{"no file is scratch", "", " NORMAL  [scratch] "},
+		// "привет" is 12 bytes but 6 cells: the trailing blank sits right after
+		{"cyrillic name", "привет.go", " NORMAL  привет.go "},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, 40, 3)
+			Draw(scr, text.New(nil), 0, at(0), ao, c.path)
+			row := rowText(scr, TextHeight(scr))
+			require.Equal(t, c.want, string([]rune(row)[:len([]rune(c.want))]))
+
+			// the name and its blanks are plain statusline, not the chip
+			_, _, style, _ := scr.GetContent(len(" NORMAL "), TextHeight(scr))
+			require.Equal(t, statuslineStyle, style)
+		})
+	}
 }
