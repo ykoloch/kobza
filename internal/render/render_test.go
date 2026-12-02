@@ -378,3 +378,67 @@ func TestDrawGutterSelected(t *testing.T) {
 		})
 	}
 }
+
+// rowMarks reads one row's text area as marks, untrimmed so the right
+// edge counts: '@' cursor, '#' selection, '-' cursor line, '.' base.
+func rowMarks(scr tcell.Screen, y int) string {
+	w, _ := scr.Size()
+	var sb strings.Builder
+	for x := textCol; x < w; x++ {
+		_, _, style, _ := scr.GetContent(x, y)
+		switch style {
+		case cursorStyle:
+			sb.WriteByte('@')
+		case selectionStyle:
+			sb.WriteByte('#')
+		case cursorlineStyle:
+			sb.WriteByte('-')
+		case baseStyle:
+			sb.WriteByte('.')
+		default:
+			sb.WriteByte('?')
+		}
+	}
+	return sb.String()
+}
+
+// The cursor's line is a band in cursorlineStyle from the text start to
+// the right edge; the cursor and selection still win over it, and other
+// lines stay baseStyle. Screen is 10 wide: 7 text cells after the gutter.
+func TestDrawCursorline(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		top     int
+		sel     text.Range
+		want    []string
+	}{
+		// 'e' (offset 5) is on line 1: only row 1 is a band
+		{"band on the cursor's line", "abc\ndef", 0, at(5), []string{".......", "-@-----", "......."}},
+		// the band goes past the text to the edge, not just under "abc"
+		{"band reaches the right edge", "abc", 0, at(0), []string{"@------", ".......", "......."}},
+		// an empty line has no text at all: still a full band
+		{"empty line", "a\n\nb", 0, at(2), []string{".......", "@------", "......."}},
+		// selection and cursor are drawn over the band
+		{"selection wins over the band", "abcd", 0, text.Range{Anchor: 0, Head: 3}, []string{"##@----", ".......", "......."}},
+		// a selection running onto another line doesn't drag the band there:
+		// [0,4) puts the cursor on 'c' (3), so row 0 stays base past the '\n'
+		{"selection on other lines", "ab\ncd", 0, text.Range{Anchor: 0, Head: 4}, []string{"###....", "@------", "......."}},
+		// a tab's cells are band, not holes
+		{"tab on the cursor line", "\tx", 0, at(1), []string{"----@--", ".......", "......."}},
+		// scrolled: the band follows the line, not the screen row
+		{"scrolled", "a\nb\nc\nd", 2, at(6), []string{".......", "@------", "......."}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, 10, 3)
+			Draw(scr, text.New([]byte(c.content)), c.top, c.sel)
+			got := make([]string, 3)
+			for y := range got {
+				got[y] = rowMarks(scr, y)
+			}
+			require.Equal(t, c.want, got)
+		})
+	}
+}

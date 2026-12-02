@@ -16,15 +16,15 @@ const (
 )
 
 // cellStyle is the style of the cell at offset off: the cursor wins over
-// the selection, which wins over the base.
-func cellStyle(off int, sel text.Range, cursor int) tcell.Style {
+// the selection, which wins over base, the line's own style.
+func cellStyle(off int, sel text.Range, cursor int, base tcell.Style) tcell.Style {
 	switch {
 	case off == cursor:
 		return cursorStyle
 	case off >= sel.From() && off < sel.To():
 		return selectionStyle
 	}
-	return baseStyle
+	return base
 }
 
 func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
@@ -39,7 +39,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 
 	// Fill, not Clear: Clear paints StyleDefault, the terminal's own background
 	scr.Fill(' ', baseStyle)
-	_, height := scr.Size()
+	width, height := scr.Size()
 
 	row := 0
 	for n, line := range buf.Lines(top) {
@@ -49,12 +49,16 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 		}
 		row = y + 1
 
-		// the cursor's line gets a solid gutter: sign, number and separator
-		gutterStyle := lineNrStyle
+		// the cursor's line gets a solid gutter (sign, number, separator)
+		// and a band across the text area up to the right edge
+		gutterStyle, lineBase := lineNrStyle, baseStyle
 		if n == cursorLineNumber {
-			gutterStyle = lineNrSelStyle
+			gutterStyle, lineBase = lineNrSelStyle, cursorlineStyle
 			for x := range textLeft {
 				scr.SetContent(x, y, ' ', nil, gutterStyle)
+			}
+			for x := textLeft; x < width; x++ {
+				scr.SetContent(x, y, ' ', nil, lineBase)
 			}
 		}
 
@@ -70,7 +74,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 		lineStart := buf.Offset(n, 0)
 
 		for lineOff, r := range string(line) {
-			style := cellStyle(lineStart+lineOff, sel, cursor)
+			style := cellStyle(lineStart+lineOff, sel, cursor, lineBase)
 			end := view.RuneEnd(r, x)
 			if r == '\t' {
 				// a tab is layout, not a glyph: spaces across its whole span
@@ -85,7 +89,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 
 		// '\n' or the end of the buffer: no rune there, but a selected or
 		// cursor cell still goes right after the text
-		if style := cellStyle(lineStart+len(line), sel, cursor); style != baseStyle {
+		if style := cellStyle(lineStart+len(line), sel, cursor, lineBase); style != baseStyle {
 			scr.SetContent(x+textLeft, y, ' ', nil, style)
 		}
 	}
