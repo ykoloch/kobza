@@ -15,13 +15,8 @@ const (
 	footerHeight = 2
 )
 
-var (
-	selectionStyle = tcell.StyleDefault.Background(tcell.ColorDarkRed)
-	cursorStyle    = tcell.StyleDefault.Reverse(true)
-)
-
 // cellStyle is the style of the cell at offset off: the cursor wins over
-// the selection, which wins over the default.
+// the selection, which wins over the base.
 func cellStyle(off int, sel text.Range, cursor int) tcell.Style {
 	switch {
 	case off == cursor:
@@ -29,7 +24,7 @@ func cellStyle(off int, sel text.Range, cursor int) tcell.Style {
 	case off >= sel.From() && off < sel.To():
 		return selectionStyle
 	}
-	return tcell.StyleDefault
+	return baseStyle
 }
 
 func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
@@ -40,7 +35,8 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 	// the screen column where text starts with an empty separator
 	textLeft := signWidth + numLinesWidth + 1
 
-	scr.Clear()
+	// Fill, not Clear: Clear paints StyleDefault, the terminal's own background
+	scr.Fill(' ', baseStyle)
 	_, height := scr.Size()
 
 	row := 0
@@ -54,7 +50,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 		// draw lines numbers
 		num := fmt.Sprintf("%*d", numLinesWidth, n+1)
 		for i, c := range num {
-			scr.SetContent(signWidth+i, y, c, nil, tcell.StyleDefault)
+			scr.SetContent(signWidth+i, y, c, nil, lineNrStyle)
 		}
 
 		// each line starts at 0
@@ -78,12 +74,12 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 
 		// '\n' or the end of the buffer: no rune there, but a selected or
 		// cursor cell still goes right after the text
-		if style := cellStyle(lineStart+len(line), sel, cursor); style != tcell.StyleDefault {
+		if style := cellStyle(lineStart+len(line), sel, cursor); style != baseStyle {
 			scr.SetContent(x+textLeft, y, ' ', nil, style)
 		}
 	}
 	if row < height {
-		scr.SetContent(signWidth, row, '~', nil, tcell.StyleDefault)
+		scr.SetContent(signWidth, row, '~', nil, lineNrStyle)
 	}
 
 	// we don't use terminal cursor

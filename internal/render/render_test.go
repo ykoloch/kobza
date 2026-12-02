@@ -321,3 +321,17 @@ func TestDrawSelection(t *testing.T) {
 		})
 	}
 }
+
+// Every cell carries the editor background: Clear fills with baseStyle, so
+// even cells past the text aren't the terminal's own. Numbers use lineNrStyle.
+func TestDrawTheme(t *testing.T) {
+	scr := newScreen(t, 20, 3)
+	Draw(scr, text.New([]byte("ab")), 0, text.Range{Anchor: 2, Head: 2})
+	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
+
+	require.Equal(t, baseStyle, style(textCol, 0), "text")
+	require.Equal(t, baseStyle, style(19, 0), "past the text")
+	require.Equal(t, baseStyle, style(5, 2), "below the buffer")
+	require.Equal(t, lineNrStyle, style(signWidth, 0), "line number")
+	require.Equal(t, lineNrStyle, style(signWidth, 1), "the ~ row")
+}
