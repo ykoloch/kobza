@@ -21,6 +21,7 @@ var (
 	lineNrStyle     = u.linenr
 	lineNrSelStyle  = u.linenrSel
 	statuslineStyle = u.statusline
+	modeNormalStyle = u.modeNormal
 	// ao's cursor sets fg and bg, its selection only bg: on any line,
 	// under any selection, they come out the same as over base
 	selectionStyle = u.base.Patch(u.selection).Tcell()
@@ -521,7 +522,9 @@ func TestTextHeight(t *testing.T) {
 }
 
 // Text stops above the footer: a buffer taller than the text area leaves
-// the footer's rows to the footer, and so does the "~" row.
+// the footer's rows to the footer, and so does the "~" row. The statusline
+// has text of its own, so only the command line row is checked blank here;
+// TestDrawStatusline guards the statusline row.
 func TestDrawLeavesFooterAlone(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -537,7 +540,7 @@ func TestDrawLeavesFooterAlone(t *testing.T) {
 			scr := newScreen(t, 20, 3)
 			Draw(scr, text.New([]byte(c.content)), 0, at(0), ao)
 			w, h := scr.Size()
-			for y := TextHeight(scr); y < h; y++ {
+			for y := TextHeight(scr) + 1; y < h; y++ {
 				for x := range w {
 					r, _, _, _ := scr.GetContent(x, y)
 					require.Equal(t, ' ', r, "footer row %d col %d", y, x)
@@ -547,9 +550,9 @@ func TestDrawLeavesFooterAlone(t *testing.T) {
 	}
 }
 
-// The first footer row is the statusline: its whole width in
-// ui.statusline, whatever the buffer. The row under it (the future
-// command line) stays plain base.
+// The first footer row is the statusline: " NORMAL " at its left edge in
+// ui.statusline.normal, the rest of its width in ui.statusline, whatever
+// the buffer. The row under it (the future command line) stays plain base.
 func TestDrawStatusline(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -559,18 +562,36 @@ func TestDrawStatusline(t *testing.T) {
 		// taller than the text area: the text must not cover the bar
 		{"buffer taller than the area", "a\nb\nc\nd\ne"},
 	}
+	const mode = " NORMAL "
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
 			Draw(scr, text.New([]byte(c.content)), 0, at(0), ao)
 			w, _ := scr.Size()
 			status := TextHeight(scr)
+
+			require.Equal(t, mode, rowText(scr, status)[:len(mode)], "mode label")
 			for x := range w {
 				_, _, style, _ := scr.GetContent(x, status)
-				require.Equal(t, statuslineStyle, style, "statusline col %d", x)
+				want := statuslineStyle
+				if x < len(mode) {
+					want = modeNormalStyle
+				}
+				require.Equal(t, want, style, "statusline col %d", x)
 				_, _, style, _ = scr.GetContent(x, status+1)
 				require.Equal(t, baseStyle, style, "command line col %d", x)
 			}
 		})
 	}
+}
+
+// rowText reads screen row y edge to edge, blanks kept.
+func rowText(scr tcell.Screen, y int) string {
+	w, _ := scr.Size()
+	var sb strings.Builder
+	for x := range w {
+		r, _, _, _ := scr.GetContent(x, y)
+		sb.WriteRune(r)
+	}
+	return sb.String()
 }

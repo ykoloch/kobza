@@ -16,6 +16,7 @@ type ui struct {
 	linenr     tcell.Style
 	linenrSel  tcell.Style // the cursor line's gutter
 	statusline tcell.Style
+	modeNormal tcell.Style // the mod chip, over statusline
 }
 
 func newUI(th *theme.Theme) ui {
@@ -29,5 +30,6 @@ func newUI(th *theme.Theme) ui {
 		linenr:     base.Patch(th.Get("ui.gutter")).Patch(th.Get("ui.linenr")).Tcell(),
 		linenrSel:  base.Patch(th.Get("ui.gutter.selected")).Patch(th.Get("ui.linenr.selected")).Tcell(),
 		statusline: base.Patch(th.Get("ui.statusline")).Tcell(),
+		modeNormal: base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.normal")).Tcell(),
 	}
 }
