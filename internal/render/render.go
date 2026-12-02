@@ -99,6 +99,8 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, th *theme
 		scr.SetContent(signWidth, row, '~', nil, u.linenr)
 	}
 
+	drawStatusline(scr, &u, height)
+
 	// we don't use terminal cursor
 	scr.HideCursor()
 }

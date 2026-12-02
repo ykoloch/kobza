@@ -15,6 +15,7 @@ type ui struct {
 	cursor     theme.Style // layer over everything
 	linenr     tcell.Style
 	linenrSel  tcell.Style // the cursor line's gutter
+	statusline tcell.Style
 }
 
 func newUI(th *theme.Theme) ui {
@@ -24,8 +25,9 @@ func newUI(th *theme.Theme) ui {
 		cursorline: base.Patch(th.Get("ui.cursorline.primary")),
 		selection:  th.Get("ui.selection.primary"),
 		// no modes yet: always the normal-mode cursor
-		cursor:    th.Get("ui.cursor.primary.normal"),
-		linenr:    base.Patch(th.Get("ui.gutter")).Patch(th.Get("ui.linenr")).Tcell(),
-		linenrSel: base.Patch(th.Get("ui.gutter.selected")).Patch(th.Get("ui.linenr.selected")).Tcell(),
+		cursor:     th.Get("ui.cursor.primary.normal"),
+		linenr:     base.Patch(th.Get("ui.gutter")).Patch(th.Get("ui.linenr")).Tcell(),
+		linenrSel:  base.Patch(th.Get("ui.gutter.selected")).Patch(th.Get("ui.linenr.selected")).Tcell(),
+		statusline: base.Patch(th.Get("ui.statusline")).Tcell(),
 	}
 }

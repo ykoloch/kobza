@@ -20,6 +20,7 @@ var (
 	cursorlineStyle = u.cursorline.Tcell()
 	lineNrStyle     = u.linenr
 	lineNrSelStyle  = u.linenrSel
+	statuslineStyle = u.statusline
 	// ao's cursor sets fg and bg, its selection only bg: on any line,
 	// under any selection, they come out the same as over base
 	selectionStyle = u.base.Patch(u.selection).Tcell()
@@ -541,6 +542,34 @@ func TestDrawLeavesFooterAlone(t *testing.T) {
 					r, _, _, _ := scr.GetContent(x, y)
 					require.Equal(t, ' ', r, "footer row %d col %d", y, x)
 				}
+			}
+		})
+	}
+}
+
+// The first footer row is the statusline: its whole width in
+// ui.statusline, whatever the buffer. The row under it (the future
+// command line) stays plain base.
+func TestDrawStatusline(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+	}{
+		{"empty buffer", ""},
+		// taller than the text area: the text must not cover the bar
+		{"buffer taller than the area", "a\nb\nc\nd\ne"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, 20, 3)
+			Draw(scr, text.New([]byte(c.content)), 0, at(0), ao)
+			w, _ := scr.Size()
+			status := TextHeight(scr)
+			for x := range w {
+				_, _, style, _ := scr.GetContent(x, status)
+				require.Equal(t, statuslineStyle, style, "statusline col %d", x)
+				_, _, style, _ = scr.GetContent(x, status+1)
+				require.Equal(t, baseStyle, style, "command line col %d", x)
 			}
 		})
 	}
