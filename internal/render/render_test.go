@@ -324,14 +324,57 @@ func TestDrawSelection(t *testing.T) {
 
 // Every cell carries the editor background: Clear fills with baseStyle, so
 // even cells past the text aren't the terminal's own. Numbers use lineNrStyle.
+// The cursor sits on line 1 ('d'), so row 0 shows the plain, unselected styles.
 func TestDrawTheme(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("ab")), 0, text.Range{Anchor: 2, Head: 2})
+	Draw(scr, text.New([]byte("ab\ncd")), 0, at(4))
 	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
 
 	require.Equal(t, baseStyle, style(textCol, 0), "text")
 	require.Equal(t, baseStyle, style(19, 0), "past the text")
 	require.Equal(t, baseStyle, style(5, 2), "below the buffer")
 	require.Equal(t, lineNrStyle, style(signWidth, 0), "line number")
-	require.Equal(t, lineNrStyle, style(signWidth, 1), "the ~ row")
+	require.Equal(t, lineNrStyle, style(signWidth, 2), "the ~ row")
+}
+
+// The cursor's row gets the selected gutter: every gutter cell (sign,
+// number, separator) in lineNrSelStyle; other rows keep lineNrStyle.
+// The row is the cursor's line minus top, like the cursor cell itself.
+func TestDrawGutterSelected(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		top     int
+		cursor  int
+		wantRow int
+	}{
+		{"first line", "a\nb\nc", 0, 0, 0},
+		// offset 2 is 'b', the start of line 1
+		{"second line", "a\nb\nc", 0, 2, 1},
+		// on the '\n' the cursor is still on its line, not the next one
+		{"cursor on the newline", "a\nb\nc", 0, 1, 0},
+		// "ab\n": the end of the buffer is the empty last line
+		{"empty last line", "ab\n", 0, 3, 1},
+		// 'd' (offset 6) is line 3, drawn on row 1 when top is 2
+		{"scrolled", "a\nb\nc\nd\ne", 2, 6, 1},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, 20, 3)
+			Draw(scr, text.New([]byte(c.content)), c.top, at(c.cursor))
+			_, h := scr.Size()
+			for y := range h {
+				_, _, num, _ := scr.GetContent(signWidth, y)
+				if y == c.wantRow {
+					for x := range textCol {
+						_, _, style, _ := scr.GetContent(x, y)
+						require.Equal(t, lineNrSelStyle, style, "row %d col %d", y, x)
+					}
+					continue
+				}
+				require.NotEqual(t, lineNrSelStyle, num, "row %d is not the cursor's", y)
+			}
+		})
+	}
 }

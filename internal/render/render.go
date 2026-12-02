@@ -29,6 +29,8 @@ func cellStyle(off int, sel text.Range, cursor int) tcell.Style {
 
 func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 	cursor := sel.Cursor(buf)
+	cursorLineNumber, _ := buf.LineOf(cursor)
+
 	// calculate space required for lines numbers
 	numLinesWidth := len(strconv.Itoa(buf.LineCount()))
 
@@ -47,10 +49,19 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range) {
 		}
 		row = y + 1
 
+		// the cursor's line gets a solid gutter: sign, number and separator
+		gutterStyle := lineNrStyle
+		if n == cursorLineNumber {
+			gutterStyle = lineNrSelStyle
+			for x := range textLeft {
+				scr.SetContent(x, y, ' ', nil, gutterStyle)
+			}
+		}
+
 		// draw lines numbers
 		num := fmt.Sprintf("%*d", numLinesWidth, n+1)
 		for i, c := range num {
-			scr.SetContent(signWidth+i, y, c, nil, lineNrStyle)
+			scr.SetContent(signWidth+i, y, c, nil, gutterStyle)
 		}
 
 		// each line starts at 0
