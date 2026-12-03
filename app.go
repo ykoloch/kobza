@@ -5,6 +5,7 @@ import (
 
 	tcell "github.com/gdamore/tcell/v2"
 
+	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/theme"
@@ -19,6 +20,7 @@ type App struct {
 	top   int
 	count int // zero means "not typed in"
 	path  string
+	mode  mode.Mode
 }
 
 func (a *App) Init() {

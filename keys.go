@@ -4,13 +4,22 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/ykoloch/kobza/internal/edit"
+	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/motion"
+	"github.com/ykoloch/kobza/internal/text"
 )
 
 // maxCount caps the count, like Helix: a held digit can't overflow it.
 const maxCount = 100_000_000
 
 func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
+	// Esc: one rule, back to a clean normal from anything
+	if ev.Key() == tcell.KeyEsc {
+		a.mode = mode.Normal
+		a.count = 0
+		return false
+	}
+
 	// a digit starts or continues the count; a lone '0' doesn't start one
 	key := ev.Rune()
 	if key >= '0' && key <= '9' && !(key == '0' && a.count == 0) {
@@ -49,6 +58,13 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// verbs act on the selection: 3wd deletes the three words 3w made
 	case 'd':
 		a.sel = edit.Delete(a.buf, a.sel)
+	// i inserts before the selection: it collapses to its start
+	case 'i':
+		if a.mode != mode.Insert {
+			a.mode = mode.Insert
+			from := a.sel.From()
+			a.sel = text.Range{Anchor: from, Head: from}
+		}
 	}
 	return false
 }

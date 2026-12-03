@@ -6,6 +6,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/text"
 )
 
@@ -105,4 +106,37 @@ func TestCountedDown(t *testing.T) {
 	a.sel = text.Range{Anchor: 2, Head: 2}
 	typeKeys(a, "2j")
 	require.Equal(t, text.Range{Anchor: 8, Head: 8, GoalCol: 2, HasGoal: true}, a.sel)
+}
+
+// pressKey feeds one special key (Esc, Enter...) to handleKey.
+func pressKey(a *App, k tcell.Key) {
+	a.handleKey(tcell.NewEventKey(k, 0, tcell.ModNone))
+}
+
+// i enters insert mode with the selection collapsed to its start: typing
+// goes in before what was selected. Esc brings back normal mode.
+func TestInsertMode(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar"))}
+	require.Equal(t, mode.Normal, a.mode, "starts in normal")
+
+	// w selects "foo " [0,4); i collapses it to 0
+	typeKeys(a, "wi")
+	require.Equal(t, mode.Insert, a.mode)
+	require.Equal(t, text.Range{Anchor: 0, Head: 0}, a.sel)
+
+	pressKey(a, tcell.KeyEscape)
+	require.Equal(t, mode.Normal, a.mode)
+}
+
+// Esc is one rule: back to a clean normal. In normal mode it drops the
+// pending count, but it is not a deselect: the selection stays (; does that).
+func TestEscInNormal(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "w3")
+	sel := a.sel
+
+	pressKey(a, tcell.KeyEscape)
+	require.Equal(t, mode.Normal, a.mode)
+	require.Zero(t, a.count, "count dropped")
+	require.Equal(t, sel, a.sel, "selection kept")
 }
