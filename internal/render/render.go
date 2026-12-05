@@ -32,6 +32,10 @@ func cellStyle(off int, sel text.Range, cursor int, line theme.Style, u *ui) tce
 
 func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mode, th *theme.Theme, path string) {
 	u := newUI(th)
+	// the cursor takes the mode's color; u is this frame's own copy
+	if m == mode.Insert {
+		u.cursor = u.cursorInsert
+	}
 	cursor := sel.Cursor(buf)
 	cursorLineNumber, _ := buf.LineOf(cursor)
 

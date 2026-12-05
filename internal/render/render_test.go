@@ -27,6 +27,7 @@ var (
 	// under any selection, they come out the same as over base
 	selectionStyle = u.base.Patch(u.selection).Tcell()
 	cursorStyle    = u.base.Patch(u.cursor).Tcell()
+	cursorInsStyle = u.base.Patch(u.cursorInsert).Tcell()
 )
 
 func mustLoad(name string) *theme.Theme {
@@ -642,6 +643,29 @@ func TestDrawStatuslineMode(t *testing.T) {
 			Draw(scr, text.New(nil), 0, at(0), c.m, ao, "")
 			row := rowText(scr, TextHeight(scr))
 			require.Equal(t, c.want, row[:len(c.want)])
+		})
+	}
+}
+
+// The block cursor takes the mode's color, like Helix: in ao insert is
+// ruby_glow, normal is sky_blue. The cell itself stays where it was.
+func TestDrawCursorMode(t *testing.T) {
+	require.NotEqual(t, cursorStyle, cursorInsStyle, "ao tells them apart")
+
+	cases := []struct {
+		m    mode.Mode
+		want tcell.Style
+	}{
+		{mode.Normal, cursorStyle},
+		{mode.Insert, cursorInsStyle},
+	}
+	for _, c := range cases {
+		t.Run(c.m.String(), func(t *testing.T) {
+			scr := newScreen(t, 20, 3)
+			// one line: the gutter is 3 wide, "b" at offset 1 is column 4
+			Draw(scr, text.New([]byte("ab")), 0, at(1), c.m, ao, "")
+			_, _, style, _ := scr.GetContent(4, 0)
+			require.Equal(t, c.want, style)
 		})
 	}
 }
