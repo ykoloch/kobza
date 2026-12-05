@@ -18,19 +18,22 @@ type ui struct {
 	linenrSel    tcell.Style // the cursor line's gutter
 	statusline   tcell.Style
 	modeNormal   tcell.Style // the mode chip, over statusline
+	// the whole bar, chip included, in insert mode
+	statuslineInsert tcell.Style
 }
 
 func newUI(th *theme.Theme) ui {
 	base := th.Get("ui.background").Patch(th.Get("ui.text"))
 	return ui{
-		base:         base,
-		cursorline:   base.Patch(th.Get("ui.cursorline.primary")),
-		selection:    th.Get("ui.selection.primary"),
-		cursor:       th.Get("ui.cursor.primary.normal"),
-		cursorInsert: th.Get("ui.cursor.primary.insert"),
-		linenr:       base.Patch(th.Get("ui.gutter")).Patch(th.Get("ui.linenr")).Tcell(),
-		linenrSel:    base.Patch(th.Get("ui.gutter.selected")).Patch(th.Get("ui.linenr.selected")).Tcell(),
-		statusline:   base.Patch(th.Get("ui.statusline")).Tcell(),
-		modeNormal:   base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.normal")).Tcell(),
+		base:             base,
+		cursorline:       base.Patch(th.Get("ui.cursorline.primary")),
+		selection:        th.Get("ui.selection.primary"),
+		cursor:           th.Get("ui.cursor.primary.normal"),
+		cursorInsert:     th.Get("ui.cursor.primary.insert"),
+		linenr:           base.Patch(th.Get("ui.gutter")).Patch(th.Get("ui.linenr")).Tcell(),
+		linenrSel:        base.Patch(th.Get("ui.gutter.selected")).Patch(th.Get("ui.linenr.selected")).Tcell(),
+		statusline:       base.Patch(th.Get("ui.statusline")).Tcell(),
+		modeNormal:       base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.normal")).Tcell(),
+		statuslineInsert: base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.insert")).Tcell(),
 	}
 }

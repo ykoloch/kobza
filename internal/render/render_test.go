@@ -23,6 +23,7 @@ var (
 	lineNrSelStyle  = u.linenrSel
 	statuslineStyle = u.statusline
 	modeNormalStyle = u.modeNormal
+	statusInsStyle  = u.statuslineInsert
 	// ao's cursor sets fg and bg, its selection only bg: on any line,
 	// under any selection, they come out the same as over base
 	selectionStyle = u.base.Patch(u.selection).Tcell()
@@ -667,5 +668,22 @@ func TestDrawCursorMode(t *testing.T) {
 			_, _, style, _ := scr.GetContent(4, 0)
 			require.Equal(t, c.want, style)
 		})
+	}
+}
+
+// In insert the whole bar, chip included, turns ui.statusline.insert
+// (blaze_orange in ao): seen from the corner of the eye, not read.
+func TestDrawStatuslineInsert(t *testing.T) {
+	require.NotEqual(t, statuslineStyle, statusInsStyle, "ao tells them apart")
+
+	scr := newScreen(t, 20, 3)
+	Draw(scr, text.New([]byte("ab")), 0, at(0), mode.Insert, ao, "main.go")
+	w, _ := scr.Size()
+	status := TextHeight(scr)
+	for x := range w {
+		_, _, style, _ := scr.GetContent(x, status)
+		require.Equal(t, statusInsStyle, style, "statusline col %d", x)
+		_, _, style, _ = scr.GetContent(x, status+1)
+		require.Equal(t, baseStyle, style, "command line col %d", x)
 	}
 }
