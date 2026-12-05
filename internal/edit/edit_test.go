@@ -91,3 +91,38 @@ func TestInsert(t *testing.T) {
 		})
 	}
 }
+
+// Backspace cuts the whole rune before the cursor, however many bytes it
+// takes, and the cursor steps back onto where it started.
+func TestBackspace(t *testing.T) {
+	at := func(off int) text.Range { return text.Range{Anchor: off, Head: off} }
+
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    string
+		wantSel text.Range
+	}{
+		{"middle", "abc", at(2), "ac", at(1)},
+		{"end of buffer", "abc", at(3), "ab", at(2)},
+		// nothing before the cursor: no-op
+		{"start of buffer", "abc", at(0), "abc", at(0)},
+		{"empty buffer", "", at(0), "", at(0)},
+		// "п" is 2 bytes: both go, the cursor moves back by 2
+		{"cyrillic rune", "aпb", at(3), "ab", at(1)},
+		// at the start of a line it joins the line with the one above
+		{"joins lines", "a\nb", at(2), "ab", at(1)},
+		{"tab", "\tx", at(1), "x", at(0)},
+		{"drops the goal column", "abc", text.Range{Anchor: 2, Head: 2, GoalCol: 7, HasGoal: true}, "ac", at(1)},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			got := Backspace(buf, c.r)
+			require.Equal(t, c.want, buf.String())
+			require.Equal(t, c.wantSel, got)
+		})
+	}
+}

@@ -20,8 +20,8 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		return false
 	}
 
-	// in insert a rune, Enter or Tab is text, not a command: it goes in at
-	// the cursor; any other key falls through to the guard below
+	// in insert a rune, Enter or Tab is text, not a command, and Backspace
+	// cuts the rune before the cursor; other keys fall to the guard below
 	if a.mode == mode.Insert {
 		switch ev.Key() {
 		case tcell.KeyRune:
@@ -32,6 +32,10 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			return false
 		case tcell.KeyTab:
 			a.sel = edit.Insert(a.buf, a.sel, "\t")
+			return false
+		// terminals send Backspace as ^H or as DEL
+		case tcell.KeyBackspace, tcell.KeyBackspace2:
+			a.sel = edit.Backspace(a.buf, a.sel)
 			return false
 		}
 	}

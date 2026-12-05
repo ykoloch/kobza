@@ -190,3 +190,17 @@ func TestEnterTabInInsert(t *testing.T) {
 	require.Equal(t, text.Range{Anchor: 3, Head: 3}, a.sel)
 	require.Equal(t, mode.Insert, a.mode)
 }
+
+// Backspace in insert deletes the rune before the cursor; terminals send
+// it as either KeyBackspace (^H) or KeyBackspace2 (DEL), so both work.
+func TestBackspaceInInsert(t *testing.T) {
+	for _, k := range []tcell.Key{tcell.KeyBackspace, tcell.KeyBackspace2} {
+		a := &App{buf: text.New([]byte("aпb"))}
+		a.sel = text.Range{Anchor: 3, Head: 3}
+
+		typeKeys(a, "i")
+		pressKey(a, k)
+		require.Equal(t, "ab", a.buf.String(), "key %v", k)
+		require.Equal(t, text.Range{Anchor: 1, Head: 1}, a.sel, "key %v", k)
+	}
+}

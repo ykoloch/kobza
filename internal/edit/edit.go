@@ -21,3 +21,16 @@ func Insert(buf *text.Buffer, r text.Range, s string) text.Range {
 	buf.Insert(pos, b)
 	return text.Range{Anchor: end, Head: end}
 }
+
+// Backspace cuts the rune before the cursor, all of its bytes, and steps
+// the cursor back to where it started; at the start of the buffer, no-op.
+func Backspace(buf *text.Buffer, r text.Range) text.Range {
+	end := r.Head
+	start := end
+	for off := range buf.RunesBack(end) {
+		start = off
+		break
+	}
+	buf.Delete(start, end)
+	return text.Range{Anchor: start, Head: start}
+}
