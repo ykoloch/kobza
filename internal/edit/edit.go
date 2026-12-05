@@ -11,3 +11,13 @@ func Delete(buf *text.Buffer, r text.Range) text.Range {
 	buf.Delete(r.From(), r.To())
 	return text.Range{Anchor: r.From(), Head: r.From()}
 }
+
+// Insert puts s before the cursor; the cursor lands right after s, moved
+// by its length in bytes, so the next rune typed follows it.
+func Insert(buf *text.Buffer, r text.Range, s string) text.Range {
+	b := []byte(s)
+	pos := r.Head
+	end := len(b)
+	buf.Insert(pos, b)
+	return text.Range{Anchor: pos + end, Head: pos + end}
+}

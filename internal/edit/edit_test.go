@@ -52,3 +52,42 @@ func TestDelete(t *testing.T) {
 		})
 	}
 }
+
+// Insert puts s in at the cursor, before the rune under it, and leaves
+// the cursor right after s: typing "ab" one rune at a time reads "ab".
+// The cursor moves by s's length in bytes, not by 1.
+func TestInsert(t *testing.T) {
+	at := func(off int) text.Range { return text.Range{Anchor: off, Head: off} }
+
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		s       string
+		want    string
+		wantSel text.Range
+	}{
+		{"middle", "foo bar", at(3), "X", "fooX bar", at(4)},
+		{"start of buffer", "foo", at(0), "X", "Xfoo", at(1)},
+		{"end of buffer", "foo", at(3), "X", "fooX", at(4)},
+		{"empty buffer", "", at(0), "X", "X", at(1)},
+		// "п" is 2 bytes: the cursor lands after both, not in between
+		{"cyrillic advances by bytes", "ab", at(1), "п", "aпb", at(3)},
+		// offset 2 is the start of "р" in "привет": "x" goes between runes
+		{"between cyrillic runes", "привет", at(2), "x", "пxривет", at(3)},
+		// Enter: the line splits, the cursor starts the new one
+		{"newline splits the line", "ab", at(1), "\n", "a\nb", at(2)},
+		{"tab", "ab", at(0), "\t", "\tab", at(1)},
+		// the goal column belongs to j/k: typing drops it
+		{"drops the goal column", "foo", text.Range{Anchor: 1, Head: 1, GoalCol: 7, HasGoal: true}, "X", "fXoo", at(2)},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			got := Insert(buf, c.r, c.s)
+			require.Equal(t, c.want, buf.String())
+			require.Equal(t, c.wantSel, got)
+		})
+	}
+}
