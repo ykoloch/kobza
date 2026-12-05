@@ -87,6 +87,15 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.mode = mode.Insert
 		from := a.sel.From()
 		a.sel = text.Range{Anchor: from, Head: from}
+	// a inserts after the selection: it collapses to its end; an empty
+	// cursor steps past its rune, but not past '\n' onto the next line
+	case 'a':
+		a.mode = mode.Insert
+		end := a.sel.MinWidth1(a.buf).To()
+		if r, _ := a.buf.RuneAt(a.sel.Head); a.sel.Anchor == a.sel.Head && r == '\n' {
+			end = a.sel.Head
+		}
+		a.sel = text.Range{Anchor: end, Head: end}
 	}
 	return false
 }

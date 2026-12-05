@@ -204,3 +204,33 @@ func TestBackspaceInInsert(t *testing.T) {
 		require.Equal(t, text.Range{Anchor: 1, Head: 1}, a.sel, "key %v", k)
 	}
 }
+
+// a appends after the selection: it collapses to its end, To. An empty
+// cursor steps past the rune under its block, but never past '\n' (typing
+// would land on the next line) nor past the end of the buffer.
+func TestAppend(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		sel     text.Range
+		want    int
+	}{
+		// "w" made [0,4) "foo ": typing goes before "bar"
+		{"selection", "foo bar", text.Range{Anchor: 0, Head: 4}, 4},
+		{"backward selection", "foo bar", text.Range{Anchor: 4, Head: 0}, 4},
+		{"empty cursor", "abc", text.Range{Anchor: 1, Head: 1}, 2},
+		// "п" is 2 bytes: past all of it
+		{"cyrillic under the block", "пр", text.Range{Anchor: 0, Head: 0}, 2},
+		{"on newline", "a\nb", text.Range{Anchor: 1, Head: 1}, 1},
+		{"end of buffer", "ab", text.Range{Anchor: 2, Head: 2}, 2},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := &App{buf: text.New([]byte(c.content))}
+			a.sel = c.sel
+			typeKeys(a, "a")
+			require.Equal(t, mode.Insert, a.mode)
+			require.Equal(t, text.Range{Anchor: c.want, Head: c.want}, a.sel)
+		})
+	}
+}
