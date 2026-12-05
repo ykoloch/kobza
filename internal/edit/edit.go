@@ -17,7 +17,7 @@ func Delete(buf *text.Buffer, r text.Range) text.Range {
 func Insert(buf *text.Buffer, r text.Range, s string) text.Range {
 	b := []byte(s)
 	pos := r.Head
-	end := len(b)
+	end := pos + len(b)
 	buf.Insert(pos, b)
-	return text.Range{Anchor: pos + end, Head: pos + end}
+	return text.Range{Anchor: end, Head: end}
 }
