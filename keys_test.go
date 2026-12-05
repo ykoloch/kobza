@@ -173,3 +173,20 @@ func TestSpecialKeysAreNotCommands(t *testing.T) {
 	require.Equal(t, "ab", a.buf.String(), "nothing deleted")
 	require.Equal(t, mode.Normal, a.mode, "Tab didn't enter insert")
 }
+
+// In insert Enter and Tab are text too: "\n" splits the line, "\t" goes in
+// as is. Both leave the cursor right after what they put in.
+func TestEnterTabInInsert(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab"))}
+	a.sel = text.Range{Anchor: 1, Head: 1}
+
+	typeKeys(a, "i")
+	pressKey(a, tcell.KeyEnter)
+	require.Equal(t, "a\nb", a.buf.String())
+	require.Equal(t, text.Range{Anchor: 2, Head: 2}, a.sel, "start of the new line")
+
+	pressKey(a, tcell.KeyTab)
+	require.Equal(t, "a\n\tb", a.buf.String())
+	require.Equal(t, text.Range{Anchor: 3, Head: 3}, a.sel)
+	require.Equal(t, mode.Insert, a.mode)
+}

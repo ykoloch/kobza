@@ -20,10 +20,20 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		return false
 	}
 
-	// in insert a rune is text, not a command: it goes in at the cursor
-	if a.mode == mode.Insert && ev.Key() == tcell.KeyRune {
-		a.sel = edit.Insert(a.buf, a.sel, string(ev.Rune()))
-		return false
+	// in insert a rune, Enter or Tab is text, not a command: it goes in at
+	// the cursor; any other key falls through to the guard below
+	if a.mode == mode.Insert {
+		switch ev.Key() {
+		case tcell.KeyRune:
+			a.sel = edit.Insert(a.buf, a.sel, string(ev.Rune()))
+			return false
+		case tcell.KeyEnter:
+			a.sel = edit.Insert(a.buf, a.sel, "\n")
+			return false
+		case tcell.KeyTab:
+			a.sel = edit.Insert(a.buf, a.sel, "\t")
+			return false
+		}
 	}
 	// tcell gives control keys a fake rune (Ctrl+D is 'd'): not commands
 	if ev.Key() != tcell.KeyRune {
@@ -70,11 +80,9 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.sel = edit.Delete(a.buf, a.sel)
 	// i inserts before the selection: it collapses to its start
 	case 'i':
-		if a.mode != mode.Insert {
-			a.mode = mode.Insert
-			from := a.sel.From()
-			a.sel = text.Range{Anchor: from, Head: from}
-		}
+		a.mode = mode.Insert
+		from := a.sel.From()
+		a.sel = text.Range{Anchor: from, Head: from}
 	}
 	return false
 }
