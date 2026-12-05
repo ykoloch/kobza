@@ -6,6 +6,7 @@ import (
 
 	tcell "github.com/gdamore/tcell/v2"
 
+	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/theme"
 	"github.com/ykoloch/kobza/internal/view"
@@ -29,7 +30,7 @@ func cellStyle(off int, sel text.Range, cursor int, line theme.Style, u *ui) tce
 	return s.Tcell()
 }
 
-func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, th *theme.Theme, path string) {
+func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mode, th *theme.Theme, path string) {
 	u := newUI(th)
 	cursor := sel.Cursor(buf)
 	cursorLineNumber, _ := buf.LineOf(cursor)
@@ -99,7 +100,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, th *theme
 		scr.SetContent(signWidth, row, '~', nil, u.linenr)
 	}
 
-	drawStatusline(scr, &u, height, path)
+	drawStatusline(scr, &u, height, path, m)
 
 	// we don't use terminal cursor
 	scr.HideCursor()

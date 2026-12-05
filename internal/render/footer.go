@@ -4,17 +4,19 @@ import (
 	"fmt"
 
 	tcell "github.com/gdamore/tcell/v2"
+
+	"github.com/ykoloch/kobza/internal/mode"
 )
 
 // drawStatusline paints row y as the statusline's bar, edge to edge: the
 // mode chip at its left end, then the file's path or "[scratch]".
-func drawStatusline(scr tcell.Screen, u *ui, y int, path string) {
+func drawStatusline(scr tcell.Screen, u *ui, y int, path string, m mode.Mode) {
 	width, _ := scr.Size()
 	for x := range width {
 		scr.SetContent(x, y, ' ', nil, u.statusline)
 	}
 
-	start := setString(scr, 0, y, " NORMAL ", u.modeNormal)
+	start := setString(scr, 0, y, fmt.Sprintf(" %s ", m), u.modeNormal)
 	if path == "" {
 		path = "[scratch]"
 	}
