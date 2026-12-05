@@ -140,3 +140,36 @@ func TestEscInNormal(t *testing.T) {
 	require.Zero(t, a.count, "count dropped")
 	require.Equal(t, sel, a.sel, "selection kept")
 }
+
+// In insert mode a rune is text, not a command: d, w, q and digits all
+// land in the buffer, each right after the one before.
+func TestTypeInInsert(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab"))}
+	a.sel = text.Range{Anchor: 1, Head: 1}
+
+	// i keeps the empty cursor at 1, between a and b
+	typeKeys(a, "idwq3п")
+	require.Equal(t, "adwq3пb", a.buf.String())
+	// п is 2 bytes: the cursor stands on b at 7, not 6
+	require.Equal(t, text.Range{Anchor: 7, Head: 7}, a.sel)
+	require.Equal(t, mode.Insert, a.mode, "still inserting")
+	require.Zero(t, a.count, "3 is text, not a count")
+
+	// after Esc the same keys are commands again: d deletes b
+	pressKey(a, tcell.KeyEscape)
+	typeKeys(a, "d")
+	require.Equal(t, "adwq3п", a.buf.String())
+}
+
+// tcell gives control keys a printable Rune(): Ctrl+D is 'd', Tab is 'i',
+// Enter is 'm'. Only a KeyRune is a command; the rest are not letters.
+func TestSpecialKeysAreNotCommands(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab"))}
+	keys := []rune{0x04, 0x11, '\t', '\r'} // Ctrl+D, Ctrl+Q, Tab, Enter
+	for _, ch := range keys {
+		quit := a.handleKey(tcell.NewEventKey(tcell.KeyRune, ch, tcell.ModNone))
+		require.False(t, quit, "%#x quit", ch)
+	}
+	require.Equal(t, "ab", a.buf.String(), "nothing deleted")
+	require.Equal(t, mode.Normal, a.mode, "Tab didn't enter insert")
+}

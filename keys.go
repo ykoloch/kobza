@@ -20,9 +20,19 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		return false
 	}
 
+	// in insert a rune is text, not a command: it goes in at the cursor
+	if a.mode == mode.Insert && ev.Key() == tcell.KeyRune {
+		a.sel = edit.Insert(a.buf, a.sel, string(ev.Rune()))
+		return false
+	}
+	// tcell gives control keys a fake rune (Ctrl+D is 'd'): not commands
+	if ev.Key() != tcell.KeyRune {
+		return false
+	}
+
 	// a digit starts or continues the count; a lone '0' doesn't start one
 	key := ev.Rune()
-	if key >= '0' && key <= '9' && !(key == '0' && a.count == 0) {
+	if key >= '0' && key <= '9' && (key != '0' || a.count != 0) {
 		next := a.count*10 + int(key-'0')
 		if next > maxCount {
 			return false
