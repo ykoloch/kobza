@@ -653,3 +653,20 @@ func TestRuneAtAcrossPieces(t *testing.T) {
 	require.Equal(t, 'п', r)
 	require.Equal(t, 2, w)
 }
+
+// Version moves on every edit that changes the content and stays put on
+// one that doesn't: an empty insert or an empty delete is no change.
+func TestVersion(t *testing.T) {
+	b := New([]byte("abc"))
+	require.Zero(t, b.Version(), "a fresh buffer")
+
+	b.Insert(1, []byte("x"))
+	require.Equal(t, 1, b.Version())
+	b.Delete(0, 2)
+	require.Equal(t, 2, b.Version())
+
+	b.Insert(0, nil)
+	b.Delete(1, 1)
+	require.Equal(t, 2, b.Version(), "no-op edits")
+	require.Equal(t, "bc", b.String())
+}

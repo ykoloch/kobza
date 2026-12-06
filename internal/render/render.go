@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"strconv"
+	"unicode/utf8"
 
 	tcell "github.com/gdamore/tcell/v2"
 
@@ -108,7 +109,10 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mo
 		scr.SetContent(signWidth, row, '~', nil, u.linenr)
 	}
 
-	drawStatusline(scr, &u, height, st, m)
+	// line:col, 1-based like Helix; col counts runes, a tab is one
+	_, lineOff := buf.LineOf(cursor)
+	col := utf8.RuneCount(buf.Slice(cursor-lineOff, cursor)) + 1
+	drawStatusline(scr, &u, height, st, m, fmt.Sprintf("%d:%d", cursorLineNumber+1, col))
 	drawCommandLine(scr, &u, height+1, st, m)
 
 	// we don't use terminal cursor

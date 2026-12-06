@@ -711,7 +711,7 @@ func TestDrawStatuslineBranch(t *testing.T) {
 }
 
 // The language, icon and name, sits flush with the bar's right end, in the
-// bar's own style; an unknown one leaves the end blank.
+// bar's own style; an unknown one leaves line:col at the end.
 func TestDrawStatuslineLang(t *testing.T) {
 	const w = 30
 	scr := newScreen(t, w, 3)
@@ -730,7 +730,58 @@ func TestDrawStatuslineLang(t *testing.T) {
 
 	scr = newScreen(t, w, 3)
 	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Path: "LICENSE"})
-	require.Equal(t, ' ', []rune(rowText(scr, status))[w-2], "no language, blank end")
+	require.True(t, strings.HasSuffix(rowText(scr, status), " 1:1 "), "no language, line:col at the end")
+}
+
+// line:col sits right before the language: 1-based like Helix, the column
+// counted in runes (ё is one, a tab is one), not bytes or cells.
+func TestDrawStatuslinePos(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		cursor  int
+		want    string
+	}{
+		{"start", "abc", 0, "1:1"},
+		{"mid line", "abc", 2, "1:3"},
+		{"second line", "ab\ncd", 4, "2:2"},
+		// ё is 2 bytes: offset 4 is the 3rd rune
+		{"cyrillic", "ёёx", 4, "1:3"},
+		{"tab is one column", "\tx", 1, "1:2"},
+		// past the last byte: the cell after the text
+		{"at the end", "ab\n", 3, "2:1"},
+	}
+	const w = 40
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, w, 3)
+			st := Status{Lang: lang.Lang{Name: "go", Icon: '\ue627'}}
+			Draw(scr, text.New([]byte(c.content)), 0, at(c.cursor), mode.Normal, ao, st)
+			row := rowText(scr, TextHeight(scr))
+			require.True(t, strings.HasSuffix(row, " "+c.want+"  \ue627 go "), "row %q", row)
+		})
+	}
+}
+
+// "[+]" marks unsaved changes right after the path, scratch or not.
+func TestDrawStatuslineModified(t *testing.T) {
+	cases := []struct {
+		name string
+		st   Status
+		want string
+	}{
+		{"clean", Status{Path: "main.go"}, " NORMAL  main.go  "},
+		{"modified", Status{Path: "main.go", Modified: true}, " NORMAL  main.go [+] "},
+		{"modified scratch", Status{Modified: true}, " NORMAL  [scratch] [+] "},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			scr := newScreen(t, 40, 3)
+			Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, c.st)
+			row := []rune(rowText(scr, TextHeight(scr)))
+			require.Equal(t, c.want, string(row[:len([]rune(c.want))]))
+		})
+	}
 }
 
 // The bottom row: in command mode ':' and the typed line with the cursor

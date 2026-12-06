@@ -18,7 +18,14 @@ func (a *App) runCommand(line string) (quit bool) {
 	name, args := fields[0], fields[1:]
 
 	switch name {
-	case "q", "quit", "q!", "quit!":
+	// q refuses to drop unsaved changes, like Helix; q! does it anyway
+	case "q", "quit":
+		if a.modified() {
+			a.msg = message{text: "unsaved changes: :w to save, :q! to discard", err: true}
+			return false
+		}
+		return true
+	case "q!", "quit!":
 		return true
 	case "w", "write":
 		a.write(args)
@@ -47,6 +54,7 @@ func (a *App) write(args []string) bool {
 		a.msg = message{text: err.Error(), err: true}
 		return false
 	}
+	a.saved = a.buf.Version()
 	// Helix's format, 12 lines and 340 bytes: 'main.go' written, 12L 340B
 	cwd, _ := os.Getwd()
 	home, _ := os.UserHomeDir()

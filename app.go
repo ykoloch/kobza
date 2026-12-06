@@ -23,6 +23,7 @@ type App struct {
 	top     int
 	count   int // zero means "not typed in"
 	path    string
+	saved   int // the buffer's Version as of the last load or write
 	mode    mode.Mode
 	pending rune    // a prefix key waiting for its second key, like 'g'; 0 if none
 	height  int     // text rows on screen as of the last frame
@@ -60,9 +61,10 @@ func (a *App) Run() {
 		a.top = view.Scroll(a.top, a.height, cursorLine)
 		// read every frame: a checkout in another pane shows on the next key
 		st := render.Status{
-			Path:   a.path,
-			Branch: vcs.Branch(filepath.Dir(a.path)),
-			Lang:   lang.Detect(a.path),
+			Path:     a.path,
+			Branch:   vcs.Branch(filepath.Dir(a.path)),
+			Lang:     lang.Detect(a.path),
+			Modified: a.modified(),
 
 			Cmdline: a.cmdline,
 			Message: a.msg.text,
@@ -84,4 +86,9 @@ func (a *App) Run() {
 			return
 		}
 	}
+}
+
+// modified reports unsaved changes: the buffer moved past the last save.
+func (a *App) modified() bool {
+	return a.buf.Version() != a.saved
 }

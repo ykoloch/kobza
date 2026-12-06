@@ -57,6 +57,7 @@ func TestEscClearsCommandLine(t *testing.T) {
 }
 
 // q is no longer a normal-mode key: quitting takes :q (or :quit, :q!).
+// An untouched buffer quits right away.
 func TestQuit(t *testing.T) {
 	a := &App{buf: text.New(nil)}
 	require.False(t, a.handleKey(tcell.NewEventKey(tcell.KeyRune, 'q', tcell.ModNone)), "bare q")
@@ -192,4 +193,36 @@ func TestHumanSize(t *testing.T) {
 	for _, c := range cases {
 		require.Equal(t, c.want, humanSize(c.n), "%d bytes", c.n)
 	}
+}
+
+// Typing makes the buffer modified; :q then refuses and says why, :q!
+// quits anyway, and :w makes it clean again so :q quits.
+func TestQuitModified(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.txt")
+	a := &App{buf: text.New([]byte("x")), path: path}
+	require.False(t, a.modified(), "fresh from disk")
+
+	typeKeys(a, "iy")
+	pressKey(a, tcell.KeyEscape)
+	require.True(t, a.modified())
+
+	typeKeys(a, ":q")
+	require.False(t, enter(a), ":q with unsaved changes")
+	require.True(t, a.msg.err)
+	typeKeys(a, ":quit")
+	require.False(t, enter(a), ":quit is :q")
+
+	typeKeys(a, ":w")
+	enter(a)
+	require.False(t, a.modified(), "written")
+	typeKeys(a, ":q")
+	require.True(t, enter(a), ":q after :w")
+
+	// a failed write leaves it modified
+	a = &App{buf: text.New([]byte("x")), path: filepath.Join(t.TempDir(), "no", "a.txt")}
+	typeKeys(a, "d:w")
+	enter(a)
+	require.True(t, a.modified(), "failed :w")
+	typeKeys(a, ":q!")
+	require.True(t, enter(a), ":q! drops the changes")
 }

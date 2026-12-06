@@ -20,6 +20,8 @@ type Status struct {
 	Path   string // as typed; "" for a scratch buffer
 	Branch string // "" outside a git repository
 	Lang   lang.Lang
+	// unsaved changes: "[+]" after the path
+	Modified bool
 
 	Cmdline string // typed after ':'; shown in command mode only
 	Message string // a command's result, shown outside command mode
@@ -28,8 +30,9 @@ type Status struct {
 
 // drawStatusline paints row y as the statusline's bar, edge to edge: the
 // mode chip at its left end, the git branch chip if any, then the file's
-// path or "[scratch]"; the language sits at the right end, like VSCode's.
-func drawStatusline(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode) {
+// path or "[scratch]" and "[+]" if modified; the cursor's line:col and the
+// language sit at the right end, like VSCode's.
+func drawStatusline(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode, pos string) {
 	width, _ := scr.Size()
 	for x := range width {
 		scr.SetContent(x, y, ' ', nil, u.statusline)
@@ -43,12 +46,16 @@ func drawStatusline(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode) {
 	if path == "" {
 		path = "[scratch]"
 	}
+	if st.Modified {
+		path += " [+]"
+	}
 	setString(scr, start, y, fmt.Sprintf(" %s ", path), u.statusline)
 
+	right := fmt.Sprintf(" %s ", pos)
 	if st.Lang.Name != "" {
-		s := fmt.Sprintf(" %c %s ", st.Lang.Icon, st.Lang.Name)
-		setString(scr, width-utf8.RuneCountInString(s), y, s, u.statusline)
+		right += fmt.Sprintf(" %c %s ", st.Lang.Icon, st.Lang.Name)
 	}
+	setString(scr, width-utf8.RuneCountInString(right), y, right, u.statusline)
 }
 
 // drawCommandLine paints row y, the footer's bottom one: ':' and the

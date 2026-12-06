@@ -26,6 +26,7 @@ type Buffer struct {
 	add        []byte
 	pieces     []piece
 	lineStarts []int
+	version    int // bumped by every edit that changes the content
 }
 
 func New(b []byte) *Buffer {
@@ -138,6 +139,11 @@ func (b *Buffer) firstStartAfter(offset int) int {
 }
 
 func (b *Buffer) Insert(offset int, text []byte) {
+	// nothing to insert: no empty piece, no new version
+	if len(text) == 0 {
+		return
+	}
+	b.version++
 	pNum, location := b.locate(offset)
 	addStart := len(b.add)
 	b.add = append(b.add, text...)
@@ -189,6 +195,7 @@ func (b *Buffer) Delete(start, end int) {
 	if start >= end {
 		return
 	}
+	b.version++
 
 	startPiece, startLocal := b.locate(start)
 	endPiece, endLocal := b.locate(end)
@@ -230,6 +237,12 @@ func (b *Buffer) Delete(start, end int) {
 		tail[i] = num - (end - start)
 	}
 	b.lineStarts = slices.Delete(b.lineStarts, lo, hi)
+}
+
+// Version counts the edits that changed the content: a saved version
+// different from the current one means unsaved changes.
+func (b *Buffer) Version() int {
+	return b.version
 }
 
 // Lines yields each line's number and content from line from on,
