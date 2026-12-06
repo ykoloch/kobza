@@ -122,3 +122,32 @@ func LineEnd(buf *text.Buffer, r text.Range) text.Range {
 	end := buf.Offset(line, len(buf.Line(line)))
 	return text.Range{Anchor: c, Head: end}
 }
+
+// LineStart selects back from the block cursor to the start of its line
+// (Helix's gh), the block's own rune left out: ghd cuts what's before it.
+func LineStart(buf *text.Buffer, r text.Range) text.Range {
+	c := r.Cursor(buf)
+	line, _ := buf.LineOf(c)
+	return text.Range{Anchor: c, Head: buf.Offset(line, 0)}
+}
+
+// FirstNonBlank selects back from the block cursor to the first rune of its
+// line that isn't a space or a tab (Helix's gs). From inside the indent it
+// just puts the cursor there; a blank line's target is its end.
+func FirstNonBlank(buf *text.Buffer, r text.Range) text.Range {
+	c := r.Cursor(buf)
+	line, _ := buf.LineOf(c)
+	start := buf.Offset(line, 0)
+	end := start + len(buf.Line(line))
+	target := end
+	for off, ch := range buf.Runes(start) {
+		if off >= end || (ch != ' ' && ch != '\t') {
+			target = min(off, end)
+			break
+		}
+	}
+	if c <= target {
+		return text.Range{Anchor: target, Head: target}
+	}
+	return text.Range{Anchor: c, Head: target}
+}

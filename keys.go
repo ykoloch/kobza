@@ -50,9 +50,14 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	if a.pending != 0 {
 		a.pending = 0
 		switch ev.Rune() {
-		// gl selects to the line end
+		// gl, gh and gs select along the line: to its end, its start, its
+		// first non-blank
 		case 'l':
 			a.sel = motion.LineEnd(a.buf, a.sel)
+		case 'h':
+			a.sel = motion.LineStart(a.buf, a.sel)
+		case 's':
+			a.sel = motion.FirstNonBlank(a.buf, a.sel)
 		}
 		return false
 	}

@@ -377,3 +377,60 @@ func TestLineEnd(t *testing.T) {
 		})
 	}
 }
+
+// LineStart selects [line start, block) backwards: the block lands on the
+// line start, the rune it stood on stays out (ghd keeps it).
+func TestLineStart(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    text.Range
+	}{
+		{"middle", "abc\nd", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 2, Head: 0}},
+		{"already at the start", "abc\nd", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 0, Head: 0}},
+		{"second line", "abc\nde", text.Range{Anchor: 5, Head: 5}, text.Range{Anchor: 5, Head: 4}},
+		// on the '\n': the whole line's text before it
+		{"on '\\n'", "abc\nd", text.Range{Anchor: 3, Head: 3}, text.Range{Anchor: 3, Head: 0}},
+		{"end of buffer", "ab", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 2, Head: 0}},
+		// bytes: "р" starts at 2
+		{"cyrillic", "пр", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 2, Head: 0}},
+		// [0,5) ends on "d": the block's line is line 1
+		{"from a selection's block", "abc\nde\n", text.Range{Anchor: 0, Head: 5}, text.Range{Anchor: 4, Head: 4}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, LineStart(text.New([]byte(c.content)), c.r))
+		})
+	}
+}
+
+// FirstNonBlank goes to the line's first rune that isn't a space or a tab:
+// from after it, it selects back like LineStart; from the indent, it puts
+// an empty cursor on it. A blank line's target is its end.
+func TestFirstNonBlank(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    text.Range
+	}{
+		{"from after it", "  abc", text.Range{Anchor: 4, Head: 4}, text.Range{Anchor: 4, Head: 2}},
+		{"from the indent", "  abc", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 2, Head: 2}},
+		{"already on it", "  abc", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 2, Head: 2}},
+		{"tabs", "\t\tx", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 2, Head: 2}},
+		{"no indent", "abc", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 2, Head: 0}},
+		{"second line", "a\n  bc", text.Range{Anchor: 5, Head: 5}, text.Range{Anchor: 5, Head: 4}},
+		// the next line's text doesn't count: the target stays on this line
+		{"blank line", "   \nx", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 3, Head: 3}},
+		{"empty line", "a\n\nb", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 2, Head: 2}},
+		{"empty buffer", "", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 0, Head: 0}},
+		// bytes: "п" starts at 1 after one space, "р" at 3
+		{"cyrillic", " пр", text.Range{Anchor: 3, Head: 3}, text.Range{Anchor: 3, Head: 1}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, FirstNonBlank(text.New([]byte(c.content)), c.r))
+		})
+	}
+}

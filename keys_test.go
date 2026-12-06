@@ -306,3 +306,15 @@ func TestGInInsert(t *testing.T) {
 	typeKeys(a, "igl")
 	require.Equal(t, "glab", a.buf.String())
 }
+
+// gh and gs go back along the line: to its start, to its first non-blank.
+func TestGotoLineStart(t *testing.T) {
+	a := &App{buf: text.New([]byte("  abc"))}
+	a.sel = text.Range{Anchor: 4, Head: 4}
+	typeKeys(a, "gh")
+	require.Equal(t, text.Range{Anchor: 4, Head: 0}, a.sel, "gh")
+
+	a.sel = text.Range{Anchor: 4, Head: 4}
+	typeKeys(a, "gs")
+	require.Equal(t, text.Range{Anchor: 4, Head: 2}, a.sel, "gs")
+}
