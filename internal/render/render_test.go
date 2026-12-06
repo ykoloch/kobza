@@ -7,6 +7,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/theme"
@@ -707,4 +708,27 @@ func TestDrawStatuslineBranch(t *testing.T) {
 		require.Equal(t, branchStyle, style, "chip col %d", x)
 	}
 	require.NotEqual(t, statuslineStyle, branchStyle, "ao tells the chip from the bar")
+}
+
+// The language, icon and name, sits flush with the bar's right end, in the
+// bar's own style; an unknown one leaves the end blank.
+func TestDrawStatuslineLang(t *testing.T) {
+	const w = 30
+	scr := newScreen(t, w, 3)
+	st := Status{Path: "main.go", Lang: lang.Lang{Name: "go", Icon: '\ue627'}}
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, st)
+	status := TextHeight(scr)
+
+	const label = " \ue627 go "
+	row := []rune(rowText(scr, status))
+	n := len([]rune(label))
+	require.Equal(t, label, string(row[w-n:]), "at the right end")
+	for x := w - n; x < w; x++ {
+		_, _, style, _ := scr.GetContent(x, status)
+		require.Equal(t, statuslineStyle, style, "col %d", x)
+	}
+
+	scr = newScreen(t, w, 3)
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Path: "LICENSE"})
+	require.Equal(t, ' ', []rune(rowText(scr, status))[w-2], "no language, blank end")
 }

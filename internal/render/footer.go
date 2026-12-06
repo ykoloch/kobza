@@ -2,9 +2,11 @@ package render
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	tcell "github.com/gdamore/tcell/v2"
 
+	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
 )
 
@@ -16,11 +18,12 @@ const branchIcon = '\ue0a0'
 type Status struct {
 	Path   string // as typed; "" for a scratch buffer
 	Branch string // "" outside a git repository
+	Lang   lang.Lang
 }
 
 // drawStatusline paints row y as the statusline's bar, edge to edge: the
 // mode chip at its left end, the git branch chip if any, then the file's
-// path or "[scratch]".
+// path or "[scratch]"; the language sits at the right end, like VSCode's.
 func drawStatusline(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode) {
 	width, _ := scr.Size()
 	for x := range width {
@@ -36,6 +39,11 @@ func drawStatusline(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode) {
 		path = "[scratch]"
 	}
 	setString(scr, start, y, fmt.Sprintf(" %s ", path), u.statusline)
+
+	if st.Lang.Name != "" {
+		s := fmt.Sprintf(" %c %s ", st.Lang.Icon, st.Lang.Name)
+		setString(scr, width-utf8.RuneCountInString(s), y, s, u.statusline)
+	}
 }
 
 // setString writes s on row y from column x, one cell per rune, and

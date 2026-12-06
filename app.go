@@ -6,6 +6,7 @@ import (
 
 	tcell "github.com/gdamore/tcell/v2"
 
+	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
@@ -50,7 +51,11 @@ func (a *App) Run() {
 		cursorLine, _ := a.buf.LineOf(a.sel.Cursor(a.buf))
 		a.top = view.Scroll(a.top, a.height, cursorLine)
 		// read every frame: a checkout in another pane shows on the next key
-		st := render.Status{Path: a.path, Branch: vcs.Branch(filepath.Dir(a.path))}
+		st := render.Status{
+			Path:   a.path,
+			Branch: vcs.Branch(filepath.Dir(a.path)),
+			Lang:   lang.Detect(a.path),
+		}
 		render.Draw(a.scr, a.buf, a.top, a.sel, a.mode, a.theme, st)
 		a.scr.Show()
 
