@@ -17,6 +17,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	if ev.Key() == tcell.KeyEsc {
 		a.mode = mode.Normal
 		a.count = 0
+		a.pending = 0
 		return false
 	}
 
@@ -41,6 +42,18 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	}
 	// tcell gives control keys a fake rune (Ctrl+D is 'd'): not commands
 	if ev.Key() != tcell.KeyRune {
+		return false
+	}
+
+	// the key after a prefix is read in the prefix's own table; an unknown
+	// one cancels, never falling through to a plain command or the count
+	if a.pending != 0 {
+		a.pending = 0
+		switch ev.Rune() {
+		// gl selects to the line end
+		case 'l':
+			a.sel = motion.LineEnd(a.buf, a.sel)
+		}
 		return false
 	}
 
@@ -96,6 +109,9 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			end = a.sel.Head
 		}
 		a.sel = text.Range{Anchor: end, Head: end}
+	// g waits for a second key: gl and the like
+	case 'g':
+		a.pending = 'g'
 	}
 	return false
 }

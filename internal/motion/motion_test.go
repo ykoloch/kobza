@@ -347,3 +347,33 @@ func TestDeselect(t *testing.T) {
 		})
 	}
 }
+
+// LineEnd selects [cursor, line end): the block lands on the line's last
+// rune, the '\n' stays out. It works from the block, not from Head.
+func TestLineEnd(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    text.Range
+	}{
+		{"line start", "abc\nd", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 0, Head: 3}},
+		{"middle", "abc\nd", text.Range{Anchor: 1, Head: 1}, text.Range{Anchor: 1, Head: 3}},
+		// on the '\n' or at the end of the buffer: nothing to select
+		{"on '\\n'", "abc\nd", text.Range{Anchor: 3, Head: 3}, text.Range{Anchor: 3, Head: 3}},
+		{"last line", "abc\nde", text.Range{Anchor: 4, Head: 4}, text.Range{Anchor: 4, Head: 6}},
+		{"end of buffer", "ab", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 2, Head: 2}},
+		{"empty line", "a\n\nb", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 2, Head: 2}},
+		// bytes: "пр" ends at 4
+		{"cyrillic", "пр\nx", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 0, Head: 4}},
+		// [0,5) ends on "d": the block's line is line 1
+		{"from a selection's block", "abc\nde\n", text.Range{Anchor: 0, Head: 5}, text.Range{Anchor: 4, Head: 6}},
+		{"drops the goal column", "abc", text.Range{Anchor: 0, Head: 0, GoalCol: 7, HasGoal: true}, text.Range{Anchor: 0, Head: 3}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := LineEnd(text.New([]byte(c.content)), c.r)
+			require.Equal(t, c.want, got)
+		})
+	}
+}

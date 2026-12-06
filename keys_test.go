@@ -234,3 +234,75 @@ func TestAppend(t *testing.T) {
 		})
 	}
 }
+
+// A appends at the end of the cursor's line: right before its '\n', or at
+// the end of the buffer on the last line. The line is the block cursor's,
+// so a selection reaching into the next line appends there.
+func TestAppendLineEnd(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		sel     text.Range
+		want    int
+	}{
+		{"line start", "ab\ncd", text.Range{Anchor: 0, Head: 0}, 2},
+		{"already on '\\n'", "ab\ncd", text.Range{Anchor: 2, Head: 2}, 2},
+		{"last line ends the buffer", "ab\ncd", text.Range{Anchor: 3, Head: 3}, 5},
+		// the end is in bytes: "пр" is 4 of them
+		{"cyrillic line", "пр\nx", text.Range{Anchor: 0, Head: 0}, 4},
+		{"empty line", "a\n\nb", text.Range{Anchor: 2, Head: 2}, 2},
+		{"empty buffer", "", text.Range{Anchor: 0, Head: 0}, 0},
+		// [0,4) ends on "c": the block cursor is on line 1
+		{"selection into the next line", "ab\ncd", text.Range{Anchor: 0, Head: 4}, 5},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := &App{buf: text.New([]byte(c.content))}
+			a.sel = c.sel
+			typeKeys(a, "A")
+			require.Equal(t, mode.Insert, a.mode)
+			require.Equal(t, text.Range{Anchor: c.want, Head: c.want}, a.sel)
+		})
+	}
+}
+
+// g starts a two-key command: the key after it is read in g's own table,
+// whatever it means alone. An unknown second key cancels quietly, and so
+// does Esc; either way the key after that is a plain command again.
+func TestGotoPrefix(t *testing.T) {
+	cases := []struct {
+		name string
+		keys string
+		esc  bool // press Esc after keys, then "l"
+		want text.Range
+		buf  string
+	}{
+		{"gl selects to the line end", "gl", false, text.Range{Anchor: 0, Head: 3}, "abc\nd"},
+		// d after g is not delete: g's table has no d
+		{"unknown second key cancels", "gdl", false, text.Range{Anchor: 1, Head: 1}, "abc\nd"},
+		// 3 after g is not a count either: l moves by one
+		{"digit after g cancels", "g3l", false, text.Range{Anchor: 1, Head: 1}, "abc\nd"},
+		// l after Esc is a plain l, not gl
+		{"Esc cancels", "g", true, text.Range{Anchor: 1, Head: 1}, "abc\nd"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := &App{buf: text.New([]byte("abc\nd"))}
+			typeKeys(a, c.keys)
+			if c.esc {
+				pressKey(a, tcell.KeyEscape)
+				typeKeys(a, "l")
+			}
+			require.Equal(t, c.want, a.sel)
+			require.Equal(t, c.buf, a.buf.String(), "buffer untouched")
+			require.Equal(t, mode.Normal, a.mode)
+		})
+	}
+}
+
+// In insert g is just a letter.
+func TestGInInsert(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab"))}
+	typeKeys(a, "igl")
+	require.Equal(t, "glab", a.buf.String())
+}

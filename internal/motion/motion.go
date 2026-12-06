@@ -113,3 +113,12 @@ func runeBefore(buf *text.Buffer, offset int) (rune, int) {
 	prevBytes := buf.Slice(max(offset-utf8.UTFMax, 0), offset)
 	return utf8.DecodeLastRune(prevBytes)
 }
+
+// LineEnd selects from the block cursor to the end of its line, before the
+// '\n' (Helix's gl): A is LineEnd then a. Already there: an empty range.
+func LineEnd(buf *text.Buffer, r text.Range) text.Range {
+	c := r.Cursor(buf)
+	line, _ := buf.LineOf(c)
+	end := buf.Offset(line, len(buf.Line(line)))
+	return text.Range{Anchor: c, Head: end}
+}

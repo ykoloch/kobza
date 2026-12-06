@@ -13,14 +13,15 @@ import (
 )
 
 type App struct {
-	scr   tcell.Screen
-	buf   *text.Buffer
-	theme *theme.Theme
-	sel   text.Range
-	top   int
-	count int // zero means "not typed in"
-	path  string
-	mode  mode.Mode
+	scr     tcell.Screen
+	buf     *text.Buffer
+	theme   *theme.Theme
+	sel     text.Range
+	top     int
+	count   int // zero means "not typed in"
+	path    string
+	mode    mode.Mode
+	pending rune // a prefix key waiting for its second key, like 'g'; 0 if none
 }
 
 func (a *App) Init() {
