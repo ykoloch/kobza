@@ -346,3 +346,28 @@ func TestInsertLineStart(t *testing.T) {
 		})
 	}
 }
+
+// gg selects back to the start of the buffer; ge jumps to the last line.
+func TestGotoFileEnds(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab\ncd\nef\n"))}
+	a.sel = text.Range{Anchor: 4, Head: 4}
+	typeKeys(a, "gg")
+	require.Equal(t, text.Range{Anchor: 4, Head: 0}, a.sel, "gg")
+
+	typeKeys(a, "ge")
+	require.Equal(t, text.Range{Anchor: 6, Head: 6}, a.sel, "ge")
+}
+
+// o and O open a line below or above and enter insert on it.
+func TestOpenLine(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab\ncd"))}
+	typeKeys(a, "ox")
+	require.Equal(t, "ab\nx\ncd", a.buf.String(), "o")
+	require.Equal(t, mode.Insert, a.mode)
+
+	a = &App{buf: text.New([]byte("ab\ncd"))}
+	a.sel = text.Range{Anchor: 4, Head: 4}
+	typeKeys(a, "Ox")
+	require.Equal(t, "ab\nx\ncd", a.buf.String(), "O")
+	require.Equal(t, mode.Insert, a.mode)
+}

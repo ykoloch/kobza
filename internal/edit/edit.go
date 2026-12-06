@@ -34,3 +34,32 @@ func Backspace(buf *text.Buffer, r text.Range) text.Range {
 	buf.Delete(start, end)
 	return text.Range{Anchor: start, Head: start}
 }
+
+// OpenBelow starts a new line after the block cursor's line, indented
+// like it, and puts the cursor at the new line's end (Vim's o).
+func OpenBelow(buf *text.Buffer, r text.Range) text.Range {
+	line, _ := buf.LineOf(r.Cursor(buf))
+	content := buf.Line(line)
+	end := buf.Offset(line, len(content))
+	return Insert(buf, text.Range{Anchor: end, Head: end}, "\n"+indent(content))
+}
+
+// OpenAbove starts a new line before the block cursor's line, indented
+// like it, and puts the cursor at the new line's end (Vim's O).
+func OpenAbove(buf *text.Buffer, r text.Range) text.Range {
+	line, _ := buf.LineOf(r.Cursor(buf))
+	ind := indent(buf.Line(line))
+	start := buf.Offset(line, 0)
+	buf.Insert(start, []byte(ind+"\n"))
+	pos := start + len(ind)
+	return text.Range{Anchor: pos, Head: pos}
+}
+
+// indent returns the leading spaces and tabs of line.
+func indent(line []byte) string {
+	n := 0
+	for n < len(line) && (line[n] == ' ' || line[n] == '\t') {
+		n++
+	}
+	return string(line[:n])
+}

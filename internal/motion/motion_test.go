@@ -434,3 +434,48 @@ func TestFirstNonBlank(t *testing.T) {
 		})
 	}
 }
+
+// FileStart selects [0, block) backwards, like LineStart over the buffer.
+func TestFileStart(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    text.Range
+	}{
+		{"from a later line", "ab\ncd", text.Range{Anchor: 4, Head: 4}, text.Range{Anchor: 4, Head: 0}},
+		{"already at the start", "ab", text.Range{Anchor: 0, Head: 0}, text.Range{Anchor: 0, Head: 0}},
+		{"from the end of the buffer", "ab", text.Range{Anchor: 2, Head: 2}, text.Range{Anchor: 2, Head: 0}},
+		// [0,4) ends on "c" at 3: the anchor moves to the block
+		{"from a selection's block", "ab\ncd", text.Range{Anchor: 0, Head: 4}, text.Range{Anchor: 3, Head: 0}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.Equal(t, c.want, FileStart(text.New([]byte(c.content)), c.r))
+		})
+	}
+}
+
+// LastLine puts an empty cursor at the last line's start; a final '\n'
+// doesn't make an empty line to land on.
+func TestLastLine(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		want    int
+	}{
+		{"no final newline", "ab\ncd", 3},
+		{"final newline", "ab\ncd\n", 3},
+		{"one line", "abc", 0},
+		{"empty buffer", "", 0},
+		// a real empty line before the final '\n' still counts
+		{"blank last line", "ab\n\n", 3},
+		{"cyrillic", "пр\nx", 5},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := LastLine(text.New([]byte(c.content)), text.Range{Anchor: 1, Head: 0})
+			require.Equal(t, text.Range{Anchor: c.want, Head: c.want}, got)
+		})
+	}
+}

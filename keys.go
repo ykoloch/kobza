@@ -58,6 +58,11 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			a.sel = motion.LineStart(a.buf, a.sel)
 		case 's':
 			a.sel = motion.FirstNonBlank(a.buf, a.sel)
+		// gg selects back to the buffer's start, ge jumps to the last line
+		case 'g':
+			a.sel = motion.FileStart(a.buf, a.sel)
+		case 'e':
+			a.sel = motion.LastLine(a.buf, a.sel)
 		}
 		return false
 	}
@@ -124,7 +129,14 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.mode = mode.Insert
 		target := motion.FirstNonBlank(a.buf, a.sel).From()
 		a.sel = text.Range{Anchor: target, Head: target}
-	// g waits for a second key: gl, gh, gs
+	// o and O open a line below or above, indented like this one
+	case 'o':
+		a.mode = mode.Insert
+		a.sel = edit.OpenBelow(a.buf, a.sel)
+	case 'O':
+		a.mode = mode.Insert
+		a.sel = edit.OpenAbove(a.buf, a.sel)
+	// g waits for a second key: gl, gh, gs, gg, ge
 	case 'g':
 		a.pending = 'g'
 	}

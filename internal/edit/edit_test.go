@@ -126,3 +126,63 @@ func TestBackspace(t *testing.T) {
 		})
 	}
 }
+
+// OpenBelow starts a new line after the block's line, with that line's
+// indent copied, and puts the cursor at its end, ready to type.
+func TestOpenBelow(t *testing.T) {
+	at := func(off int) text.Range { return text.Range{Anchor: off, Head: off} }
+
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    string
+		wantSel text.Range
+	}{
+		{"middle of a line", "ab\ncd", at(1), "ab\n\ncd", at(3)},
+		{"last line", "ab", at(0), "ab\n", at(3)},
+		{"empty buffer", "", at(0), "\n", at(1)},
+		// the indent is copied as is, tabs and spaces alike
+		{"indent copied", "  ab\ncd", at(3), "  ab\n  \ncd", at(7)},
+		{"tab indent", "\tab", at(1), "\tab\n\t", at(5)},
+		// on the '\n' the block is still on its line
+		{"on '\\n'", "ab\ncd", at(2), "ab\n\ncd", at(3)},
+		// [0,4) ends on "c": the block's line is line 1
+		{"selection into the next line", "ab\ncd", text.Range{Anchor: 0, Head: 4}, "ab\ncd\n", at(6)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			got := OpenBelow(buf, c.r)
+			require.Equal(t, c.want, buf.String())
+			require.Equal(t, c.wantSel, got)
+		})
+	}
+}
+
+// OpenAbove starts a new line before the block's line, with its indent
+// copied; the old line moves down.
+func TestOpenAbove(t *testing.T) {
+	at := func(off int) text.Range { return text.Range{Anchor: off, Head: off} }
+
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		want    string
+		wantSel text.Range
+	}{
+		{"first line", "ab\ncd", at(1), "\nab\ncd", at(0)},
+		{"second line", "ab\ncd", at(4), "ab\n\ncd", at(3)},
+		{"empty buffer", "", at(0), "\n", at(0)},
+		{"indent copied", "x\n  ab", at(5), "x\n  \n  ab", at(4)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			got := OpenAbove(buf, c.r)
+			require.Equal(t, c.want, buf.String())
+			require.Equal(t, c.wantSel, got)
+		})
+	}
+}
