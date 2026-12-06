@@ -73,7 +73,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			a.sel = motion.LineStart(a.buf, a.sel)
 		case 's':
 			a.sel = motion.FirstNonBlank(a.buf, a.sel)
-		// gg selects back to the buffer's start, ge jumps to the last line
+		// gg and ge jump to the first and the last line
 		case 'g':
 			a.sel = motion.FileStart(a.buf, a.sel)
 		case 'e':

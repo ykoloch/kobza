@@ -152,10 +152,10 @@ func FirstNonBlank(buf *text.Buffer, r text.Range) text.Range {
 	return text.Range{Anchor: c, Head: target}
 }
 
-// FileStart selects back from the block cursor to the start of the buffer
-// (Helix's gg), the block's own rune left out, like LineStart.
+// FileStart jumps to the start of the buffer (Helix's gg), selecting
+// nothing: moving across the file navigates, it doesn't make an object.
 func FileStart(buf *text.Buffer, r text.Range) text.Range {
-	return text.Range{Anchor: r.Cursor(buf), Head: 0}
+	return text.Range{}
 }
 
 // LastLine jumps to the start of the last line (Helix's ge), selecting
