@@ -24,8 +24,16 @@ type App struct {
 	count   int // zero means "not typed in"
 	path    string
 	mode    mode.Mode
-	pending rune // a prefix key waiting for its second key, like 'g'; 0 if none
-	height  int  // text rows on screen as of the last frame
+	pending rune    // a prefix key waiting for its second key, like 'g'; 0 if none
+	height  int     // text rows on screen as of the last frame
+	cmdline string  // typed after ':', the colon not included
+	msg     message // the footer's bottom row until the next key
+}
+
+// message is a line for the footer's bottom row: a result or an error.
+type message struct {
+	text string
+	err  bool
 }
 
 func (a *App) Init() {
@@ -55,6 +63,10 @@ func (a *App) Run() {
 			Path:   a.path,
 			Branch: vcs.Branch(filepath.Dir(a.path)),
 			Lang:   lang.Detect(a.path),
+
+			Cmdline: a.cmdline,
+			Message: a.msg.text,
+			IsError: a.msg.err,
 		}
 		render.Draw(a.scr, a.buf, a.top, a.sel, a.mode, a.theme, st)
 		a.scr.Show()

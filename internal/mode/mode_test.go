@@ -17,4 +17,5 @@ func TestZeroIsNormal(t *testing.T) {
 func TestString(t *testing.T) {
 	require.Equal(t, "NORMAL", Normal.String())
 	require.Equal(t, "INSERT", Insert.String())
+	require.Equal(t, "COMMAND", Command.String())
 }

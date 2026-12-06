@@ -1,0 +1,99 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// runCommand runs a line typed after ':': its first word names the
+// command, the rest are arguments. The result goes to a.msg.
+func (a *App) runCommand(line string) (quit bool) {
+	fields := strings.Fields(line)
+	if len(fields) == 0 {
+		return false
+	}
+	name, args := fields[0], fields[1:]
+
+	switch name {
+	case "q", "quit", "q!", "quit!":
+		return true
+	case "w", "write":
+		a.write(args)
+	case "wq", "x":
+		return a.write(args)
+	default:
+		a.msg = message{text: fmt.Sprintf("unknown command: %s", name), err: true}
+	}
+	return false
+}
+
+// write saves the buffer to args[0] if given, which becomes the file's
+// path, else to a.path. It reports whether the file was written.
+func (a *App) write(args []string) bool {
+	if len(args) > 0 {
+		a.path = args[0]
+	}
+	if a.path == "" {
+		a.msg = message{text: "no file name: :w <path>", err: true}
+		return false
+	}
+
+	content := a.buf.Bytes()
+	// perm applies to a new file only: an existing one keeps its mode
+	if err := os.WriteFile(a.path, content, 0o644); err != nil {
+		a.msg = message{text: err.Error(), err: true}
+		return false
+	}
+	// Helix's format, 12 lines and 340 bytes: 'main.go' written, 12L 340B
+	cwd, _ := os.Getwd()
+	home, _ := os.UserHomeDir()
+	lines := bytes.Count(content, []byte{'\n'})
+	a.msg = message{text: fmt.Sprintf("'%s' written, %dL %s",
+		displayPath(a.path, cwd, home), lines, humanSize(len(content)))}
+	return true
+}
+
+// displayPath shortens an absolute path like Helix: relative to cwd if
+// it's inside, else with home folded to "~"; a relative one stays as is.
+func displayPath(path, cwd, home string) string {
+	if !filepath.IsAbs(path) {
+		return path
+	}
+	if rel, ok := inside(path, cwd); ok {
+		return rel
+	}
+	if rel, ok := inside(path, home); ok {
+		return filepath.Join("~", rel)
+	}
+	return path
+}
+
+// inside returns path relative to dir, if path lies under dir.
+func inside(path, dir string) (string, bool) {
+	if dir == "" {
+		return "", false
+	}
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return rel, true
+}
+
+// humanSize prints n bytes like Helix: plain bytes below 1 KiB, else one
+// decimal in the largest unit that keeps the number at least 1.
+func humanSize(n int) string {
+	if n < 1024 {
+		return fmt.Sprintf("%dB", n)
+	}
+	units := []string{"B", "KiB", "MiB", "GiB"}
+	size, i := float64(n), 0
+	for i < len(units)-1 && size >= 1024 {
+		size /= 1024
+		i++
+	}
+	return fmt.Sprintf("%.1f%s", size, units[i])
+}

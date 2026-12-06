@@ -109,6 +109,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mo
 	}
 
 	drawStatusline(scr, &u, height, st, m)
+	drawCommandLine(scr, &u, height+1, st, m)
 
 	// we don't use terminal cursor
 	scr.HideCursor()

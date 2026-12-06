@@ -22,6 +22,7 @@ type ui struct {
 	statuslineInsert tcell.Style
 	// the git branch chip: the cursor line's band over the bar
 	branch tcell.Style
+	errMsg tcell.Style // an error in the footer's bottom row
 }
 
 func newUI(th *theme.Theme) ui {
@@ -38,5 +39,6 @@ func newUI(th *theme.Theme) ui {
 		modeNormal:       base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.normal")).Tcell(),
 		statuslineInsert: base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.insert")).Tcell(),
 		branch:           base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.cursorline.primary")).Tcell(),
+		errMsg:           base.Patch(th.Get("error")).Tcell(),
 	}
 }

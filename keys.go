@@ -1,6 +1,8 @@
 package main
 
 import (
+	"unicode/utf8"
+
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/ykoloch/kobza/internal/edit"
@@ -13,11 +15,15 @@ import (
 const maxCount = 100_000_000
 
 func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
+	// a message lives until the next key
+	a.msg = message{}
+
 	// Esc: one rule, back to a clean normal from anything
 	if ev.Key() == tcell.KeyEsc {
 		a.mode = mode.Normal
 		a.count = 0
 		a.pending = 0
+		a.cmdline = ""
 		return false
 	}
 
@@ -34,6 +40,28 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		// terminals send Backspace as ^H or as DEL
 		case tcell.KeyBackspace, tcell.KeyBackspace2:
 			a.sel = edit.Backspace(a.buf, a.sel)
+		}
+		return false
+	}
+
+	// in the command line a rune is typed, Backspace cuts one rune (on an
+	// empty line it closes it, like Helix), Enter runs it; the rest is ignored
+	if a.mode == mode.Command {
+		switch ev.Key() {
+		case tcell.KeyRune:
+			a.cmdline += string(ev.Rune())
+		case tcell.KeyBackspace, tcell.KeyBackspace2:
+			if a.cmdline == "" {
+				a.mode = mode.Normal
+				break
+			}
+			_, size := utf8.DecodeLastRuneInString(a.cmdline)
+			a.cmdline = a.cmdline[:len(a.cmdline)-size]
+		case tcell.KeyEnter:
+			line := a.cmdline
+			a.cmdline = ""
+			a.mode = mode.Normal
+			return a.runCommand(line)
 		}
 		return false
 	}
@@ -98,8 +126,6 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	a.count = 0
 
 	switch key {
-	case 'q':
-		return true
 	// navigation repeats; word objects span the whole way (3w = 3 words)
 	case 'h':
 		a.sel = motion.Repeat(motion.Left, a.buf, a.sel, n)
@@ -154,6 +180,9 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// g waits for a second key: gl, gh, gs, gg, ge
 	case 'g':
 		a.pending = 'g'
+	// : opens the command line in the footer's bottom row
+	case ':':
+		a.mode = mode.Command
 	}
 	return false
 }

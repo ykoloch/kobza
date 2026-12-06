@@ -56,12 +56,12 @@ func TestCountDoesNotMove(t *testing.T) {
 	require.Equal(t, text.Range{}, a.sel)
 }
 
-// The cap blocks digits only: other keys still work at the cap, q quits.
+// The cap blocks digits only: other keys still work at the cap, : opens
+// the command line.
 func TestCountCapKeepsKeys(t *testing.T) {
 	a := &App{buf: text.New([]byte("foo bar"))}
-	typeKeys(a, "100000000")
-	quit := a.handleKey(tcell.NewEventKey(tcell.KeyRune, 'q', tcell.ModNone))
-	require.True(t, quit)
+	typeKeys(a, "100000000:")
+	require.Equal(t, mode.Command, a.mode)
 }
 
 // Motions take the count: words span the whole way, navigation repeats.

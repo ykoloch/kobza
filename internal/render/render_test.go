@@ -732,3 +732,30 @@ func TestDrawStatuslineLang(t *testing.T) {
 	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Path: "LICENSE"})
 	require.Equal(t, ' ', []rune(rowText(scr, status))[w-2], "no language, blank end")
 }
+
+// The bottom row: in command mode ':' and the typed line with the cursor
+// right after it; outside it the message, red if it's an error.
+func TestDrawCommandLine(t *testing.T) {
+	row := func(scr tcell.Screen) string {
+		return strings.TrimRight(rowText(scr, TextHeight(scr)+1), " ")
+	}
+	style := func(scr tcell.Screen, x int) tcell.Style {
+		_, _, s, _ := scr.GetContent(x, TextHeight(scr)+1)
+		return s
+	}
+
+	scr := newScreen(t, 20, 3)
+	Draw(scr, text.New(nil), 0, at(0), mode.Command, ao, Status{Cmdline: "wё", Message: "old"})
+	require.Equal(t, ":wё", row(scr), "the message hides under the command line")
+	require.Equal(t, baseStyle, style(scr, 0))
+	require.Equal(t, u.base.Patch(u.cursor).Tcell(), style(scr, 3), "cursor after ё, in cells")
+
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Cmdline: "w", Message: "'a' written"})
+	require.Equal(t, "'a' written", row(scr), "no command line outside command mode")
+	require.Equal(t, baseStyle, style(scr, 0))
+
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Message: "bad", IsError: true})
+	require.Equal(t, "bad", row(scr))
+	require.Equal(t, u.errMsg, style(scr, 0))
+	require.NotEqual(t, baseStyle, u.errMsg, "the theme's error has its own color")
+}

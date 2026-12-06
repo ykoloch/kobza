@@ -8,6 +8,7 @@ type Mode int
 const (
 	Normal Mode = iota
 	Insert
+	Command
 )
 
 // String is the mode's statusline label.
@@ -17,6 +18,8 @@ func (m Mode) String() string {
 		return "NORMAL"
 	case Insert:
 		return "INSERT"
+	case Command:
+		return "COMMAND"
 	}
 	return ""
 }

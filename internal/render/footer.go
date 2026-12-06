@@ -14,11 +14,16 @@ import (
 // the terminal, as the Zig port did.
 const branchIcon = '\ue0a0'
 
-// Status is what the statusline shows besides the mode.
+// Status is what the footer shows besides the mode: the statusline's
+// items, then the bottom row's command line or message.
 type Status struct {
 	Path   string // as typed; "" for a scratch buffer
 	Branch string // "" outside a git repository
 	Lang   lang.Lang
+
+	Cmdline string // typed after ':'; shown in command mode only
+	Message string // a command's result, shown outside command mode
+	IsError bool   // Message is an error: painted in the theme's error color
 }
 
 // drawStatusline paints row y as the statusline's bar, edge to edge: the
@@ -44,6 +49,21 @@ func drawStatusline(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode) {
 		s := fmt.Sprintf(" %c %s ", st.Lang.Icon, st.Lang.Name)
 		setString(scr, width-utf8.RuneCountInString(s), y, s, u.statusline)
 	}
+}
+
+// drawCommandLine paints row y, the footer's bottom one: ':' and the
+// typed line with a cursor after it in command mode, else the message.
+func drawCommandLine(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode) {
+	if m == mode.Command {
+		end := setString(scr, 0, y, ":"+st.Cmdline, u.base.Tcell())
+		scr.SetContent(end, y, ' ', nil, u.base.Patch(u.cursor).Tcell())
+		return
+	}
+	style := u.base.Tcell()
+	if st.IsError {
+		style = u.errMsg
+	}
+	setString(scr, 0, y, st.Message, style)
 }
 
 // setString writes s on row y from column x, one cell per rune, and
