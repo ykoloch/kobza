@@ -22,6 +22,7 @@ type App struct {
 	path    string
 	mode    mode.Mode
 	pending rune // a prefix key waiting for its second key, like 'g'; 0 if none
+	height  int  // text rows on screen as of the last frame
 }
 
 func (a *App) Init() {
@@ -43,9 +44,9 @@ func (a *App) Init() {
 
 func (a *App) Run() {
 	for {
-		height := render.TextHeight(a.scr)
+		a.height = render.TextHeight(a.scr)
 		cursorLine, _ := a.buf.LineOf(a.sel.Cursor(a.buf))
-		a.top = view.Scroll(a.top, height, cursorLine)
+		a.top = view.Scroll(a.top, a.height, cursorLine)
 		render.Draw(a.scr, a.buf, a.top, a.sel, a.mode, a.theme, a.path)
 		a.scr.Show()
 

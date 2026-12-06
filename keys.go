@@ -22,24 +22,39 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	}
 
 	// in insert a rune, Enter or Tab is text, not a command, and Backspace
-	// cuts the rune before the cursor; other keys fall to the guard below
+	// cuts the rune before the cursor; any other key is ignored for now
 	if a.mode == mode.Insert {
 		switch ev.Key() {
 		case tcell.KeyRune:
 			a.sel = edit.Insert(a.buf, a.sel, string(ev.Rune()))
-			return false
 		case tcell.KeyEnter:
 			a.sel = edit.Insert(a.buf, a.sel, "\n")
-			return false
 		case tcell.KeyTab:
 			a.sel = edit.Insert(a.buf, a.sel, "\t")
-			return false
 		// terminals send Backspace as ^H or as DEL
 		case tcell.KeyBackspace, tcell.KeyBackspace2:
 			a.sel = edit.Backspace(a.buf, a.sel)
-			return false
 		}
+		return false
 	}
+
+	// Ctrl+D and Ctrl+U scroll half the text area and take the cursor
+	// along; view.Scroll then restores the margins around it
+	switch ev.Key() {
+	case tcell.KeyCtrlD, tcell.KeyCtrlU:
+		a.count, a.pending = 0, 0
+		half := max(a.height/2, 1)
+		if ev.Key() == tcell.KeyCtrlD {
+			// no further than the last line at the bottom of the screen
+			a.top = min(a.top+half, max(a.buf.LineCount()-a.height, 0))
+			a.sel = motion.Repeat(motion.Down, a.buf, a.sel, half)
+		} else {
+			a.top = max(a.top-half, 0)
+			a.sel = motion.Repeat(motion.Up, a.buf, a.sel, half)
+		}
+		return false
+	}
+
 	// tcell gives control keys a fake rune (Ctrl+D is 'd'): not commands
 	if ev.Key() != tcell.KeyRune {
 		return false

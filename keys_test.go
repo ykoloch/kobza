@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
@@ -370,4 +371,61 @@ func TestOpenLine(t *testing.T) {
 	typeKeys(a, "Ox")
 	require.Equal(t, "ab\nx\ncd", a.buf.String(), "O")
 	require.Equal(t, mode.Insert, a.mode)
+}
+
+// cursorLine is the line the block cursor is on.
+func cursorLine(a *App) int {
+	line, _ := a.buf.LineOf(a.sel.Cursor(a.buf))
+	return line
+}
+
+// Ctrl+D and Ctrl+U scroll half the text area, and the cursor goes along:
+// it keeps its row on screen, like Vim. The view stops once the last line
+// is at the bottom; the cursor keeps going down to it.
+func TestHalfPage(t *testing.T) {
+	var lines []byte
+	for n := range 20 {
+		lines = fmt.Appendf(lines, "%d\n", n)
+	}
+	a := &App{buf: text.New(lines[:len(lines)-1]), height: 10}
+
+	steps := []struct {
+		key       tcell.Key
+		top, line int
+	}{
+		{tcell.KeyCtrlD, 5, 5},
+		{tcell.KeyCtrlD, 10, 10},
+		// 20 lines in 10 rows: top stops at 10, the cursor doesn't
+		{tcell.KeyCtrlD, 10, 15},
+		{tcell.KeyCtrlD, 10, 19},
+		{tcell.KeyCtrlU, 5, 14},
+		{tcell.KeyCtrlU, 0, 9},
+		// at the top the view stays, the cursor still goes up
+		{tcell.KeyCtrlU, 0, 4},
+		{tcell.KeyCtrlU, 0, 0},
+	}
+	for i, s := range steps {
+		pressKey(a, s.key)
+		require.Equal(t, s.top, a.top, "step %d top", i)
+		require.Equal(t, s.line, cursorLine(a), "step %d cursor line", i)
+	}
+}
+
+// Ctrl+D is a whole command: it drops a pending prefix and the count.
+func TestHalfPageDropsPending(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab\ncd\nef")), height: 2}
+	typeKeys(a, "3g")
+	pressKey(a, tcell.KeyCtrlD)
+	require.Zero(t, a.pending, "pending")
+	require.Zero(t, a.count, "count")
+}
+
+// In insert Ctrl+D and Ctrl+U do nothing yet: no scrolling while typing.
+func TestHalfPageNotInInsert(t *testing.T) {
+	a := &App{buf: text.New([]byte("a\nb\nc\nd")), height: 2}
+	typeKeys(a, "i")
+	pressKey(a, tcell.KeyCtrlD)
+	require.Zero(t, a.top)
+	require.Equal(t, text.Range{}, a.sel)
+	require.Equal(t, "a\nb\nc\nd", a.buf.String())
 }
