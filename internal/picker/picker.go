@@ -1,0 +1,218 @@
+package picker
+
+import (
+	"bytes"
+	"cmp"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// MaxFiles caps the walk: a picker opened in / must not eat the disk.
+const MaxFiles = 100_000
+
+// previewBytes is how much of a file the preview reads: a screenful and
+// more, never a whole log.
+const previewBytes = 64 << 10
+
+// Item is a match: the candidate and the indices of its matched runes,
+// for highlighting.
+type Item struct {
+	Text string
+	Pos  []int
+	// ranking keys
+	score int
+}
+
+// Picker holds a fuzzy search over a fixed list of candidates: file
+// paths relative to Root.
+type Picker struct {
+	Root    string
+	all     []string
+	query   string
+	matches []Item
+	cursor  int
+
+	previewOf string // the path preview was read for
+	preview   Preview
+}
+
+// New opens a picker over items with an empty query: everything matches,
+// in the given order.
+func New(root string, items []string) *Picker {
+	p := &Picker{Root: root, all: items}
+	p.filter(items)
+	return p
+}
+
+// Query is what has been typed.
+func (p *Picker) Query() string { return p.query }
+
+// Matches are the candidates the query matches, best first.
+func (p *Picker) Matches() []Item { return p.matches }
+
+// Total is how many candidates there are, matched or not.
+func (p *Picker) Total() int { return len(p.all) }
+
+// Cursor is the selected match's index in Matches.
+func (p *Picker) Cursor() int { return p.cursor }
+
+// Selected is the selected candidate; false when nothing matches.
+func (p *Picker) Selected() (string, bool) {
+	if len(p.matches) == 0 {
+		return "", false
+	}
+	return p.matches[p.cursor].Text, true
+}
+
+// Type adds r to the query. A longer query matches a subset of what the
+// shorter one did, so only the current matches are searched again.
+func (p *Picker) Type(r rune) {
+	p.query += string(r)
+	prev := make([]string, len(p.matches))
+	for i, m := range p.matches {
+		prev[i] = m.Text
+	}
+	p.filter(prev)
+}
+
+// Backspace cuts the query's last rune and searches all candidates again.
+func (p *Picker) Backspace() {
+	if p.query == "" {
+		return
+	}
+	_, size := utf8.DecodeLastRuneInString(p.query)
+	p.query = p.query[:len(p.query)-size]
+	p.filter(p.all)
+}
+
+// Move steps the cursor by delta, wrapping around the ends like Helix.
+func (p *Picker) Move(delta int) {
+	n := len(p.matches)
+	if n == 0 {
+		return
+	}
+	p.cursor = ((p.cursor+delta)%n + n) % n
+}
+
+// filter matches the query against candidates and ranks them: a higher
+// score, then a shorter text, then by name. The cursor goes to the top.
+func (p *Picker) filter(candidates []string) {
+	p.matches = p.matches[:0]
+	for _, c := range candidates {
+		if score, pos, ok := Match(p.query, c); ok {
+			p.matches = append(p.matches, Item{Text: c, Pos: pos, score: score})
+		}
+	}
+	// no query, no ranking: keep the walk's order
+	if p.query != "" {
+		slices.SortStableFunc(p.matches, func(a, b Item) int {
+			return cmp.Or(
+				cmp.Compare(b.score, a.score),
+				cmp.Compare(len(a.Text), len(b.Text)),
+				strings.Compare(a.Text, b.Text),
+			)
+		})
+	}
+	p.cursor = 0
+}
+
+// Preview is the head of the selected file for the preview pane: its
+// lines, or a note in their place (binary, unreadable, empty). For a
+// folder the lines are its Dir entries.
+type Preview struct {
+	Lines []string
+	Note  string
+	Dir   bool
+}
+
+// Preview reads the selected file's head, once per selection.
+func (p *Picker) Preview() Preview {
+	path, ok := p.Selected()
+	if !ok {
+		return Preview{}
+	}
+	if path != p.previewOf {
+		p.previewOf = path
+		p.preview = readPreview(filepath.Join(p.Root, path))
+	}
+	return p.preview
+}
+
+func readPreview(path string) Preview {
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		entries, err := Dir(path)
+		switch {
+		case err != nil:
+			return Preview{Note: "<cannot read folder>"}
+		// "../" alone: nothing inside
+		case len(entries) == 0 || len(entries) == 1 && entries[0] == "../":
+			return Preview{Note: "<empty folder>"}
+		}
+		return Preview{Lines: slices.DeleteFunc(entries, func(e string) bool { return e == "../" }), Dir: true}
+	}
+
+	f, err := os.Open(path)
+	if err != nil {
+		return Preview{Note: "<cannot read file>"}
+	}
+	defer func() { _ = f.Close() }() // read-only: nothing to lose
+
+	buf := make([]byte, previewBytes)
+	n, err := io.ReadFull(f, buf)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
+		return Preview{Note: "<cannot read file>"}
+	}
+	data := buf[:n]
+	switch {
+	case n == 0:
+		return Preview{Note: "<empty file>"}
+	// a NUL byte doesn't occur in text: Git's own binary test
+	case bytes.IndexByte(data, 0) >= 0:
+		return Preview{Note: "<binary file>"}
+	}
+	lines := strings.Split(string(data), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimSuffix(l, "\r") // CRLF files
+	}
+	return Preview{Lines: lines}
+}
+
+// Files walks root and returns its files' paths relative to it, at most
+// limit of them. Hidden files and folders (.git too) are skipped, like
+// Helix's default; unreadable folders are skipped silently.
+func Files(root string, limit int) []string {
+	var out []string
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if d != nil && d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if path != root && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return nil
+		}
+		out = append(out, rel)
+		if len(out) >= limit {
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return out
+}

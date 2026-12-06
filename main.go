@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"log"
 	"os"
 
@@ -15,8 +14,7 @@ func main() {
 		path = os.Args[1]
 
 		var err error
-		content, err = os.ReadFile(path)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
+		if content, err = readFile(path); err != nil {
 			log.Fatalln(err)
 		}
 	}

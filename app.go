@@ -1,13 +1,16 @@
 package main
 
 import (
+	"errors"
 	"log"
+	"os"
 	"path/filepath"
 
 	tcell "github.com/gdamore/tcell/v2"
 
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
+	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/theme"
@@ -25,10 +28,11 @@ type App struct {
 	path    string
 	saved   int // the buffer's Version as of the last load or write
 	mode    mode.Mode
-	pending rune    // a prefix key waiting for its second key, like 'g'; 0 if none
-	height  int     // text rows on screen as of the last frame
-	cmdline string  // typed after ':', the colon not included
-	msg     message // the footer's bottom row until the next key
+	pending rune           // a prefix key waiting for its second key, like 'g'; 0 if none
+	height  int            // text rows on screen as of the last frame
+	cmdline string         // typed after ':', the colon not included
+	msg     message        // the footer's bottom row until the next key
+	picker  *picker.Picker // open over the text; nil when closed
 }
 
 // message is a line for the footer's bottom row: a result or an error.
@@ -69,6 +73,10 @@ func (a *App) Run() {
 			Cmdline: a.cmdline,
 			Message: a.msg.text,
 			IsError: a.msg.err,
+			Picker:  a.picker,
+		}
+		if a.pending == ' ' {
+			st.Info = &spaceMenu
 		}
 		render.Draw(a.scr, a.buf, a.top, a.sel, a.mode, a.theme, st)
 		a.scr.Show()
@@ -91,4 +99,33 @@ func (a *App) Run() {
 // modified reports unsaved changes: the buffer moved past the last save.
 func (a *App) modified() bool {
 	return a.buf.Version() != a.saved
+}
+
+// open replaces the buffer with the file at path, a new one if it doesn't
+// exist; it refuses while the current buffer has unsaved changes.
+func (a *App) open(path string) {
+	if a.modified() {
+		a.msg = message{text: "unsaved changes: :w first, or :q! to quit", err: true}
+		return
+	}
+	content, err := readFile(path)
+	if err != nil {
+		a.msg = message{text: err.Error(), err: true}
+		return
+	}
+	a.buf = text.New(content)
+	a.path = path
+	a.saved = a.buf.Version()
+	a.sel = text.Range{}
+	a.top = 0
+	a.count, a.pending = 0, 0
+}
+
+// readFile reads path; a missing file is an empty new one, not an error.
+func readFile(path string) ([]byte, error) {
+	content, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return content, err
 }

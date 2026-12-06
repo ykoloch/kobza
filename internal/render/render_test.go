@@ -1,6 +1,8 @@
 package render
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -9,6 +11,7 @@ import (
 
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
+	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/theme"
 )
@@ -809,4 +812,104 @@ func TestDrawCommandLine(t *testing.T) {
 	require.Equal(t, "bad", row(scr))
 	require.Equal(t, u.errMsg, style(scr, 0))
 	require.NotEqual(t, baseStyle, u.errMsg, "the theme's error has its own color")
+}
+
+// The hint box sits at the bottom right, right above the statusline,
+// keys and descriptions in two columns, the title in the top border.
+func TestDrawInfo(t *testing.T) {
+	scr := newScreen(t, 30, 6)
+	info := &Info{Title: "Space", Rows: [][2]string{{"f", "Open file"}, {"ab", "Other"}}}
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Info: info})
+
+	// width: "ab" + 2 + "Open file" = 13, +4 border and margins = 17
+	h := TextHeight(scr)
+	tail := func(y int) string { return string([]rune(rowText(scr, y))[30-17:]) }
+	require.Equal(t, "┌Space──────────┐", tail(h-4))
+	require.Equal(t, "│ f   Open file │", tail(h-3))
+	require.Equal(t, "│ ab  Other     │", tail(h-2))
+	require.Equal(t, "└───────────────┘", tail(h-1))
+	_, _, style, _ := scr.GetContent(30-17, h-1)
+	require.Equal(t, u.popupInfo, style)
+}
+
+// The picker: border, the query with a cursor and matched/total at the
+// right, a separator, then the matches; the selected one has " > " and
+// the focus style, matched runes their own.
+func TestDrawPicker(t *testing.T) {
+	// 40 wide: 36 picker cells, under minPreviewWidth, so no preview
+	scr := newScreen(t, 40, 10)
+	p := picker.New(".", []string{"main.go", "app.go", "x"})
+	p.Type('a')
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Picker: p})
+
+	// 90% of 10 rows is 9, centered: top at 0; 36 wide from column 2
+	row := func(y int) string { return strings.TrimRight(string([]rune(rowText(scr, y))[2:38]), " ") }
+	require.Equal(t, "┌──────────────────────────────────┐", row(0))
+	require.Equal(t, "│ a                            2/3 │", row(1))
+	require.Equal(t, "│──────────────────────────────────│", row(2))
+	// app.go first: a opens a segment; main.go's a is mid-word
+	require.Equal(t, "│ > app.go                         │", row(3))
+	require.Equal(t, "│   main.go                        │", row(4))
+
+	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
+	require.Equal(t, u.base.Patch(u.cursor).Tcell(), style(5, 1), "query cursor")
+	require.Equal(t, u.separator, style(4, 2))
+	require.Equal(t, u.focusMatch, style(6, 3), "app's a, selected")
+	require.Equal(t, u.focus, style(7, 3), "app's p, selected")
+	require.Equal(t, u.match, style(7, 4), "main's a")
+	require.Equal(t, baseStyle, style(6, 4), "main's m")
+}
+
+// Wide enough, the picker splits in half: the right box shows the
+// selected file's head, tabs laid out, or the note in its place.
+func TestDrawPickerPreview(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.go"), []byte("package a\n\tx\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "b"), []byte{0}, 0o644))
+
+	scr := newScreen(t, 100, 10)
+	p := picker.New(dir, []string{"a.go", "b"})
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Picker: p})
+
+	// 90 wide from column 5: the list is 45, the preview box starts at 50;
+	// its text one blank in from the border, at 52
+	cells := func(y int) string { return strings.TrimRight(string([]rune(rowText(scr, y))[52:94]), " ") }
+	require.Equal(t, "package a", cells(1))
+	require.Equal(t, "    x", cells(2), "a tab is 4 cells")
+
+	p.Move(1)
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Picker: p})
+	require.Equal(t, "<binary file>", cells(1))
+}
+
+// A folder in the explorer, ending in "/", takes ui.text.directory unless
+// selected; in a folder's preview its subfolders do too. ao has no such
+// scope (a folder looks like text, as in Helix), so a tiny theme sets it.
+func TestDrawPickerDirs(t *testing.T) {
+	th, err := theme.Parse([]byte(`"ui.text.directory" = "#00ff00"`))
+	require.NoError(t, err)
+	dir := tcell.StyleDefault.Foreground(tcell.NewHexColor(0x00ff00))
+
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "a", "sub"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a", "f.go"), nil, 0o644))
+
+	scr := newScreen(t, 100, 10)
+	p := picker.New(root, []string{"x.go", "a/"})
+	p.Move(1) // a/ selected: focus wins, the preview lists a/
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, th, Status{Picker: p})
+	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
+
+	// list rows from y=3, text after " > " at column 5+1+3
+	require.NotEqual(t, dir, style(9, 4), "selected: focus, not directory")
+	p.Move(1)
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, th, Status{Picker: p})
+	require.Equal(t, dir, style(9, 4), "a/ unselected")
+	require.NotEqual(t, dir, style(9, 3), "x.go, selected")
+
+	p.Move(1)
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, th, Status{Picker: p})
+	// the preview's text starts at 52: sub/ then f.go
+	require.Equal(t, dir, style(52, 1), "sub/ in the preview")
+	require.NotEqual(t, dir, style(52, 2), "f.go in the preview")
 }

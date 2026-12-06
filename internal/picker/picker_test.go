@@ -1,0 +1,119 @@
+package picker
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func texts(p *Picker) []string {
+	var out []string
+	for _, m := range p.Matches() {
+		out = append(out, m.Text)
+	}
+	return out
+}
+
+// An empty query keeps the walk's order; typing ranks: best score first,
+// a tie goes to the shorter path, then by name.
+func TestPickerRank(t *testing.T) {
+	items := []string{"internal/text/buffer.go", "zz/b_u_f.go", "buf.go", "abuf.go"}
+	p := New(".", items)
+	require.Equal(t, items, texts(p), "no query, no ranking")
+	require.Equal(t, 4, p.Total())
+
+	for _, r := range "buf" {
+		p.Type(r)
+	}
+	require.Equal(t, "buf", p.Query())
+	// buf.go and buffer.go tie, each opening a path segment: the shorter
+	// wins. b_u_f is scattered but every rune starts a word, so it still
+	// beats abuf.go, whose b is mid-word (fzf ranks them the same way)
+	require.Equal(t, []string{"buf.go", "internal/text/buffer.go", "zz/b_u_f.go", "abuf.go"}, texts(p))
+}
+
+// Typing narrows, Backspace widens back: the full list returns, not just
+// what the longer query kept. Total never changes.
+func TestPickerTypeBackspace(t *testing.T) {
+	p := New(".", []string{"main.go", "app.go", "ёж.go"})
+	p.Type('ё')
+	require.Equal(t, []string{"ёж.go"}, texts(p))
+	p.Backspace()
+	require.Equal(t, "", p.Query(), "ё cut whole, not one byte of it")
+	require.Len(t, p.Matches(), 3)
+
+	p.Type('x')
+	require.Empty(t, p.Matches())
+	_, ok := p.Selected()
+	require.False(t, ok, "nothing to select")
+	p.Move(1) // no panic on an empty list
+	p.Backspace()
+	p.Backspace() // on an empty query: nothing
+	require.Len(t, p.Matches(), 3)
+	require.Equal(t, 3, p.Total())
+}
+
+// Move wraps both ways, like Helix; a new query puts the cursor back on top.
+func TestPickerMove(t *testing.T) {
+	p := New(".", []string{"a", "b", "c"})
+	sel := func() string { s, _ := p.Selected(); return s }
+	require.Equal(t, "a", sel())
+	p.Move(1)
+	require.Equal(t, "b", sel())
+	p.Move(-2)
+	require.Equal(t, "c", sel(), "up from the top wraps to the bottom")
+	p.Move(1)
+	require.Equal(t, "a", sel(), "down from the bottom wraps to the top")
+
+	p.Move(2)
+	p.Type('a')
+	require.Zero(t, p.Cursor())
+}
+
+// Files lists files only, relative to root, skipping hidden ones and
+// whole hidden folders (.git); the limit stops the walk.
+func TestFiles(t *testing.T) {
+	root := t.TempDir()
+	for _, f := range []string{"main.go", "internal/text/buffer.go", ".env", ".git/HEAD", "a/.hidden/x"} {
+		path := filepath.Join(root, f)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte("x"), 0o644))
+	}
+
+	got := Files(root, MaxFiles)
+	require.ElementsMatch(t, []string{"main.go", filepath.Join("internal", "text", "buffer.go")}, got)
+	require.Len(t, Files(root, 1), 1, "limit")
+}
+
+// The preview reads the selected file once per selection: text splits
+// into lines (CR of CRLF dropped), the rest becomes a note.
+func TestPreview(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, content string) {
+		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte(content), 0o644))
+	}
+	write("a.txt", "one\r\ntwo\n")
+	write("bin", "ELF\x00\x01")
+	write("empty", "")
+
+	p := New(root, []string{"a.txt", "bin", "empty", "gone"})
+	require.Equal(t, Preview{Lines: []string{"one", "two", ""}}, p.Preview())
+
+	// cached: a change on disk shows only after the selection moves
+	write("a.txt", "changed")
+	require.Equal(t, "one", p.Preview().Lines[0])
+
+	p.Move(1)
+	require.Equal(t, Preview{Note: "<binary file>"}, p.Preview())
+	p.Move(1)
+	require.Equal(t, Preview{Note: "<empty file>"}, p.Preview())
+	p.Move(1)
+	require.Equal(t, Preview{Note: "<cannot read file>"}, p.Preview())
+	p.Move(1)
+	require.Equal(t, Preview{Lines: []string{"changed"}}, p.Preview(), "re-read after moving away")
+
+	p.Type('q')
+	require.Equal(t, Preview{}, p.Preview(), "no match, no preview")
+}

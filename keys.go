@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
@@ -8,6 +9,8 @@ import (
 	"github.com/ykoloch/kobza/internal/edit"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/motion"
+	"github.com/ykoloch/kobza/internal/picker"
+	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
 )
 
@@ -17,6 +20,12 @@ const maxCount = 100_000_000
 func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// a message lives until the next key
 	a.msg = message{}
+
+	// an open picker takes every key, Esc included
+	if a.picker != nil {
+		a.pickerKey(ev)
+		return false
+	}
 
 	// Esc: one rule, back to a clean normal from anything
 	if ev.Key() == tcell.KeyEsc {
@@ -83,13 +92,20 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		return false
 	}
 
-	// tcell gives control keys a fake rune (Ctrl+D is 'd'): not commands
+	// tcell gives control keys a fake rune (Ctrl+D is 'd'): not commands;
+	// one cancels a prefix, so the space menu doesn't hang on Enter
 	if ev.Key() != tcell.KeyRune {
+		a.pending = 0
 		return false
 	}
 
 	// the key after a prefix is read in the prefix's own table; an unknown
 	// one cancels, never falling through to a plain command or the count
+	if a.pending == ' ' {
+		a.pending = 0
+		a.spaceKey(ev.Rune())
+		return false
+	}
 	if a.pending != 0 {
 		a.pending = 0
 		switch ev.Rune() {
@@ -180,9 +196,87 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// g waits for a second key: gl, gh, gs, gg, ge
 	case 'g':
 		a.pending = 'g'
+	// space opens the menu of pickers: space f
+	case ' ':
+		a.pending = ' '
 	// : opens the command line in the footer's bottom row
 	case ':':
 		a.mode = mode.Command
 	}
 	return false
+}
+
+// spaceMenu is what the hint box shows while space waits for its key.
+var spaceMenu = render.Info{
+	Title: "Space",
+	Rows: [][2]string{
+		{"f", "Open file picker"},
+		{"F", "Open file picker at current working directory"},
+		{"e", "Open file explorer in workspace root"},
+		{"E", "Open file explorer at current buffer's directory"},
+	},
+}
+
+// spaceKey runs the key after space: the file picker and the explorer,
+// in the workspace root (the folder with .git up from cwd) or nearer.
+func (a *App) spaceKey(key rune) {
+	switch key {
+	case 'f':
+		root := picker.Workspace(".")
+		a.picker = picker.New(root, picker.Files(root, picker.MaxFiles))
+	case 'F':
+		a.picker = picker.New(".", picker.Files(".", picker.MaxFiles))
+	case 'e':
+		a.openExplorer(picker.Workspace("."))
+	case 'E':
+		// a scratch buffer has no folder: cwd, and Helix's note about it
+		if a.path == "" {
+			a.openExplorer(".")
+			a.msg = message{text: "current buffer has no parent, opening file explorer in current working directory", err: true}
+			return
+		}
+		a.openExplorer(filepath.Dir(a.path))
+	}
+}
+
+// openExplorer opens the picker over one level of dir: Enter on a folder
+// goes into it, on a file opens it.
+func (a *App) openExplorer(dir string) {
+	entries, err := picker.Dir(dir)
+	if err != nil {
+		a.msg = message{text: err.Error(), err: true}
+		return
+	}
+	a.picker = picker.New(filepath.Clean(dir), entries)
+}
+
+// pickerKey handles a key while the picker is open: typing filters,
+// arrows, Tab and Ctrl+N/P move, Enter opens the file (or goes into the
+// folder, in the explorer), Esc closes.
+func (a *App) pickerKey(ev *tcell.EventKey) {
+	switch ev.Key() {
+	case tcell.KeyEsc, tcell.KeyCtrlC:
+		a.picker = nil
+	case tcell.KeyEnter:
+		sel, ok := a.picker.Selected()
+		root := a.picker.Root
+		a.picker = nil
+		if !ok {
+			return
+		}
+		path := filepath.Join(root, sel)
+		if picker.IsDir(sel) {
+			a.openExplorer(path)
+			return
+		}
+		a.open(cwdRelative(path))
+	case tcell.KeyDown, tcell.KeyCtrlN, tcell.KeyTab:
+		a.picker.Move(1)
+	case tcell.KeyUp, tcell.KeyCtrlP, tcell.KeyBacktab:
+		a.picker.Move(-1)
+	case tcell.KeyBackspace, tcell.KeyBackspace2:
+		a.picker.Backspace()
+	case tcell.KeyRune:
+		a.picker.Type(ev.Rune())
+	}
 }

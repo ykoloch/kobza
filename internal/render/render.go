@@ -114,6 +114,12 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mo
 	col := utf8.RuneCount(buf.Slice(cursor-lineOff, cursor)) + 1
 	drawStatusline(scr, &u, height, st, m, fmt.Sprintf("%d:%d", cursorLineNumber+1, col))
 	drawCommandLine(scr, &u, height+1, st, m)
+	if st.Picker != nil {
+		drawPicker(scr, &u, st.Picker, height)
+	}
+	if st.Info != nil {
+		drawInfo(scr, &u, st.Info, height)
+	}
 
 	// we don't use terminal cursor
 	scr.HideCursor()

@@ -23,10 +23,22 @@ type ui struct {
 	// the git branch chip: the cursor line's band over the bar
 	branch tcell.Style
 	errMsg tcell.Style // an error in the footer's bottom row
+
+	popupInfo  tcell.Style // the hint box after space, border included
+	textInfo   tcell.Style // its rows
+	separator  tcell.Style // under the picker's query
+	focus      tcell.Style // the picker's selected row
+	match      tcell.Style // a matched rune in a row
+	focusMatch tcell.Style // a matched rune in the selected row
+	inactive   tcell.Style // the preview's "<binary file>" and the like
+	directory  tcell.Style // a folder in the explorer and its preview
 }
 
 func newUI(th *theme.Theme) ui {
 	base := th.Get("ui.background").Patch(th.Get("ui.text"))
+	focus := base.Patch(th.Get("ui.text.focus"))
+	// a matched rune: the theme's "special", bold, like Helix
+	special := th.Get("special").Patch(theme.Style{Attrs: tcell.AttrBold})
 	return ui{
 		base:             base,
 		cursorline:       base.Patch(th.Get("ui.cursorline.primary")),
@@ -40,5 +52,14 @@ func newUI(th *theme.Theme) ui {
 		statuslineInsert: base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.insert")).Tcell(),
 		branch:           base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.cursorline.primary")).Tcell(),
 		errMsg:           base.Patch(th.Get("error")).Tcell(),
+
+		popupInfo:  base.Patch(th.Get("ui.popup.info")).Tcell(),
+		textInfo:   base.Patch(th.Get("ui.popup.info")).Patch(th.Get("ui.text.info")).Tcell(),
+		separator:  base.Patch(th.Get("ui.background.separator")).Tcell(),
+		focus:      focus.Tcell(),
+		match:      base.Patch(special).Tcell(),
+		focusMatch: focus.Patch(special).Tcell(),
+		inactive:   base.Patch(th.Get("ui.text.inactive")).Tcell(),
+		directory:  base.Patch(th.Get("ui.text.directory")).Tcell(),
 	}
 }

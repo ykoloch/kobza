@@ -8,14 +8,16 @@ import (
 
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
+	"github.com/ykoloch/kobza/internal/picker"
 )
 
 // branchIcon is the Nerd Font git-branch glyph: it needs a Nerd Font in
 // the terminal, as the Zig port did.
 const branchIcon = '\ue0a0'
 
-// Status is what the footer shows besides the mode: the statusline's
-// items, then the bottom row's command line or message.
+// Status is what the frame shows besides the buffer and the mode: the
+// statusline's items, the bottom row's command line or message, and the
+// overlays open over the text.
 type Status struct {
 	Path   string // as typed; "" for a scratch buffer
 	Branch string // "" outside a git repository
@@ -26,6 +28,10 @@ type Status struct {
 	Cmdline string // typed after ':'; shown in command mode only
 	Message string // a command's result, shown outside command mode
 	IsError bool   // Message is an error: painted in the theme's error color
+
+	// overlays over the text area, nil when closed
+	Info   *Info
+	Picker *picker.Picker
 }
 
 // drawStatusline paints row y as the statusline's bar, edge to edge: the

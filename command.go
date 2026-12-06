@@ -27,6 +27,13 @@ func (a *App) runCommand(line string) (quit bool) {
 		return true
 	case "q!", "quit!":
 		return true
+	// o, open, e and edit open a file in place of this one
+	case "o", "open", "e", "edit":
+		if len(args) == 0 {
+			a.msg = message{text: "no file name: :o <path>", err: true}
+			break
+		}
+		a.open(args[0])
 	case "w", "write":
 		a.write(args)
 	case "wq", "x":
@@ -75,6 +82,22 @@ func displayPath(path, cwd, home string) string {
 	}
 	if rel, ok := inside(path, home); ok {
 		return filepath.Join("~", rel)
+	}
+	return path
+}
+
+// cwdRelative makes an absolute path under cwd relative to it, the way
+// it would be typed; any other path stays as is.
+func cwdRelative(path string) string {
+	if !filepath.IsAbs(path) {
+		return path
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return path
+	}
+	if rel, ok := inside(path, cwd); ok {
+		return rel
 	}
 	return path
 }
