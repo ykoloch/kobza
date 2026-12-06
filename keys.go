@@ -114,7 +114,17 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			end = a.sel.Head
 		}
 		a.sel = text.Range{Anchor: end, Head: end}
-	// g waits for a second key: gl and the like
+	// A and I insert at the line's end and first non-blank: gl then a,
+	// gs then i, each collapsing the path its motion selected
+	case 'A':
+		a.mode = mode.Insert
+		end := motion.LineEnd(a.buf, a.sel).To()
+		a.sel = text.Range{Anchor: end, Head: end}
+	case 'I':
+		a.mode = mode.Insert
+		target := motion.FirstNonBlank(a.buf, a.sel).From()
+		a.sel = text.Range{Anchor: target, Head: target}
+	// g waits for a second key: gl, gh, gs
 	case 'g':
 		a.pending = 'g'
 	}

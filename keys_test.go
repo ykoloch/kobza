@@ -318,3 +318,31 @@ func TestGotoLineStart(t *testing.T) {
 	typeKeys(a, "gs")
 	require.Equal(t, text.Range{Anchor: 4, Head: 2}, a.sel, "gs")
 }
+
+// I inserts at the line's first non-blank: gs, then i collapses to From.
+// A blank line takes the cursor past its indent.
+func TestInsertLineStart(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+		sel     text.Range
+		want    int
+	}{
+		{"from after the indent", "  abc", text.Range{Anchor: 4, Head: 4}, 2},
+		{"from inside the indent", "  abc", text.Range{Anchor: 0, Head: 0}, 2},
+		{"no indent", "abc", text.Range{Anchor: 2, Head: 2}, 0},
+		{"blank line", "   \nx", text.Range{Anchor: 0, Head: 0}, 3},
+		{"empty buffer", "", text.Range{Anchor: 0, Head: 0}, 0},
+		// [0,6) ends on "c": the block's line is line 1, its "c" is at 5
+		{"selection into the next line", "ab\n  cd", text.Range{Anchor: 0, Head: 6}, 5},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := &App{buf: text.New([]byte(c.content))}
+			a.sel = c.sel
+			typeKeys(a, "I")
+			require.Equal(t, mode.Insert, a.mode)
+			require.Equal(t, text.Range{Anchor: c.want, Head: c.want}, a.sel)
+		})
+	}
+}
