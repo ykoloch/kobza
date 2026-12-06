@@ -20,6 +20,8 @@ type ui struct {
 	modeNormal   tcell.Style // the mode chip, over statusline
 	// the whole bar, chip included, in insert mode
 	statuslineInsert tcell.Style
+	// the git branch chip: the cursor line's band over the bar
+	branch tcell.Style
 }
 
 func newUI(th *theme.Theme) ui {
@@ -35,5 +37,6 @@ func newUI(th *theme.Theme) ui {
 		statusline:       base.Patch(th.Get("ui.statusline")).Tcell(),
 		modeNormal:       base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.normal")).Tcell(),
 		statuslineInsert: base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.insert")).Tcell(),
+		branch:           base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.cursorline.primary")).Tcell(),
 	}
 }

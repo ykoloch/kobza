@@ -30,7 +30,7 @@ func cellStyle(off int, sel text.Range, cursor int, line theme.Style, u *ui) tce
 	return s.Tcell()
 }
 
-func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mode, th *theme.Theme, path string) {
+func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mode, th *theme.Theme, st Status) {
 	u := newUI(th)
 	// insert recolors the cursor and the whole statusline; u is this
 	// frame's own copy, so the swap ends with the frame
@@ -38,6 +38,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mo
 		u.cursor = u.cursorInsert
 		u.statusline = u.statuslineInsert
 		u.modeNormal = u.statuslineInsert
+		u.branch = u.statuslineInsert
 	}
 	cursor := sel.Cursor(buf)
 	cursorLineNumber, _ := buf.LineOf(cursor)
@@ -107,7 +108,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mo
 		scr.SetContent(signWidth, row, '~', nil, u.linenr)
 	}
 
-	drawStatusline(scr, &u, height, path, m)
+	drawStatusline(scr, &u, height, st, m)
 
 	// we don't use terminal cursor
 	scr.HideCursor()

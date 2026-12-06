@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"path/filepath"
 
 	tcell "github.com/gdamore/tcell/v2"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/theme"
+	"github.com/ykoloch/kobza/internal/vcs"
 	"github.com/ykoloch/kobza/internal/view"
 )
 
@@ -47,7 +49,9 @@ func (a *App) Run() {
 		a.height = render.TextHeight(a.scr)
 		cursorLine, _ := a.buf.LineOf(a.sel.Cursor(a.buf))
 		a.top = view.Scroll(a.top, a.height, cursorLine)
-		render.Draw(a.scr, a.buf, a.top, a.sel, a.mode, a.theme, a.path)
+		// read every frame: a checkout in another pane shows on the next key
+		st := render.Status{Path: a.path, Branch: vcs.Branch(filepath.Dir(a.path))}
+		render.Draw(a.scr, a.buf, a.top, a.sel, a.mode, a.theme, st)
 		a.scr.Show()
 
 		ev := a.scr.PollEvent()
