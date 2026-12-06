@@ -9,6 +9,7 @@ import (
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/picker"
+	"github.com/ykoloch/kobza/internal/tree"
 )
 
 // branchIcon is the Nerd Font git-branch glyph: it needs a Nerd Font in
@@ -32,6 +33,10 @@ type Status struct {
 	// overlays over the text area, nil when closed
 	Info   *Info
 	Picker *picker.Picker
+
+	// the file tree on the left, nil when hidden; TreeFocus: keys go to it
+	Tree      *tree.Tree
+	TreeFocus bool
 }
 
 // drawStatusline paints row y as the statusline's bar, edge to edge: the

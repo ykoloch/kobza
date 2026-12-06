@@ -14,6 +14,7 @@ import (
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/theme"
+	"github.com/ykoloch/kobza/internal/tree"
 	"github.com/ykoloch/kobza/internal/vcs"
 	"github.com/ykoloch/kobza/internal/view"
 )
@@ -33,6 +34,11 @@ type App struct {
 	cmdline string         // typed after ':', the colon not included
 	msg     message        // the footer's bottom row until the next key
 	picker  *picker.Picker // open over the text; nil when closed
+
+	// the file tree, kept while hidden so its open folders survive
+	tree      *tree.Tree
+	treeShown bool
+	treeFocus bool // keys go to the tree, not the text
 }
 
 // message is a line for the footer's bottom row: a result or an error.
@@ -76,7 +82,11 @@ func (a *App) Run() {
 			Picker:  a.picker,
 		}
 		if a.pending == ' ' {
-			st.Info = &spaceMenu
+			st.Info = a.spaceMenu()
+		}
+		if a.treeShown {
+			a.tree.Scroll(a.height)
+			st.Tree, st.TreeFocus = a.tree, a.treeFocus
 		}
 		render.Draw(a.scr, a.buf, a.top, a.sel, a.mode, a.theme, st)
 		a.scr.Show()

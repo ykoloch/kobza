@@ -32,6 +32,10 @@ type ui struct {
 	focusMatch tcell.Style // a matched rune in the selected row
 	inactive   tcell.Style // the preview's "<binary file>" and the like
 	directory  tcell.Style // a folder in the explorer and its preview
+
+	treeDir   theme.Style // layer: a folder's name in the file tree
+	treeFocus theme.Style // layer: the tree's cursor row while it has focus
+	window    tcell.Style // the line between the tree and the text
 }
 
 func newUI(th *theme.Theme) ui {
@@ -61,5 +65,9 @@ func newUI(th *theme.Theme) ui {
 		focusMatch: focus.Patch(special).Tcell(),
 		inactive:   base.Patch(th.Get("ui.text.inactive")).Tcell(),
 		directory:  base.Patch(th.Get("ui.text.directory")).Tcell(),
+
+		treeDir:   th.Get("ui.text.directory"),
+		treeFocus: th.Get("ui.cursorline.primary").Patch(th.Get("ui.text.focus")),
+		window:    base.Patch(th.Get("ui.window")).Tcell(),
 	}
 }

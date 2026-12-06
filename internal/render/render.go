@@ -47,13 +47,21 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mo
 	// calculate space required for lines numbers
 	numLinesWidth := len(strconv.Itoa(buf.LineCount()))
 
-	// the screen column where text starts with an empty separator
-	textLeft := signWidth + numLinesWidth + 1
-
 	// Fill, not Clear: Clear paints StyleDefault, the terminal's own background
 	scr.Fill(' ', u.base.Tcell())
 	width, _ := scr.Size()
 	height := TextHeight(scr)
+
+	// the file tree takes the left side, the gutter starts right after it
+	left := 0
+	if st.Tree != nil {
+		w := treeWidth(width)
+		drawTree(scr, &u, st.Tree, st.TreeFocus, rect{0, 0, w, height})
+		left = w + 1
+	}
+
+	// the screen column where text starts with an empty separator
+	textLeft := left + signWidth + numLinesWidth + 1
 
 	row := 0
 	for n, line := range buf.Lines(top) {
@@ -68,7 +76,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mo
 		gutterStyle, lineBase := u.linenr, u.base
 		if n == cursorLineNumber {
 			gutterStyle, lineBase = u.linenrSel, u.cursorline
-			for x := range textLeft {
+			for x := left; x < textLeft; x++ {
 				scr.SetContent(x, y, ' ', nil, gutterStyle)
 			}
 			for x := textLeft; x < width; x++ {
@@ -79,7 +87,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mo
 		// draw lines numbers
 		num := fmt.Sprintf("%*d", numLinesWidth, n+1)
 		for i, c := range num {
-			scr.SetContent(signWidth+i, y, c, nil, gutterStyle)
+			scr.SetContent(left+signWidth+i, y, c, nil, gutterStyle)
 		}
 
 		// each line starts at 0
@@ -106,7 +114,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mo
 		scr.SetContent(x+textLeft, y, ' ', nil, cellStyle(lineStart+len(line), sel, cursor, lineBase, &u))
 	}
 	if row < height {
-		scr.SetContent(signWidth, row, '~', nil, u.linenr)
+		scr.SetContent(left+signWidth, row, '~', nil, u.linenr)
 	}
 
 	// line:col, 1-based like Helix; col counts runes, a tab is one

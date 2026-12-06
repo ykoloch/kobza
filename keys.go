@@ -12,6 +12,7 @@ import (
 	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
+	"github.com/ykoloch/kobza/internal/tree"
 )
 
 // maxCount caps the count, like Helix: a held digit can't overflow it.
@@ -24,6 +25,11 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// an open picker takes every key, Esc included
 	if a.picker != nil {
 		a.pickerKey(ev)
+		return false
+	}
+
+	// the focused tree takes its own keys; space and ':' go on as usual
+	if a.treeFocus && a.mode == mode.Normal && a.pending == 0 && a.treeKey(ev) {
 		return false
 	}
 
@@ -206,19 +212,28 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	return false
 }
 
-// spaceMenu is what the hint box shows while space waits for its key.
-var spaceMenu = render.Info{
-	Title: "Space",
-	Rows: [][2]string{
-		{"f", "Open file picker"},
-		{"F", "Open file picker at current working directory"},
-		{"e", "Open file explorer in workspace root"},
-		{"E", "Open file explorer at current buffer's directory"},
-	},
+// spaceMenu is what the hint box shows while space waits for its key;
+// e's row says what e will do to the tree right now.
+func (a *App) spaceMenu() *render.Info {
+	e := "Open file tree"
+	switch {
+	case a.treeFocus:
+		e = "Close file tree"
+	case a.treeShown:
+		e = "Focus file tree"
+	}
+	return &render.Info{
+		Title: "Space",
+		Rows: [][2]string{
+			{"f", "Open file picker"},
+			{"F", "Open file picker at current working directory"},
+			{"e", e},
+			{"E", "Reveal current file in file tree"},
+		},
+	}
 }
 
-// spaceKey runs the key after space: the file picker and the explorer,
-// in the workspace root (the folder with .git up from cwd) or nearer.
+// spaceKey runs the key after space: the file pickers and the tree.
 func (a *App) spaceKey(key rune) {
 	switch key {
 	case 'f':
@@ -226,33 +241,91 @@ func (a *App) spaceKey(key rune) {
 		a.picker = picker.New(root, picker.Files(root, picker.MaxFiles))
 	case 'F':
 		a.picker = picker.New(".", picker.Files(".", picker.MaxFiles))
+	// e: hidden -> shown and focused -> back to the text -> hidden
 	case 'e':
-		a.openExplorer(picker.Workspace("."))
-	case 'E':
-		// a scratch buffer has no folder: cwd, and Helix's note about it
-		if a.path == "" {
-			a.openExplorer(".")
-			a.msg = message{text: "current buffer has no parent, opening file explorer in current working directory", err: true}
+		if a.treeFocus {
+			a.treeShown, a.treeFocus = false, false
 			return
 		}
-		a.openExplorer(filepath.Dir(a.path))
+		a.showTree()
+	case 'E':
+		a.showTree()
+		if a.path == "" {
+			a.msg = message{text: "scratch buffer: no file to reveal", err: true}
+			return
+		}
+		if !a.tree.Reveal(a.path) {
+			a.msg = message{text: "not in the file tree: " + a.path, err: true}
+		}
 	}
 }
 
-// openExplorer opens the picker over one level of dir: Enter on a folder
-// goes into it, on a file opens it.
-func (a *App) openExplorer(dir string) {
-	entries, err := picker.Dir(dir)
-	if err != nil {
-		a.msg = message{text: err.Error(), err: true}
+// showTree shows the tree, rereading the disk, and gives it focus; the
+// first time it's built over the workspace root.
+func (a *App) showTree() {
+	if a.tree == nil {
+		a.tree = tree.New(picker.Workspace("."))
+	} else {
+		a.tree.Refresh()
+	}
+	a.treeShown, a.treeFocus = true, true
+}
+
+// treeKey handles a key while the tree has focus: j/k move, l opens a
+// folder, Enter toggles one, h closes one or goes up to the parent; on a
+// file both open it. Esc gives focus back to the text. False leaves the
+// key to the usual routing: space and ':' only, the rest is swallowed so
+// no edit lands on text the eye isn't on.
+func (a *App) treeKey(ev *tcell.EventKey) bool {
+	switch ev.Key() {
+	case tcell.KeyEsc:
+		a.treeFocus = false
+	case tcell.KeyDown:
+		a.tree.Move(1)
+	case tcell.KeyUp:
+		a.tree.Move(-1)
+	case tcell.KeyLeft:
+		a.tree.Collapse()
+	case tcell.KeyRight:
+		a.treeOpen(a.tree.Expand)
+	case tcell.KeyEnter:
+		a.treeOpen(a.tree.Toggle)
+	case tcell.KeyRune:
+		switch ev.Rune() {
+		case ' ', ':':
+			return false
+		case 'j':
+			a.tree.Move(1)
+		case 'k':
+			a.tree.Move(-1)
+		case 'h':
+			a.tree.Collapse()
+		case 'l':
+			a.treeOpen(a.tree.Expand)
+		}
+	}
+	return true
+}
+
+// treeOpen runs onDir on a folder; a file opens in the buffer, and focus
+// goes back to the text unless open refused.
+func (a *App) treeOpen(onDir func()) {
+	r, ok := a.tree.Selected()
+	if !ok {
 		return
 	}
-	a.picker = picker.New(filepath.Clean(dir), entries)
+	if r.Dir {
+		onDir()
+		return
+	}
+	a.open(cwdRelative(r.Path))
+	if !a.msg.err {
+		a.treeFocus = false
+	}
 }
 
 // pickerKey handles a key while the picker is open: typing filters,
-// arrows, Tab and Ctrl+N/P move, Enter opens the file (or goes into the
-// folder, in the explorer), Esc closes.
+// arrows, Tab and Ctrl+N/P move, Enter opens the file, Esc closes.
 func (a *App) pickerKey(ev *tcell.EventKey) {
 	switch ev.Key() {
 	case tcell.KeyEsc, tcell.KeyCtrlC:
@@ -264,12 +337,7 @@ func (a *App) pickerKey(ev *tcell.EventKey) {
 		if !ok {
 			return
 		}
-		path := filepath.Join(root, sel)
-		if picker.IsDir(sel) {
-			a.openExplorer(path)
-			return
-		}
-		a.open(cwdRelative(path))
+		a.open(cwdRelative(filepath.Join(root, sel)))
 	case tcell.KeyDown, tcell.KeyCtrlN, tcell.KeyTab:
 		a.picker.Move(1)
 	case tcell.KeyUp, tcell.KeyCtrlP, tcell.KeyBacktab:
