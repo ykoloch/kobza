@@ -56,6 +56,7 @@ func smallCommands() []command {
 			if !a.counted {
 				target = a.buf.LineCount()
 			}
+			a.pushJump()
 			a.sel = a.jumpTo0(motion.GotoLine(a.buf, target))
 		}},
 		{name: "goto_column", doc: "Go to column N of the line", keys: "g |", run: func(a *App, n int) { a.gotoColumn(n) }},

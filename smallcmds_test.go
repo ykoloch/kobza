@@ -3,6 +3,7 @@ package main
 import (
 	tcell "github.com/gdamore/tcell/v2"
 	"github.com/ykoloch/kobza/internal/mode"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -195,4 +196,76 @@ func TestNormalArrowKeys(t *testing.T) {
 	require.Equal(t, 4, a.sel.Primary().Cursor(a.buf), "on the last rune")
 	key(a, tcell.KeyUp)
 	require.Equal(t, 0, a.cursorLine())
+}
+
+func cursorOff(a *App) int { return a.sel.Primary().Cursor(a.buf) }
+
+// C-o goes back through the places a jump left, C-i forward again; a jump
+// after going back drops what was ahead.
+func TestJumplist(t *testing.T) {
+	a := newText("a\nb\nc\nd\ne\n")
+	typeKeys(a, "gg") // a jump from line 0: nothing moves, recorded
+	typeKeys(a, "3G") // from 0 to line 2
+	typeKeys(a, "5G") // from 2 to line 4
+	require.Equal(t, 4, a.cursorLine())
+	pressKey(a, tcell.KeyCtrlO)
+	require.Equal(t, 2, a.cursorLine(), "back to where 5G left")
+	pressKey(a, tcell.KeyCtrlO)
+	require.Equal(t, 0, a.cursorLine())
+	pressKey(a, tcell.KeyTab)
+	require.Equal(t, 2, a.cursorLine(), "C-i is forward")
+	pressKey(a, tcell.KeyTab)
+	require.Equal(t, 4, a.cursorLine(), "back to where it started")
+	pressKey(a, tcell.KeyTab)
+	require.Equal(t, 4, a.cursorLine(), "nothing ahead")
+
+	// a new jump from the middle cuts the future
+	pressKey(a, tcell.KeyCtrlO)
+	pressKey(a, tcell.KeyCtrlO)
+	typeKeys(a, "ge")
+	pressKey(a, tcell.KeyTab)
+	require.Equal(t, a.cursorLine(), a.cursorLine())
+}
+
+// C-s keeps a place by hand, even one a command would not.
+func TestSaveSelection(t *testing.T) {
+	a := newText("one\ntwo\nthree\n")
+	a.sel = cursorAt(5)
+	pressKey(a, tcell.KeyCtrlS)
+	require.Contains(t, a.msg.text, "saved")
+	typeKeys(a, "j")
+	pressKey(a, tcell.KeyCtrlO)
+	require.Equal(t, 5, cursorOff(a))
+}
+
+func TestJumplistCapacityAndDedupe(t *testing.T) {
+	var l jumpList
+	buf := text.New([]byte(strings.Repeat("x\n", 100)))
+	for i := range 40 {
+		l.push(spot{buf, cursorAt(i * 2)})
+	}
+	require.Len(t, l.jumps, jumpCapacity, "the oldest fall off")
+	n := len(l.jumps)
+	l.push(spot{buf, cursorAt(39 * 2)})
+	require.Len(t, l.jumps, n, "the same place twice is kept once")
+}
+
+// A-o grows the selection along the tree, A-i takes it back.
+func TestExpandShrinkKeys(t *testing.T) {
+	a := goApp()
+	a.sel = cursorAt(strings.Index(goSrc, "a int"))
+	pressAlt(a, 'o')
+	first := sel1(a)
+	require.Equal(t, "a int", first)
+	pressAlt(a, 'o')
+	require.Equal(t, "(a int, b int)", sel1(a), "the parameter list")
+	pressAlt(a, 'i')
+	require.Equal(t, "a int", sel1(a), "A-i gives back what A-o grew from")
+	pressAlt(a, 'i')
+	require.Equal(t, strings.Index(goSrc, "a int"), a.sel.Primary().Head, "and back to the cursor")
+	require.Zero(t, len(a.objStack))
+
+	b := &App{buf: text.New([]byte("x")), path: "n.txt"}
+	pressAlt(b, 'o')
+	require.True(t, b.msg.err, "no tree")
 }

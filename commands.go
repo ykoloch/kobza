@@ -87,8 +87,14 @@ func init() {
 		{name: "goto_line_end", doc: "Select to the line end", keys: "g l", run: jump(motion.LineEnd)},
 		{name: "goto_line_start", doc: "Select to the line start", keys: "g h", run: jump(motion.LineStart)},
 		{name: "goto_first_nonwhitespace", doc: "Select to the first non-blank of the line", keys: "g s", run: jump(motion.FirstNonBlank)},
-		{name: "goto_file_start", doc: "Go to the start of the file", keys: "g g", run: jump(motion.FileStart)},
-		{name: "goto_last_line", doc: "Go to the last line", keys: "g e", run: jump(motion.LastLine)},
+		{name: "goto_file_start", doc: "Go to the start of the file", keys: "g g", run: func(a *App, n int) {
+			a.pushJump()
+			jump(motion.FileStart)(a, n)
+		}},
+		{name: "goto_last_line", doc: "Go to the last line", keys: "g e", run: func(a *App, n int) {
+			a.pushJump()
+			jump(motion.LastLine)(a, n)
+		}},
 
 		{name: "select_mode", doc: "Enter or leave Select mode", keys: "v", run: func(a *App, _ int) { a.toggleSelect() }},
 
@@ -239,6 +245,14 @@ func init() {
 				a.msg = message{text: "not in the file tree: " + a.path, err: true}
 			}
 		}},
+		{name: "jumplist_picker", doc: "Open the jumplist picker", keys: "space j", run: func(a *App, _ int) { a.jumpPicker() }},
+		{name: "jump_backward", doc: "Jump back to the previous place", keys: "C-o", run: func(a *App, n int) { a.jumpBack(n) }},
+		{name: "jump_forward", doc: "Jump forward to the next place", keys: "C-i", run: func(a *App, n int) { a.jumpForward(n) }},
+		{name: "save_selection", doc: "Save the selection to the jumplist", keys: "C-s", run: func(a *App, _ int) { a.saveSelection() }},
+		{name: "expand_selection", doc: "Grow the selection to the syntax node around it", keys: "A-o", run: func(a *App, _ int) { a.expandSelection() }},
+		{name: "shrink_selection", doc: "Shrink the selection back, or to the first child node", keys: "A-i", run: func(a *App, _ int) { a.shrinkSelection() }},
+		{name: "select_next_sibling", doc: "Select the next syntax sibling", keys: "A-n", run: func(a *App, _ int) { a.siblingSelection(true) }},
+		{name: "select_prev_sibling", doc: "Select the previous syntax sibling", keys: "A-p", run: func(a *App, _ int) { a.siblingSelection(false) }},
 		{name: "yank_to_clipboard", doc: "Yank the selections to the system clipboard", keys: "space y", run: func(a *App, _ int) {
 			a.yank(register.Clipboard, false, true)
 			a.leaveSelect()

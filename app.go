@@ -59,6 +59,8 @@ type App struct {
 	// the last f, t, F or T, for A-.; the pair mr replaces; whether the
 	// command in hand was given a count
 	lastFind     lastFind
+	jumps        jumpList
+	objStack     []objSel // what A-o grew the selection from
 	surOld       rune
 	counted      bool
 	lcReq        int

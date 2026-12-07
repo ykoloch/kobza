@@ -294,6 +294,7 @@ func (a *App) contentOf(path string) []byte {
 // jumpTo puts the cursor at a place, opening its file first if it is
 // another one (which refuses over unsaved changes).
 func (a *App) jumpTo(enc lsp.Encoding, l lsp.Location) {
+	a.pushJump()
 	path, ok := lsp.Path(l.URI)
 	if !ok {
 		a.msg = message{text: "not a file: " + l.URI, err: true}

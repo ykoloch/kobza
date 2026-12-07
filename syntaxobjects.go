@@ -82,6 +82,7 @@ func (a *App) gotoSyntax(kind string, forward bool, n int) {
 		}
 		at = pick.Start
 	}
+	a.pushJump()
 	a.sel = a.sel.WithPrimary(text.Range{Anchor: pick.Start, Head: min(pick.End, a.buf.Len())})
 }
 

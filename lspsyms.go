@@ -371,6 +371,7 @@ func (a *App) gotoDiagnostic(forward bool) {
 			pick = spans[i]
 		}
 	}
+	a.pushJump()
 	a.sel = text.Single(text.Range{Anchor: pick.Start, Head: min(pick.End, a.buf.Len())})
 }
 

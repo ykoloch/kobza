@@ -199,6 +199,23 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.count, a.pending = 0, 0
 		a.halfPage(ev.Key() == tcell.KeyCtrlD)
 		return false
+	// C-o and C-i (the Tab key) walk the jumplist, C-s saves the selection
+	case tcell.KeyCtrlO, tcell.KeyTab, tcell.KeyCtrlS:
+		// r and the like take Tab as their char
+		if ev.Key() == tcell.KeyTab && a.pending != 0 {
+			break
+		}
+		n := max(a.count, 1)
+		a.count, a.pending = 0, 0
+		switch ev.Key() {
+		case tcell.KeyCtrlO:
+			a.jumpBack(n)
+		case tcell.KeyTab:
+			a.jumpForward(n)
+		default:
+			a.saveSelection()
+		}
+		return false
 	case tcell.KeyCtrlF, tcell.KeyCtrlB, tcell.KeyPgDn, tcell.KeyPgUp:
 		a.count, a.pending = 0, 0
 		a.page(ev.Key() == tcell.KeyCtrlF || ev.Key() == tcell.KeyPgDn)
@@ -480,6 +497,7 @@ func (a *App) pickerKey(ev *tcell.EventKey) (quit bool) {
 		if !ok {
 			return false
 		}
+		a.pushJump() // where the picker was opened from
 		// a palette hands the line to its command, a file picker opens it
 		if onPick != nil {
 			return onPick(sel)

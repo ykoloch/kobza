@@ -246,3 +246,30 @@ func TestFoldRanges(t *testing.T) {
 	}
 	require.True(t, got[0].Start <= got[len(got)-1].Start, "sorted")
 }
+
+// A-o, A-i and A-n, A-p walk the syntax tree from a selection.
+func TestTreeSelection(t *testing.T) {
+	h, _ := New("go")
+	defer h.Close()
+	s := h.Session()
+	defer s.Close()
+	src := "package p\n\nfunc f(a int, b int) {\n\tx := a + b\n}\n"
+	s.Highlight([]byte(src))
+	at := strings.Index(src, "a + b")
+	// the cursor on "a" of "a + b": a node of one rune; expand climbs
+	from, to := s.Expand(at, at+1)
+	require.Equal(t, "a + b", src[from:to], "the binary expression")
+	from, to = s.Expand(from, to)
+	require.Equal(t, "x := a + b", src[from:to], "the statement")
+	from, to = s.Expand(from, to)
+	require.Equal(t, "{\n\tx := a + b\n}", src[from:to], "the block")
+
+	from, to = s.Shrink(from, to)
+	require.Equal(t, "x := a + b", src[from:to], "its first child")
+
+	pa := strings.Index(src, "a int")
+	from, to = s.Sibling(pa, pa+5, true)
+	require.Equal(t, "b int", src[from:to], "the next parameter")
+	from, to = s.Sibling(from, to, false)
+	require.Equal(t, "a int", src[from:to])
+}

@@ -679,3 +679,72 @@ func (s *Session) FoldRanges() []LineRange {
 	})
 	return out
 }
+
+// point is the tree-sitter position of a byte offset of the parsed text.
+func (s *Session) point(off int) sitter.Point {
+	off = min(off, len(s.src))
+	row := bytes.Count(s.src[:off], []byte{'\n'})
+	col := off - (bytes.LastIndexByte(s.src[:off], '\n') + 1)
+	return sitter.Point{Row: uint32(row), Column: uint32(col)}
+}
+
+// covering is the smallest named node that holds the bytes [from, to).
+func (s *Session) covering(from, to int) *sitter.Node {
+	if s.tree == nil {
+		return nil
+	}
+	return s.tree.RootNode().NamedDescendantForPointRange(s.point(from), s.point(to))
+}
+
+func nodeRange(n *sitter.Node) (int, int) { return int(n.StartByte()), int(n.EndByte()) }
+
+// Expand is the bytes of the smallest node that holds [from, to) and is
+// bigger than it: Helix's A-o. The same bytes if there is none.
+func (s *Session) Expand(from, to int) (int, int) {
+	n := s.covering(from, to)
+	for n != nil {
+		a, b := nodeRange(n)
+		if a != from || b != to {
+			return a, b
+		}
+		n = n.Parent()
+	}
+	return from, to
+}
+
+// Shrink is the bytes of the first named child of the node that holds
+// [from, to), or of that node if it has none: A-i.
+func (s *Session) Shrink(from, to int) (int, int) {
+	n := s.covering(from, to)
+	if n == nil {
+		return from, to
+	}
+	if n.NamedChildCount() > 0 {
+		return nodeRange(n.NamedChild(0))
+	}
+	return nodeRange(n)
+}
+
+// Sibling is the bytes of the named node after (or before) the one that
+// holds [from, to), climbing to a parent that has one: A-n and A-p.
+func (s *Session) Sibling(from, to int, next bool) (int, int) {
+	n := s.covering(from, to)
+	for n != nil {
+		sib := n.PrevSibling()
+		if next {
+			sib = n.NextSibling()
+		}
+		for sib != nil && !sib.IsNamed() {
+			if next {
+				sib = sib.NextSibling()
+			} else {
+				sib = sib.PrevSibling()
+			}
+		}
+		if sib != nil {
+			return nodeRange(sib)
+		}
+		n = n.Parent()
+	}
+	return from, to
+}
