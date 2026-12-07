@@ -114,12 +114,7 @@ func (a *App) Init() {
 
 	a.scr.EnableFocus()
 	view.ScrollOff = a.cfg.Editor.Scrolloff
-	// the theme picked with :theme last time wins over the config's
-	startTheme := a.cfg.Theme
-	if saved := savedThemeName(); saved != "" {
-		startTheme = saved
-	}
-	if err = a.setTheme(startTheme); err != nil {
+	if err = a.setTheme(a.cfg.Theme); err != nil {
 		a.cfgErr = err
 		if err = a.setTheme(config.DefaultTheme); err != nil {
 			log.Fatal(err)

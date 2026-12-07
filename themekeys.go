@@ -17,8 +17,6 @@ func (a *App) themePicker() {
 		if err := a.setTheme(name); err != nil {
 			restore()
 			a.msg = message{text: err.Error(), err: true}
-		} else {
-			a.rememberTheme()
 		}
 		return false
 	}

@@ -46,8 +46,6 @@ func (a *App) runCommand(line string) (quit bool) {
 		}
 		if err := a.setTheme(args[0]); err != nil {
 			a.msg = message{text: err.Error(), err: true}
-		} else {
-			a.rememberTheme()
 		}
 	case "reload", "rl":
 		a.reload()

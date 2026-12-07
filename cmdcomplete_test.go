@@ -124,7 +124,6 @@ func TestCompletionView(t *testing.T) {
 // Tab to a theme and Enter keeps it: a later Esc in normal mode must not
 // bring the old theme back.
 func TestThemeKeptAfterEnterThenEsc(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	a := newText("x")
 	require.NoError(t, a.setTheme("dracula"))
 	typeKeys(a, ":theme onedar")
