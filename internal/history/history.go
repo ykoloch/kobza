@@ -28,9 +28,11 @@ func (h *History) Undo(snap text.Snapshot, sel text.Range) (text.Snapshot, text.
 	if len(h.undo) == 0 {
 		return snap, sel, false
 	}
+	// pop
 	e := h.undo[len(h.undo)-1]
 	h.undo = h.undo[:len(h.undo)-1]
 
+	// push
 	h.redo = append(h.redo, entry{snap: snap, sel: sel})
 
 	return e.snap, e.sel, true

@@ -429,3 +429,58 @@ func TestHalfPageNotInInsert(t *testing.T) {
 	require.Equal(t, text.Range{}, a.sel)
 	require.Equal(t, "a\nb\nc\nd", a.buf.String())
 }
+
+// A whole Insert session is one undo step, and u/U walk it back and forth
+// with the selection it started from.
+func TestUndoInsertSession(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab"))}
+	typeKeys(a, "ixyz")
+	pressKey(a, tcell.KeyEsc)
+	require.Equal(t, "xyzab", a.buf.String())
+
+	typeKeys(a, "u")
+	require.Equal(t, "ab", a.buf.String())
+	require.Equal(t, text.Range{}, a.sel)
+
+	typeKeys(a, "U")
+	require.Equal(t, "xyzab", a.buf.String())
+}
+
+// Entering insert and leaving without typing leaves no step to undo.
+func TestUndoEmptyInsert(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab"))}
+	typeKeys(a, "d")
+	typeKeys(a, "i")
+	pressKey(a, tcell.KeyEsc)
+
+	typeKeys(a, "u")
+	require.Equal(t, "ab", a.buf.String())
+}
+
+// Two Insert sessions are two steps; d is its own step; o undoes in one go.
+func TestUndoSteps(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab"))}
+	typeKeys(a, "ix")
+	pressKey(a, tcell.KeyEsc)
+	typeKeys(a, "iy")
+	pressKey(a, tcell.KeyEsc)
+	typeKeys(a, "u")
+	require.Equal(t, "xab", a.buf.String())
+
+	typeKeys(a, "o")
+	pressKey(a, tcell.KeyEsc)
+	typeKeys(a, "u")
+	require.Equal(t, "xab", a.buf.String())
+}
+
+// A fresh edit after undo drops the redo future.
+func TestUndoThenEditDropsRedo(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab"))}
+	typeKeys(a, "ix")
+	pressKey(a, tcell.KeyEsc)
+	typeKeys(a, "u")
+	typeKeys(a, "iy")
+	pressKey(a, tcell.KeyEsc)
+	typeKeys(a, "U")
+	require.Equal(t, "yab", a.buf.String())
+}

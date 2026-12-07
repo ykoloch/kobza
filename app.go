@@ -8,6 +8,7 @@ import (
 
 	tcell "github.com/gdamore/tcell/v2"
 
+	"github.com/ykoloch/kobza/internal/history"
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/picker"
@@ -20,20 +21,23 @@ import (
 )
 
 type App struct {
-	scr     tcell.Screen
-	buf     *text.Buffer
-	theme   *theme.Theme
-	sel     text.Range
-	top     int
-	count   int // zero means "not typed in"
-	path    string
-	saved   int // the buffer's Version as of the last load or write
-	mode    mode.Mode
-	pending rune           // a prefix key waiting for its second key, like 'g'; 0 if none
-	height  int            // text rows on screen as of the last frame
-	cmdline string         // typed after ':', the colon not included
-	msg     message        // the footer's bottom row until the next key
-	picker  *picker.Picker // open over the text; nil when closed
+	scr   tcell.Screen
+	buf   *text.Buffer
+	theme *theme.Theme
+	sel   text.Range
+	hist  history.History
+	// the current Insert session already has its undo point
+	insertSaved bool
+	top         int
+	count       int // zero means "not typed in"
+	path        string
+	saved       int // the buffer's Version as of the last load or write
+	mode        mode.Mode
+	pending     rune           // a prefix key waiting for its second key, like 'g'; 0 if none
+	height      int            // text rows on screen as of the last frame
+	cmdline     string         // typed after ':', the colon not included
+	msg         message        // the footer's bottom row until the next key
+	picker      *picker.Picker // open over the text; nil when closed
 
 	// the file tree, kept while hidden so its open folders survive
 	tree      *tree.Tree
@@ -127,6 +131,8 @@ func (a *App) open(path string) {
 	a.path = path
 	a.saved = a.buf.Version()
 	a.sel = text.Range{}
+	a.hist = history.History{}
+	a.insertSaved = false
 	a.top = 0
 	a.count, a.pending = 0, 0
 }
@@ -138,4 +144,34 @@ func readFile(path string) ([]byte, error) {
 		return nil, nil
 	}
 	return content, err
+}
+
+// checkpoint records the state before an edit as one undo step.
+func (a *App) checkpoint() {
+	a.hist.Save(a.buf.Snapshot(), a.sel)
+}
+
+// checkpointInsert makes a whole Insert session one undo step: it saves
+// before the session's first edit and is a no-op after that, so entering
+// insert and leaving it untouched leaves no empty step.
+func (a *App) checkpointInsert() {
+	if a.insertSaved {
+		return
+	}
+	a.checkpoint()
+	a.insertSaved = true
+}
+
+func (a *App) undo() {
+	if snap, sel, ok := a.hist.Undo(a.buf.Snapshot(), a.sel); ok {
+		a.buf.Restore(snap)
+		a.sel = sel
+	}
+}
+
+func (a *App) redo() {
+	if snap, sel, ok := a.hist.Redo(a.buf.Snapshot(), a.sel); ok {
+		a.buf.Restore(snap)
+		a.sel = sel
+	}
 }

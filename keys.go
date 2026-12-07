@@ -39,12 +39,17 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.count = 0
 		a.pending = 0
 		a.cmdline = ""
+		a.insertSaved = false
 		return false
 	}
 
 	// in insert a rune, Enter or Tab is text, not a command, and Backspace
 	// cuts the rune before the cursor; any other key is ignored for now
 	if a.mode == mode.Insert {
+		switch ev.Key() {
+		case tcell.KeyRune, tcell.KeyEnter, tcell.KeyTab, tcell.KeyBackspace, tcell.KeyBackspace2:
+			a.checkpointInsert()
+		}
 		switch ev.Key() {
 		case tcell.KeyRune:
 			a.sel = edit.Insert(a.buf, a.sel, string(ev.Rune()))
@@ -167,7 +172,13 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.sel = motion.Deselect(a.buf, a.sel)
 	// verbs act on the selection: 3wd deletes the three words 3w made
 	case 'd':
+		a.checkpoint()
 		a.sel = edit.Delete(a.buf, a.sel)
+	// u steps back in history, U forward
+	case 'u':
+		a.undo()
+	case 'U':
+		a.redo()
 	// i inserts before the selection: it collapses to its start
 	case 'i':
 		a.mode = mode.Insert
@@ -195,9 +206,11 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// o and O open a line below or above, indented like this one
 	case 'o':
 		a.mode = mode.Insert
+		a.checkpointInsert()
 		a.sel = edit.OpenBelow(a.buf, a.sel)
 	case 'O':
 		a.mode = mode.Insert
+		a.checkpointInsert()
 		a.sel = edit.OpenAbove(a.buf, a.sel)
 	// g waits for a second key: gl, gh, gs, gg, ge
 	case 'g':
