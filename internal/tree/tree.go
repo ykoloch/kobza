@@ -18,6 +18,9 @@ type Row struct {
 	Depth int // 0 for the root's own entries
 	Dir   bool
 	Open  bool // a folder showing its entries below it
+	// Match is the indices of Name's runes the filter's query matched, for
+	// highlighting; nil without a filter, and for folders
+	Match []int
 }
 
 type Tree struct {
@@ -26,6 +29,8 @@ type Tree struct {
 	cursor int
 	open   map[string]bool // folders by path
 	rows   []Row
+
+	filter filter
 }
 
 // New is a tree over root with every folder closed.
@@ -56,6 +61,10 @@ func (t *Tree) Move(n int) {
 
 // Expand opens the folder under the cursor; on a file it does nothing.
 func (t *Tree) Expand() {
+	// a filtered tree shows its folders open already
+	if t.filter.on {
+		return
+	}
 	if r, ok := t.Selected(); ok && r.Dir && !r.Open {
 		t.open[r.Path] = true
 		t.Refresh()
@@ -65,7 +74,7 @@ func (t *Tree) Expand() {
 // Toggle opens the folder under the cursor, or closes an open one.
 func (t *Tree) Toggle() {
 	r, ok := t.Selected()
-	if !ok || !r.Dir {
+	if !ok || !r.Dir || t.filter.on {
 		return
 	}
 	if r.Open {
@@ -110,7 +119,11 @@ func (t *Tree) Reveal(path string) bool {
 
 // Scroll keeps the cursor in view on a panel of height rows.
 func (t *Tree) Scroll(height int) {
-	t.Top = view.Scroll(t.Top, height, t.cursor)
+	// the filter's query takes the panel's last row
+	if t.FilterActive() {
+		height--
+	}
+	t.Top = view.Scroll(t.Top, max(height, 1), t.cursor)
 }
 
 // Refresh rereads the open folders from disk; the cursor stays on its
@@ -118,7 +131,11 @@ func (t *Tree) Scroll(height int) {
 func (t *Tree) Refresh() {
 	cur, had := t.Selected()
 	t.rows = nil
-	t.walk(t.Root, 0)
+	if t.filter.on {
+		t.walkFiltered(t.Root, 0)
+	} else {
+		t.walk(t.Root, 0)
+	}
 	t.cursor = max(0, min(t.cursor, len(t.rows)-1))
 	if had {
 		t.find(cur.Path)

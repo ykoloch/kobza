@@ -33,6 +33,7 @@ type ui struct {
 	separator  tcell.Style // under the picker's query
 	focus      tcell.Style // the picker's selected row
 	match      tcell.Style // a matched rune in a row
+	special    theme.Style // layer: a matched rune, over any row's style
 	focusMatch tcell.Style // a matched rune in the selected row
 	inactive   tcell.Style // the preview's "<binary file>" and the like
 	directory  tcell.Style // a folder in the explorer and its preview
@@ -69,6 +70,7 @@ func newUI(th *theme.Theme) ui {
 		separator:  base.Patch(th.Get("ui.background.separator")).Tcell(),
 		focus:      focus.Tcell(),
 		match:      base.Patch(special).Tcell(),
+		special:    special,
 		focusMatch: focus.Patch(special).Tcell(),
 		inactive:   base.Patch(th.Get("ui.text.inactive")).Tcell(),
 		directory:  base.Patch(th.Get("ui.text.directory")).Tcell(),

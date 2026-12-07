@@ -230,8 +230,16 @@ func (a *App) showTree() {
 // key to the usual routing: space and ':' only, the rest is swallowed so
 // no edit lands on text the eye isn't on.
 func (a *App) treeKey(ev *tcell.EventKey) bool {
+	if a.tree.Filtering() {
+		return a.treeFilterKey(ev)
+	}
 	switch ev.Key() {
+	// Esc drops a filter first, then gives focus back to the text
 	case tcell.KeyEsc:
+		if a.tree.FilterActive() {
+			a.tree.ClearFilter()
+			break
+		}
 		a.treeFocus = false
 	case tcell.KeyDown:
 		a.tree.Move(1)
@@ -255,7 +263,41 @@ func (a *App) treeKey(ev *tcell.EventKey) bool {
 			a.tree.Collapse()
 		case 'l':
 			a.treeOpen(a.tree.Expand)
+		// / starts a fuzzy filter over every file, or goes back to typing
+		// into the one that is there
+		case '/':
+			if a.tree.FilterActive() {
+				a.tree.EditFilter()
+			} else {
+				a.tree.StartFilter()
+			}
 		}
+	}
+	return true
+}
+
+// treeFilterKey handles a key while the filter takes typing: runes and
+// Backspace edit the query, the arrows and Ctrl+N/P move through the
+// matches, Enter opens a file (on a folder it keeps the filter and stops
+// typing), Esc drops the filter. Every key is swallowed.
+func (a *App) treeFilterKey(ev *tcell.EventKey) bool {
+	switch ev.Key() {
+	case tcell.KeyEsc:
+		a.tree.ClearFilter()
+	case tcell.KeyEnter:
+		if r, ok := a.tree.Selected(); ok && !r.Dir {
+			a.treeOpen(a.tree.Toggle)
+			break
+		}
+		a.tree.AcceptFilter()
+	case tcell.KeyDown, tcell.KeyCtrlN, tcell.KeyTab:
+		a.tree.Move(1)
+	case tcell.KeyUp, tcell.KeyCtrlP, tcell.KeyBacktab:
+		a.tree.Move(-1)
+	case tcell.KeyBackspace, tcell.KeyBackspace2:
+		a.tree.FilterBackspace()
+	case tcell.KeyRune:
+		a.tree.FilterType(ev.Rune())
 	}
 	return true
 }
@@ -274,6 +316,10 @@ func (a *App) treeOpen(onDir func()) {
 	a.open(cwdRelative(r.Path))
 	if !a.msg.err {
 		a.treeFocus = false
+		// the filter was for finding this file
+		if a.tree.FilterActive() {
+			a.tree.ClearFilter()
+		}
 	}
 }
 

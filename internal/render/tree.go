@@ -4,6 +4,7 @@ import (
 	tcell "github.com/gdamore/tcell/v2"
 
 	"github.com/ykoloch/kobza/internal/lang"
+	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/tree"
 )
 
@@ -27,7 +28,13 @@ func drawTree(scr tcell.Screen, u *ui, t *tree.Tree, focused bool, area rect) {
 		scr.SetContent(area.x+area.w, y, '│', nil, u.window)
 	}
 	rows := t.Rows()
-	for y := range area.h {
+	height := area.h
+	// the filter's query takes the last row
+	if t.FilterActive() {
+		height--
+		drawFilter(scr, u, t, rect{area.x, area.y + height, area.w, 1})
+	}
+	for y := range height {
 		i := t.Top + y
 		if i >= len(rows) {
 			break
@@ -48,7 +55,18 @@ func drawTree(scr tcell.Screen, u *ui, t *tree.Tree, focused bool, area rect) {
 		x := area.x + 1 + 2*r.Depth
 		n := area.x + area.w - x // cells left on the row
 		x = setStringN(scr, x, area.y+y, string(rowIcon(r))+" ", n, style.Tcell())
-		setStringN(scr, x, area.y+y, r.Name, area.x+area.w-x, style.Tcell())
+		drawMatch(scr, x, area.y+y, area.x+area.w-x, picker.Item{Text: r.Name, Pos: r.Match}, style.Tcell(), style.Patch(u.special).Tcell())
+	}
+}
+
+// drawFilter writes the query as "/query", with a cursor after it while
+// keys still go to it.
+func drawFilter(scr tcell.Screen, u *ui, t *tree.Tree, row rect) {
+	text := u.base.Tcell()
+	fill(scr, row, text)
+	end := setStringN(scr, row.x+1, row.y, "/"+t.Query(), row.w-1, text)
+	if t.Filtering() && end < row.x+row.w {
+		scr.SetContent(end, row.y, ' ', nil, u.base.Patch(u.cursor).Tcell())
 	}
 }
 

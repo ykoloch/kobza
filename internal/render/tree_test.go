@@ -59,3 +59,36 @@ func TestDrawTreeFocus(t *testing.T) {
 	require.Equal(t, band, style(10, 0), "past the name, to the panel's edge")
 	require.Equal(t, baseStyle, style(10, 1), "only the cursor's row")
 }
+
+// A filter shows its query on the panel's last row, with a cursor while
+// typing, and the matched runes of the names in the highlight style.
+func TestDrawTreeFilter(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "main.go"), nil, 0o644))
+	tr := tree.New(root)
+	tr.StartFilter()
+	tr.FilterType('m')
+	tr.FilterType('n')
+
+	scr := newScreen(t, 60, 6)
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Tree: tr, TreeFocus: true})
+	cell := func(x, y int) (rune, any) { r, _, s, _ := scr.GetContent(x, y); return r, s }
+
+	// newScreen adds the footer: the panel is 6 rows, the query on the last
+	r, _ := cell(1, 5)
+	require.Equal(t, '/', r)
+	r, _ = cell(2, 5)
+	require.Equal(t, 'm', r)
+	r, _ = cell(3, 5)
+	require.Equal(t, 'n', r)
+
+	// "main.go": m at 0 and n at 3 are matched; a at 1 is not
+	// the icon is at x=1, a blank at 2, the name from x=3
+	_, m := cell(3, 0)
+	_, a := cell(4, 0)
+	_, n := cell(6, 0)
+	_, rest := cell(7, 0) // '.'
+	require.NotEqual(t, a, m, "a matched rune has its own style")
+	require.NotEqual(t, a, n)
+	require.Equal(t, a, rest, "the unmatched ones look alike")
+}

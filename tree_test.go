@@ -111,3 +111,73 @@ func TestTreeSpaceMenu(t *testing.T) {
 	pressKey(a, tcell.KeyEsc)
 	require.Equal(t, "Focus file tree", eRow())
 }
+
+// / in the focused tree starts a filter: typed letters, j and k included,
+// go to the query and narrow the tree to the files that match.
+func TestTreeFilterTyping(t *testing.T) {
+	a := treeProject(t)
+	typeKeys(a, " e")
+	typeKeys(a, "/")
+	require.True(t, a.tree.Filtering())
+
+	typeKeys(a, "in")
+	require.Equal(t, "in", a.tree.Query())
+	require.Len(t, a.tree.Rows(), 2, "sub/ and in.go")
+	require.Zero(t, a.mode, "not a command")
+}
+
+// Enter on a file opens it, closes the filter and gives focus back.
+func TestTreeFilterEnterOpens(t *testing.T) {
+	a := treeProject(t)
+	typeKeys(a, " e/")
+	typeKeys(a, "in.go")
+	pressKey(a, tcell.KeyEnter)
+
+	require.Equal(t, filepath.Join("sub", "in.go"), a.path)
+	require.False(t, a.treeFocus)
+	require.False(t, a.tree.FilterActive())
+}
+
+// Esc drops the filter first; a second Esc gives focus back to the text.
+func TestTreeFilterEsc(t *testing.T) {
+	a := treeProject(t)
+	typeKeys(a, " e/in")
+	pressKey(a, tcell.KeyEsc)
+	require.False(t, a.tree.FilterActive())
+	require.True(t, a.treeFocus)
+	require.Len(t, a.tree.Rows(), 2, "the whole tree is back: sub/, top.go")
+
+	pressKey(a, tcell.KeyEsc)
+	require.False(t, a.treeFocus)
+}
+
+// Enter on a folder accepts the filter instead; the narrowed tree can be
+// walked with j and k, and / goes back to typing.
+func TestTreeFilterAcceptAndEdit(t *testing.T) {
+	a := treeProject(t)
+	typeKeys(a, " e/")
+	typeKeys(a, "sub")
+	// the cursor is on the best match: sub/ is a folder, so Enter accepts
+	a.tree.Move(-5)
+	pressKey(a, tcell.KeyEnter)
+	require.False(t, a.tree.Filtering())
+	require.True(t, a.tree.FilterActive())
+
+	typeKeys(a, "j")
+	r, _ := a.tree.Selected()
+	require.Equal(t, "in.go", r.Name)
+
+	typeKeys(a, "/")
+	require.True(t, a.tree.Filtering())
+	typeKeys(a, "x")
+	require.Equal(t, "subx", a.tree.Query())
+}
+
+// Space and ':' are text in the query, not the space menu or a command.
+func TestTreeFilterSpaceIsText(t *testing.T) {
+	a := treeProject(t)
+	typeKeys(a, " e/a b:")
+	require.Equal(t, "a b:", a.tree.Query())
+	require.Nil(t, a.picker)
+	require.Zero(t, a.mode)
+}
