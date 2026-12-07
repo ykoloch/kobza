@@ -60,6 +60,7 @@ type App struct {
 	// command in hand was given a count
 	lastFind     lastFind
 	jumps        jumpList
+	projectRoot  string // a folder given on the command line
 	inlay        inlayState
 	objStack     []objSel // what A-o grew the selection from
 	surOld       rune

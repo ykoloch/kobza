@@ -56,7 +56,7 @@ func (a *App) clientFor(name string) *lsp.Client {
 	}
 	var cl *lsp.Client
 	if argv, ok := lsp.Command(name); ok {
-		cl, _ = lsp.StartWith(argv, picker.Workspace("."), a.post, lsp.SettingsFor(name, a.cfg.Editor.LSP.DisplayInlayHints))
+		cl, _ = lsp.StartWith(argv, a.root(), a.post, lsp.SettingsFor(name, a.cfg.Editor.LSP.DisplayInlayHints))
 	}
 	if cl != nil {
 		cl.OnDiagnostics = func(path string, ds []lsp.Diagnostic) {

@@ -10,7 +10,6 @@ import (
 	"github.com/ykoloch/kobza/internal/edit"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/motion"
-	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/tree"
@@ -370,7 +369,7 @@ func (a *App) spaceMenu() *render.Info {
 // first time it's built over the workspace root.
 func (a *App) showTree() {
 	if a.tree == nil {
-		a.tree = tree.New(picker.Workspace("."))
+		a.tree = tree.New(a.root())
 	} else {
 		a.tree.Refresh()
 	}

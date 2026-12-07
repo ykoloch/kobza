@@ -42,7 +42,9 @@ func main() {
 	}
 	app.Init()
 	if project {
-		app.openFilePicker()
+		// the folder is the project, shown in the file tree
+		app.projectRoot, _ = os.Getwd()
+		app.showTree()
 	}
 	defer app.scr.Fini()
 	defer app.shutdownLSP()

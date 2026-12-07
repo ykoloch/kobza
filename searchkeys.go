@@ -98,7 +98,7 @@ func isWord(s string) bool {
 // files; Enter opens the file at the match.
 func (a *App) globalSearch() {
 	a.openPromptWith("global search:", search.Compile, func(re *regexp.Regexp) {
-		root := picker.Workspace(".")
+		root := a.root()
 		hits := search.Project(root, picker.Files(root, picker.MaxFiles), re)
 		if len(hits) == 0 {
 			a.msg = message{text: "no matches: " + re.String(), err: true}

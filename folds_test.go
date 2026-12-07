@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -114,4 +116,24 @@ func TestFoldSelection(t *testing.T) {
 	typeKeys(c, "zc")
 	require.Zero(t, c.folds.Len())
 	require.True(t, c.msg.err)
+}
+
+// "kobza <dir>" makes that folder the project: the tree shows it, even
+// when it sits inside a bigger repository.
+func TestProjectRootIsTheGivenFolder(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".git"), 0o755))
+	sub := filepath.Join(dir, "pkg", "inner")
+	require.NoError(t, os.MkdirAll(sub, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(sub, "a.go"), []byte("x"), 0o644))
+	t.Chdir(sub)
+
+	a := &App{buf: text.New(nil)}
+	require.Equal(t, dir, a.root(), "without a folder given: the repository root")
+
+	a.projectRoot = sub
+	a.showTree()
+	require.Equal(t, sub, a.tree.Root)
+	require.True(t, a.treeShown && a.treeFocus, "the tree is up and has the focus")
+	require.Equal(t, sub, a.root())
 }
