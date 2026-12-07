@@ -177,3 +177,28 @@ func TestTextPreviewAndListPreview(t *testing.T) {
 	require.Equal(t, []string{"y"}, p.Preview().Lines)
 	require.False(t, NewList([]string{"z"}).HasPreview())
 }
+
+// A dynamic picker doesn't filter: typing changes the query only, and the
+// items shown are the ones set from outside.
+func TestDynamic(t *testing.T) {
+	p := NewDynamic(nil)
+	require.True(t, p.Dynamic())
+	require.False(t, p.HasPreview())
+	require.Empty(t, p.Matches())
+
+	p.Type('f')
+	p.Type('o')
+	require.Equal(t, "fo", p.Query())
+	p.SetItems([]string{"alpha", "beta"})
+	require.Len(t, p.Matches(), 2, "shown as given, though neither contains 'fo'")
+	p.Move(1)
+	sel, _ := p.Selected()
+	require.Equal(t, "beta", sel)
+
+	p.Backspace()
+	require.Equal(t, "f", p.Query())
+	require.Len(t, p.Matches(), 2)
+	p.SetItems(nil)
+	_, ok := p.Selected()
+	require.False(t, ok)
+}

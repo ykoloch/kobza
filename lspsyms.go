@@ -11,6 +11,7 @@ import (
 
 	"github.com/ykoloch/kobza/internal/lsp"
 	"github.com/ykoloch/kobza/internal/mode"
+	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
 )
@@ -117,30 +118,58 @@ func (a *App) symbolPicker() {
 			}
 		}
 		walk(syms, 0)
-		a.showSymbols(cl.Encoding(), flat, depths)
+		_ = depths
+		a.showSymbols(cl.Encoding(), flat, nil, true)
 	})
 }
 
-// workspaceSymbolPicker reads a query and lists the project's symbols
-// matching it.
+// workspaceSymbolPicker is a picker whose list is the project's symbols
+// matching what is typed: every change of the query asks the server.
 func (a *App) workspaceSymbolPicker() {
 	cl := a.lspClient()
 	if cl == nil {
 		return
 	}
-	a.openTextPrompt("symbols:", func(query string) {
-		cl.WorkspaceSymbols(query, func(syms []lsp.Symbol, err error) {
-			if err != nil {
-				a.msg = message{text: err.Error(), err: true}
+	enc := cl.Encoding()
+	cwd, _ := os.Getwd()
+	home, _ := os.UserHomeDir()
+	byItem := map[string]lsp.Location{}
+	p := picker.NewDynamic(func(item string) picker.Preview {
+		l := byItem[item]
+		path, ok := lsp.Path(l.URI)
+		if !ok {
+			return picker.Preview{Note: "<not a file>"}
+		}
+		return picker.TextPreview(path, a.contentOf(path), l.Range.Start.Line)
+	})
+	a.picker = p
+	query := func(q string) {
+		cl.WorkspaceSymbols(q, func(syms []lsp.Symbol, err error) {
+			// the answer to an older query, or to a picker that is gone
+			if err != nil || a.picker != p || p.Query() != q {
 				return
 			}
-			a.showSymbols(cl.Encoding(), syms, nil)
+			byItem = map[string]lsp.Location{}
+			items := make([]string, 0, len(syms))
+			for _, s := range syms {
+				path, _ := lsp.Path(s.URI)
+				item := fmt.Sprintf("%-12s %s  %s:%d", kindName(s.Kind), s.Name, displayPath(path, cwd, home), s.Range.Start.Line+1)
+				items = append(items, item)
+				byItem[item] = symbolPlace(s)
+			}
+			p.SetItems(items)
 		})
-	})
+	}
+	a.onPickQuery = query
+	a.onPick = func(item string) bool {
+		a.jumpTo(enc, byItem[item])
+		return false
+	}
+	query("")
 }
 
 // showSymbols is the picker over symbols; depths indent them, if given.
-func (a *App) showSymbols(enc lsp.Encoding, syms []lsp.Symbol, depths []int) {
+func (a *App) showSymbols(enc lsp.Encoding, syms []lsp.Symbol, depths []int, inFile bool) {
 	if len(syms) == 0 {
 		a.msg = message{text: "no symbols"}
 		return
@@ -154,11 +183,11 @@ func (a *App) showSymbols(enc lsp.Encoding, syms []lsp.Symbol, depths []int) {
 			indent = strings.Repeat("  ", depths[i])
 		}
 		label := fmt.Sprintf("%s%-12s %s", indent, kindName(s.Kind), s.Name)
-		if depths == nil {
+		if !inFile {
 			path, _ := lsp.Path(s.URI)
 			label += fmt.Sprintf("  %s:%d", displayPath(path, cwd, home), s.Range.Start.Line+1)
 		}
-		places[i] = place{label, lsp.Location{URI: s.URI, Range: s.Range}}
+		places[i] = place{label, symbolPlace(s)}
 	}
 	a.placePicker(enc, places)
 }
@@ -344,4 +373,13 @@ func (a *App) gotoDiagnostic(forward bool) {
 		}
 	}
 	a.sel = text.Single(text.Range{Anchor: pick.Start, Head: min(pick.End, a.buf.Len())})
+}
+
+// symbolPlace is where to go for a symbol: its name, if the server says
+// where that is, else its whole range.
+func symbolPlace(s lsp.Symbol) lsp.Location {
+	if s.Selection != (lsp.Range{}) {
+		return lsp.Location{URI: s.URI, Range: s.Selection}
+	}
+	return lsp.Location{URI: s.URI, Range: s.Range}
 }

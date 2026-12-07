@@ -168,6 +168,7 @@ type Symbol struct {
 	Kind      int // the protocol's SymbolKind
 	URI       string
 	Range     Range // the whole thing; for workspace symbols maybe zero
+	Selection Range // where its name is; zero if the server didn't say
 	Container string
 	Children  []Symbol
 }
@@ -204,6 +205,7 @@ func symbols(raw json.RawMessage, uri string) []Symbol {
 		Kind          int             `json:"kind"`
 		ContainerName string          `json:"containerName"`
 		Range         Range           `json:"range"`
+		Selection     Range           `json:"selectionRange"`
 		Location      *Location       `json:"location"`
 		Children      json.RawMessage `json:"children"`
 	}
@@ -212,7 +214,7 @@ func symbols(raw json.RawMessage, uri string) []Symbol {
 	}
 	out := make([]Symbol, 0, len(list))
 	for _, s := range list {
-		sym := Symbol{Name: s.Name, Kind: s.Kind, URI: uri, Range: s.Range, Container: s.ContainerName}
+		sym := Symbol{Name: s.Name, Kind: s.Kind, URI: uri, Range: s.Range, Selection: s.Selection, Container: s.ContainerName}
 		if s.Location != nil {
 			sym.URI, sym.Range = s.Location.URI, s.Location.Range
 		}

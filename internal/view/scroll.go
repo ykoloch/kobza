@@ -2,7 +2,7 @@ package view
 
 // ScrollOff is how many lines of context Scroll keeps above and below
 // the cursor's line.
-const ScrollOff = 5 // todo: config
+var ScrollOff = 5 // set from the config
 
 // Scroll returns the new top, the first visible line, so that the
 // cursor's line has ScrollOff lines of context above and below it on a

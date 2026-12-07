@@ -3,6 +3,7 @@ package theme
 import (
 	"embed"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -51,12 +52,9 @@ func Load(name string) (*Theme, error) {
 // Parse reads a Helix theme: scope = "color" (a foreground) or
 // scope = { fg, bg, modifiers, underline }, colors from [palette].
 func Parse(data []byte) (*Theme, error) {
-	var raw map[string]any
-	if err := toml.Unmarshal(data, &raw); err != nil {
+	raw, err := resolve(data, 0)
+	if err != nil {
 		return nil, err
-	}
-	if _, ok := raw["inherits"]; ok {
-		return nil, fmt.Errorf("inherits is not supported yet")
 	}
 
 	pal := map[string]string{}
@@ -72,7 +70,8 @@ func Parse(data []byte) (*Theme, error) {
 
 	t := &Theme{styles: map[string]Style{}}
 	for scope, v := range raw {
-		if scope == "palette" {
+		// palette is the colors; rainbow is a list of them for brackets
+		if scope == "palette" || scope == "rainbow" {
 			continue
 		}
 		s, err := parseStyle(v, pal)
@@ -153,6 +152,10 @@ func parseColor(name string, pal map[string]string) (tcell.Color, error) {
 	if c, ok := ansi[name]; ok {
 		return c, nil
 	}
+	// #rgb is #rrggbb with each digit doubled
+	if len(name) == 4 && name[0] == '#' {
+		name = "#" + string([]byte{name[1], name[1], name[2], name[2], name[3], name[3]})
+	}
 	if len(name) == 7 && name[0] == '#' {
 		if v, err := strconv.ParseUint(name[1:], 16, 32); err == nil {
 			return tcell.NewHexColor(int32(v)), nil
@@ -228,4 +231,66 @@ func parseUnderline(s *Style, v any, pal map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// resolve reads a theme's TOML and puts it over the theme it inherits
+// from, if any: the child's scopes win, and so do its palette's colors.
+func resolve(data []byte, depth int) (map[string]any, error) {
+	var raw map[string]any
+	if err := toml.Unmarshal(data, &raw); err != nil {
+		return nil, err
+	}
+	parent, ok := raw["inherits"].(string)
+	if !ok {
+		return raw, nil
+	}
+	if depth > 8 {
+		return nil, fmt.Errorf("inherits goes too deep at %q", parent)
+	}
+	pdata, err := themes.ReadFile("themes/" + parent + ".toml")
+	if err != nil {
+		return nil, fmt.Errorf("inherits %q: %w", parent, err)
+	}
+	base, err := resolve(pdata, depth+1)
+	if err != nil {
+		return nil, err
+	}
+	delete(raw, "inherits")
+	basePal, _ := base["palette"].(map[string]any)
+	pal := map[string]any{}
+	for k, v := range basePal {
+		pal[k] = v
+	}
+	if childPal, ok := raw["palette"].(map[string]any); ok {
+		for k, v := range childPal {
+			pal[k] = v
+		}
+	}
+	for k, v := range raw {
+		base[k] = v
+	}
+	base["palette"] = pal
+	return base, nil
+}
+
+// Names lists the bundled themes, sorted.
+func Names() []string {
+	entries, _ := themes.ReadDir("themes")
+	var out []string
+	for _, e := range entries {
+		out = append(out, strings.TrimSuffix(e.Name(), ".toml"))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Straight makes every curly, dotted or dashed underline a plain one, for
+// terminals or tastes without undercurl.
+func (t *Theme) Straight() {
+	for scope, s := range t.styles {
+		if s.Underline != tcell.UnderlineStyleNone {
+			s.Underline = tcell.UnderlineStyleSolid
+			t.styles[scope] = s
+		}
+	}
 }

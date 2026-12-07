@@ -646,3 +646,19 @@ func TestSelectDeleteUndo(t *testing.T) {
 	typeKeys(a, "vlldu")
 	require.Equal(t, "foo bar", a.buf.String())
 }
+
+// > and < shift the cursor's line by the language's indent unit: a tab in
+// Go, two spaces in C; a count repeats it.
+func TestIndentKeys(t *testing.T) {
+	a := &App{buf: text.New([]byte("x\n")), path: "m.go"}
+	typeKeys(a, ">")
+	require.Equal(t, "\tx\n", a.buf.String())
+	typeKeys(a, "<")
+	require.Equal(t, "x\n", a.buf.String())
+	typeKeys(a, "u")
+	require.Equal(t, "\tx\n", a.buf.String(), "one undo step")
+
+	c := &App{buf: text.New([]byte("y\n")), path: "m.c"}
+	typeKeys(c, "2>")
+	require.Equal(t, "    y\n", c.buf.String())
+}

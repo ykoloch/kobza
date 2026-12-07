@@ -89,7 +89,7 @@ func TestParseErrors(t *testing.T) {
 		"bad hex":          `"comment" = "#12345z"`,
 		"unknown key":      `"comment" = { color = "red" }`,
 		"unknown modifier": `"comment" = { modifiers = ["shiny"] }`,
-		"inherits":         `inherits = "ao"`,
+		"inherits":         `inherits = "no_such_theme"`,
 	}
 	for name, src := range cases {
 		_, err := Parse([]byte(src))
@@ -108,4 +108,27 @@ func TestLoadAo(t *testing.T) {
 func TestLoadUnknown(t *testing.T) {
 	_, err := Load("no-such-theme")
 	require.Error(t, err)
+}
+
+// Every bundled Helix theme loads: inheritance resolved, rainbow skipped.
+func TestAllBundledThemesLoad(t *testing.T) {
+	names := Names()
+	require.Greater(t, len(names), 100)
+	for _, name := range names {
+		th, err := Load(name)
+		require.NoError(t, err, name)
+		require.NotNil(t, th)
+	}
+	require.Contains(t, names, "catppuccin_mocha")
+	require.Contains(t, names, "ao")
+}
+
+// A child theme overrides its parent's scopes and palette and keeps the rest.
+func TestInherits(t *testing.T) {
+	child, err := Load("catppuccin_mocha_transparent")
+	if err != nil {
+		t.Skip("no such bundled theme")
+	}
+	parent, _ := Load("catppuccin_mocha")
+	require.Equal(t, parent.Get("keyword"), child.Get("keyword"), "inherited")
 }

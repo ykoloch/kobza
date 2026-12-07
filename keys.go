@@ -329,12 +329,16 @@ func (a *App) treeOpen(onDir func()) {
 func (a *App) pickerKey(ev *tcell.EventKey) (quit bool) {
 	switch ev.Key() {
 	case tcell.KeyEsc, tcell.KeyCtrlC:
-		a.picker, a.onPick = nil, nil
+		cancel := a.onPickCancel
+		a.closePicker()
+		if cancel != nil {
+			cancel()
+		}
 	case tcell.KeyEnter:
 		sel, ok := a.picker.Selected()
 		root := a.picker.Root
 		onPick := a.onPick
-		a.picker, a.onPick = nil, nil
+		a.closePicker()
 		if !ok {
 			return false
 		}
@@ -352,5 +356,18 @@ func (a *App) pickerKey(ev *tcell.EventKey) (quit bool) {
 	case tcell.KeyRune:
 		a.picker.Type(ev.Rune())
 	}
+	if a.picker != nil && a.picker.Dynamic() && a.onPickQuery != nil && (ev.Key() == tcell.KeyRune || ev.Key() == tcell.KeyBackspace || ev.Key() == tcell.KeyBackspace2) {
+		a.onPickQuery(a.picker.Query())
+	}
+	if a.picker != nil && a.onPickMove != nil {
+		if sel, ok := a.picker.Selected(); ok {
+			a.onPickMove(sel)
+		}
+	}
 	return false
+}
+
+// closePicker closes the picker and drops what was set up for it.
+func (a *App) closePicker() {
+	a.picker, a.onPick, a.onPickMove, a.onPickCancel, a.onPickQuery = nil, nil, nil, nil, nil
 }

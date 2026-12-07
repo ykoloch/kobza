@@ -8,10 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"time"
 	"unicode/utf8"
 
 	tcell "github.com/gdamore/tcell/v2"
 
+	"github.com/ykoloch/kobza/internal/config"
 	"github.com/ykoloch/kobza/internal/edit"
 	"github.com/ykoloch/kobza/internal/highlight"
 	"github.com/ykoloch/kobza/internal/history"
@@ -29,13 +31,23 @@ import (
 )
 
 type App struct {
-	scr   tcell.Screen
-	buf   *text.Buffer
-	theme *theme.Theme
-	sel   text.Selection
-	hist  history.History
-	regs  register.Registers
-	lsp   lspState
+	scr       tcell.Screen
+	buf       *text.Buffer
+	theme     *theme.Theme
+	sel       text.Selection
+	hist      history.History
+	regs      register.Registers
+	lsp       lspState
+	cfg       config.Config
+	cfgErr    error
+	themeName string
+	// what to do as the picker's selection moves, and if it is cancelled;
+	// the theme picker shows a theme as you go
+	onPickMove   func(item string)
+	onPickCancel func()
+	onPickQuery  func(query string) // a dynamic picker's query changed
+	autoSave     *time.Timer
+	autoSaveSeen int
 	// the documentation popup, closed by the next key
 	hoverLines []string
 	// the last search, for n and N
@@ -94,10 +106,30 @@ func (a *App) Init() {
 		log.Fatal(err)
 	}
 
-	// hard-coded until the theme comes from config
-	if a.theme, err = theme.Load("ao"); err != nil {
-		log.Fatal(err)
+	a.scr.EnableFocus()
+	view.ScrollOff = a.cfg.Editor.Scrolloff
+	if err = a.setTheme(a.cfg.Theme); err != nil {
+		a.cfgErr = err
+		if err = a.setTheme(config.DefaultTheme); err != nil {
+			log.Fatal(err)
+		}
 	}
+	if a.cfgErr != nil {
+		a.msg = message{text: a.cfgErr.Error(), err: true}
+	}
+}
+
+// setTheme switches to a bundled theme by name.
+func (a *App) setTheme(name string) error {
+	th, err := theme.Load(name)
+	if err != nil {
+		return err
+	}
+	if !a.cfg.Editor.Undercurl {
+		th.Straight()
+	}
+	a.theme, a.themeName = th, name
+	return nil
 }
 
 func (a *App) Run() {
@@ -153,12 +185,17 @@ func (a *App) Run() {
 			if f, ok := ev.Data().(func()); ok {
 				f()
 			}
+		case *tcell.EventFocus:
+			if !ev.Focused && a.cfg.Editor.AutoSave().FocusLost {
+				a.saveQuietly()
+			}
 		case *tcell.EventResize:
 			// N.B. - expensive, according to tcell docs
 			a.scr.Sync()
 		case nil:
 			return
 		}
+		a.scheduleAutoSave()
 	}
 }
 
@@ -384,4 +421,47 @@ func (a *App) refreshHighlight() {
 	if a.session != nil {
 		a.spans = a.session.Highlight(a.buf.Bytes())
 	}
+}
+
+// scheduleAutoSave (re)starts the quiet-time timer when the text changed:
+// after the configured delay without edits, every changed buffer with a
+// name is written.
+func (a *App) scheduleAutoSave() {
+	delay := a.cfg.Editor.AutoSave().DelayMs
+	if delay == 0 || !a.modified() || a.autoSaveSeen == a.buf.Version() {
+		return
+	}
+	a.autoSaveSeen = a.buf.Version()
+	if a.autoSave != nil {
+		a.autoSave.Stop()
+	}
+	a.autoSave = time.AfterFunc(time.Duration(delay)*time.Millisecond, func() { a.post(a.saveQuietly) })
+}
+
+// saveQuietly writes the changed buffers that have a name, saying nothing
+// and leaving the rest alone.
+func (a *App) saveQuietly() {
+	if a.mode == mode.Insert {
+		return // not while a word is half typed
+	}
+	keep := a.msg
+	a.forEachDoc(func() {
+		if a.modified() && a.path != "" {
+			a.write(nil)
+		}
+	})
+	a.msg = keep
+}
+
+// indent shifts the selected lines by n indentation levels, the language's
+// own unit, and keeps the selection on its text.
+func (a *App) indent(in bool, n int) {
+	unit, width := lang.Indent(lang.Detect(a.path).Name)
+	a.checkpoint()
+	if in {
+		a.sel = edit.Indent(a.buf, a.sel, unit, n)
+	} else {
+		a.sel = edit.Unindent(a.buf, a.sel, unit, width, n)
+	}
+	a.leaveSelect()
 }

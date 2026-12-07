@@ -146,3 +146,11 @@ func TestGotoDiagnostic(t *testing.T) {
 	typeKeys(a, "[d")
 	require.Equal(t, 4, a.sel.Primary().Anchor)
 }
+
+// A symbol is gone to by its name's place when the server gives one.
+func TestSymbolPlace(t *testing.T) {
+	whole := lsp.Range{Start: lsp.Position{Line: 1}, End: lsp.Position{Line: 9}}
+	name := lsp.Range{Start: lsp.Position{Line: 1, Character: 5}, End: lsp.Position{Line: 1, Character: 6}}
+	require.Equal(t, name, symbolPlace(lsp.Symbol{Range: whole, Selection: name}).Range)
+	require.Equal(t, whole, symbolPlace(lsp.Symbol{Range: whole}).Range)
+}

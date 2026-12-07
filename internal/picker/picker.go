@@ -46,6 +46,9 @@ type Picker struct {
 	preview   Preview
 	// for a list of places: the preview of an item; nil for no preview
 	previewFn func(item string) Preview
+	// dynamic: the items come from outside for each query, not from
+	// filtering a fixed list
+	dynamic bool
 }
 
 // New opens a picker over items with an empty query: everything matches,
@@ -72,6 +75,28 @@ func NewListPreview(items []string, fn func(item string) Preview) *Picker {
 	return p
 }
 
+// NewDynamic is a list whose items are set by SetItems as the query
+// changes, for searches done elsewhere (a language server's symbols). It
+// starts empty; fn is the preview, nil for none.
+func NewDynamic(fn func(item string) Preview) *Picker {
+	p := NewList(nil)
+	p.dynamic, p.previewFn = true, fn
+	return p
+}
+
+// Dynamic reports whether the query is searched elsewhere.
+func (p *Picker) Dynamic() bool { return p.dynamic }
+
+// SetItems replaces the items of a dynamic picker, shown as they are.
+func (p *Picker) SetItems(items []string) {
+	p.all = items
+	p.matches = p.matches[:0]
+	for _, it := range items {
+		p.matches = append(p.matches, Item{Text: it})
+	}
+	p.cursor, p.previewOf = 0, ""
+}
+
 // HasPreview reports whether the picker shows a preview of its selection.
 func (p *Picker) HasPreview() bool { return !p.list || p.previewFn != nil }
 
@@ -87,6 +112,16 @@ func (p *Picker) Total() int { return len(p.all) }
 // Cursor is the selected match's index in Matches.
 func (p *Picker) Cursor() int { return p.cursor }
 
+// SetCursor moves the cursor to the match with this text, if it is there.
+func (p *Picker) SetCursor(item string) {
+	for i, m := range p.matches {
+		if m.Text == item {
+			p.cursor = i
+			return
+		}
+	}
+}
+
 // Selected is the selected candidate; false when nothing matches.
 func (p *Picker) Selected() (string, bool) {
 	if len(p.matches) == 0 {
@@ -99,6 +134,9 @@ func (p *Picker) Selected() (string, bool) {
 // shorter one did, so only the current matches are searched again.
 func (p *Picker) Type(r rune) {
 	p.query += string(r)
+	if p.dynamic {
+		return
+	}
 	prev := make([]string, len(p.matches))
 	for i, m := range p.matches {
 		prev[i] = m.Text
@@ -113,6 +151,9 @@ func (p *Picker) Backspace() {
 	}
 	_, size := utf8.DecodeLastRuneInString(p.query)
 	p.query = p.query[:len(p.query)-size]
+	if p.dynamic {
+		return
+	}
 	p.filter(p.all)
 }
 

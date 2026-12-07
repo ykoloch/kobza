@@ -35,6 +35,14 @@ func (a *App) runCommand(line string) (quit bool) {
 		}
 		a.open(args[0])
 	// reload discards the buffer's changes for the file on disk, like Helix
+	case "theme":
+		if len(args) == 0 {
+			a.themePicker()
+			break
+		}
+		if err := a.setTheme(args[0]); err != nil {
+			a.msg = message{text: err.Error(), err: true}
+		}
 	case "reload", "rl":
 		a.reload()
 	case "w", "write":

@@ -50,3 +50,25 @@ func Detect(path string) Lang {
 	}
 	return byExt[strings.ToLower(filepath.Ext(base))]
 }
+
+// indents is how Helix indents each language: the unit and its width.
+var indents = map[string]struct {
+	unit  string
+	width int
+}{
+	"go": {"\t", 4}, "make": {"\t", 4},
+	"rust": {"    ", 4}, "python": {"    ", 4},
+	"c": {"  ", 2}, "cpp": {"  ", 2}, "javascript": {"  ", 2}, "typescript": {"  ", 2},
+	"html": {"  ", 2}, "css": {"  ", 2}, "bash": {"  ", 2}, "lua": {"  ", 2},
+	"toml": {"  ", 2}, "yaml": {"  ", 2}, "json": {"  ", 2}, "markdown": {"  ", 2},
+	"nasm": {"        ", 8},
+}
+
+// Indent is the unit of one indentation level for the language and its
+// width in columns, as Helix has them; a tab for any other.
+func Indent(name string) (unit string, width int) {
+	if i, ok := indents[name]; ok {
+		return i.unit, i.width
+	}
+	return "\t", 4
+}

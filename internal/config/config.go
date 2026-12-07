@@ -1,0 +1,114 @@
+// Package config reads Kobza's settings from config.toml, in Helix's
+// format: the same keys mean the same things, and a Helix config's
+// [editor] section can be dropped in as it is.
+package config
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+
+	"github.com/BurntSushi/toml"
+)
+
+// DefaultTheme is the theme when the config names none.
+const DefaultTheme = "catppuccin_mocha"
+
+// Config is the whole file. Keys Kobza doesn't know are ignored, so a
+// config written for Helix loads.
+type Config struct {
+	Theme  string `toml:"theme"`
+	Editor Editor `toml:"editor"`
+}
+
+// Editor is the [editor] table.
+type Editor struct {
+	// lines of context kept around the cursor; Helix's default is 5
+	Scrolloff int `toml:"scrolloff"`
+	// curly underlines for diagnostics, solid ones when off
+	Undercurl bool `toml:"undercurl"`
+	// read for Helix compatibility; used once completion exists
+	AutoCompletion       bool `toml:"auto-completion"`
+	CompletionTriggerLen int  `toml:"completion-trigger-len"`
+	// bool, or { focus-lost = true, after-delay = { enable = true, timeout = 3000 } }
+	AutoSaveRaw any `toml:"auto-save"`
+	LSP         LSP `toml:"lsp"`
+}
+
+// LSP is the [editor.lsp] table.
+type LSP struct {
+	DisplayInlayHints bool `toml:"display-inlay-hints"`
+}
+
+// AutoSave says when buffers are saved without asking.
+type AutoSave struct {
+	FocusLost bool
+	// zero: not after a delay; else milliseconds of quiet after an edit
+	DelayMs int
+}
+
+// AutoSave reads the auto-save setting in either of Helix's forms.
+func (e Editor) AutoSave() AutoSave {
+	switch v := e.AutoSaveRaw.(type) {
+	case bool:
+		return AutoSave{FocusLost: v}
+	case map[string]any:
+		var out AutoSave
+		out.FocusLost, _ = v["focus-lost"].(bool)
+		if d, ok := v["after-delay"].(map[string]any); ok {
+			if on, _ := d["enable"].(bool); on {
+				out.DelayMs = 3000 // Helix's default
+				if ms, ok := d["timeout"].(int64); ok && ms > 0 {
+					out.DelayMs = int(ms)
+				}
+			}
+		}
+		return out
+	}
+	return AutoSave{}
+}
+
+// Default is what a missing config means.
+func Default() Config {
+	return Config{
+		Theme:  DefaultTheme,
+		Editor: Editor{Scrolloff: 5, AutoCompletion: true, CompletionTriggerLen: 2},
+	}
+}
+
+// Path is where the config lives: $XDG_CONFIG_HOME/kobza/config.toml,
+// else ~/.config/kobza/config.toml.
+func Path() string {
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		dir = filepath.Join(home, ".config")
+	}
+	return filepath.Join(dir, "kobza", "config.toml")
+}
+
+// Load reads the config at path over the defaults. A missing file is not
+// an error; a broken one gives the defaults and the error to show.
+func Load(path string) (Config, error) {
+	cfg := Default()
+	if path == "" {
+		return cfg, nil
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return cfg, nil
+	}
+	if err != nil {
+		return Default(), err
+	}
+	if _, err := toml.Decode(string(data), &cfg); err != nil {
+		return Default(), err
+	}
+	if cfg.Theme == "" {
+		cfg.Theme = DefaultTheme
+	}
+	return cfg, nil
+}
