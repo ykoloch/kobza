@@ -36,6 +36,8 @@ type App struct {
 	hist  history.History
 	regs  register.Registers
 	lsp   lspState
+	// the documentation popup, closed by the next key
+	hoverLines []string
 	// the last search, for n and N
 	searchRe *regexp.Regexp
 	// every open buffer; cur is the live one (see doc), prev the one before
@@ -129,11 +131,7 @@ func (a *App) Run() {
 		if a.mode == mode.Normal {
 			st.Scope = a.breadcrumb()
 		}
-		if st.Message == "" {
-			if m, ok := a.diagnosticAtCursor(); ok {
-				st.Message, st.IsError = m.text, m.err
-			}
-		}
+		st.Hover = a.hoverLines
 		if a.pending == ' ' {
 			st.Info = a.spaceMenu()
 		}

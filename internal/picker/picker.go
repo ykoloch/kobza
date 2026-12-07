@@ -44,6 +44,8 @@ type Picker struct {
 
 	previewOf string // the path preview was read for
 	preview   Preview
+	// for a list of places: the preview of an item; nil for no preview
+	previewFn func(item string) Preview
 }
 
 // New opens a picker over items with an empty query: everything matches,
@@ -62,8 +64,16 @@ func NewList(items []string) *Picker {
 	return p
 }
 
+// NewListPreview is NewList with a preview: fn makes the right box for
+// the selected item (a place in a file, say).
+func NewListPreview(items []string, fn func(item string) Preview) *Picker {
+	p := NewList(items)
+	p.previewFn = fn
+	return p
+}
+
 // HasPreview reports whether the picker shows a preview of its selection.
-func (p *Picker) HasPreview() bool { return !p.list }
+func (p *Picker) HasPreview() bool { return !p.list || p.previewFn != nil }
 
 // Query is what has been typed.
 func (p *Picker) Query() string { return p.query }
@@ -148,6 +158,9 @@ type Preview struct {
 	// offset in it where each line starts; the zero Spans for none
 	Spans  highlight.Spans
 	Starts []int
+	// the line to show in the middle and mark, in a preview of a place
+	Mark   int
+	Marked bool
 }
 
 // Preview reads the selected file's head, once per selection.
@@ -158,7 +171,11 @@ func (p *Picker) Preview() Preview {
 	}
 	if path != p.previewOf {
 		p.previewOf = path
-		p.preview = readPreview(filepath.Join(p.Root, path))
+		if p.previewFn != nil {
+			p.preview = p.previewFn(path)
+		} else {
+			p.preview = readPreview(filepath.Join(p.Root, path))
+		}
 	}
 	return p.preview
 }
@@ -195,6 +212,23 @@ func readPreview(path string) Preview {
 	case bytes.IndexByte(data, 0) >= 0:
 		return Preview{Note: "<binary file>"}
 	}
+	return previewText(path, data)
+}
+
+// TextPreview is the preview of a place: the text, with line (from 0)
+// shown in the middle and marked.
+func TextPreview(path string, data []byte, line int) Preview {
+	data = data[:min(len(data), 1<<20)]
+	if len(data) == 0 {
+		return Preview{Note: "<empty file>"}
+	}
+	pv := previewText(path, data)
+	pv.Mark, pv.Marked = line, true
+	return pv
+}
+
+// previewText cuts text into lines and highlights it by the path's language.
+func previewText(path string, data []byte) Preview {
 	lines := strings.Split(string(data), "\n")
 	starts := make([]int, len(lines))
 	for i, l := range lines {

@@ -193,11 +193,24 @@ func drawPreview(scr tcell.Screen, u *ui, pv picker.Preview, box rect) {
 		setStringN(scr, in.x+1, in.y, pv.Note, in.w-1, u.inactive)
 		return
 	}
-	for i, line := range pv.Lines {
-		if i >= in.h {
+	// a place is shown with its line in the middle
+	first := 0
+	if pv.Marked {
+		first = max(pv.Mark-in.h/2, 0)
+	}
+	for n := first; n < len(pv.Lines); n++ {
+		line, i, y := pv.Lines[n], n, in.y+n-first
+		if y >= in.y+in.h {
 			break
 		}
-		style := text
+		style, base := text, u.base
+		if pv.Marked && n == pv.Mark {
+			base = u.cursorline
+			style = base.Tcell()
+			for x := in.x; x < in.x+in.w; x++ {
+				scr.SetContent(x, y, ' ', nil, style)
+			}
+		}
 		if pv.Dir && picker.IsDir(line) {
 			style = u.directory
 		}
@@ -210,9 +223,9 @@ func drawPreview(scr tcell.Screen, u *ui, pv picker.Preview, box rect) {
 			if r != '\t' {
 				st := style
 				if i < len(pv.Starts) {
-					st = u.base.Patch(u.scope(pv.Spans.Scope(pv.Starts[i] + off))).Tcell()
+					st = base.Patch(u.scope(pv.Spans.Scope(pv.Starts[i] + off))).Tcell()
 				}
-				scr.SetContent(in.x+1+x, in.y+i, r, nil, st)
+				scr.SetContent(in.x+1+x, y, r, nil, st)
 			}
 			x = end
 		}

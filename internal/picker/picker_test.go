@@ -153,3 +153,27 @@ func TestPreviewHighlights(t *testing.T) {
 	p.Move(1)
 	require.Equal(t, 0, p.Preview().Spans.Len())
 }
+
+// A place's preview carries the marked line, and a list with a preview
+// function asks it for the selected item only.
+func TestTextPreviewAndListPreview(t *testing.T) {
+	pv := TextPreview("a.go", []byte("package p\n\nfunc f() {}\n"), 2)
+	require.True(t, pv.Marked)
+	require.Equal(t, 2, pv.Mark)
+	require.Equal(t, "func f() {}", pv.Lines[2])
+	require.NotEmpty(t, pv.Spans.Scope(pv.Starts[2]), "highlighted")
+	require.Equal(t, "<empty file>", TextPreview("a.go", nil, 0).Note)
+
+	var asked []string
+	p := NewListPreview([]string{"x", "y"}, func(item string) Preview {
+		asked = append(asked, item)
+		return Preview{Lines: []string{item}}
+	})
+	require.True(t, p.HasPreview())
+	require.Equal(t, []string{"x"}, p.Preview().Lines)
+	p.Preview()
+	require.Equal(t, []string{"x"}, asked, "cached")
+	p.Move(1)
+	require.Equal(t, []string{"y"}, p.Preview().Lines)
+	require.False(t, NewList([]string{"z"}).HasPreview())
+}

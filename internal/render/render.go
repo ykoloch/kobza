@@ -100,7 +100,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 	// the screen column where text starts with an empty separator
 	textLeft := left + signWidth + numLinesWidth + 1
 
-	row := 0
+	row, cursorY := 0, 0
 	for n, line := range buf.Lines(top) {
 		y := n - top
 		if y >= height {
@@ -112,6 +112,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 		// and a band across the text area up to the right edge
 		gutterStyle, lineBase := u.linenr, u.base
 		if n == cursorLineNumber {
+			cursorY = y
 			gutterStyle, lineBase = u.linenrSel, u.cursorline
 			for x := left; x < textLeft; x++ {
 				scr.SetContent(x, y, ' ', nil, gutterStyle)
@@ -122,7 +123,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 		}
 
 		if sev, ok := st.Signs[n]; ok {
-			scr.SetContent(left, y, '●', nil, u.sign(sev, gutterStyle))
+			scr.SetContent(left, y, signGlyph(sev), nil, u.sign(sev, gutterStyle))
 		}
 
 		// draw lines numbers
@@ -154,6 +155,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 		// after the text still shows the cursor or the selection
 		scr.SetContent(x+textLeft, y, ' ', nil, cellStyle(lineStart+len(line), cells, lineBase, &u))
 	}
+	drawDiagnostics(scr, &u, st, cursor, width, height)
 	if row < height {
 		scr.SetContent(left+signWidth, row, '~', nil, u.linenr)
 	}
@@ -163,6 +165,9 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 	col := utf8.RuneCount(buf.Slice(cursor-lineOff, cursor)) + 1
 	drawStatusline(scr, &u, height, st, m, fmt.Sprintf("%d:%d", cursorLineNumber+1, col))
 	drawCommandLine(scr, &u, height+1, st, m)
+	if len(st.Hover) > 0 {
+		drawHover(scr, &u, st.Hover, cursorY, left+signWidth+numLinesWidth, width, height)
+	}
 	if st.Picker != nil {
 		drawPicker(scr, &u, st.Picker, height)
 	}
@@ -179,4 +184,10 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 func TextHeight(scr tcell.Screen) int {
 	_, height := scr.Size()
 	return max(0, height-footerHeight)
+}
+
+// signGlyph is the gutter mark of a severity: a dot for an error, a
+// triangle for a warning, a diamond for info, a ring for a hint.
+func signGlyph(sev int) rune {
+	return [...]rune{'●', '●', '▲', '◆', '○'}[min(max(sev, 0), 4)]
 }

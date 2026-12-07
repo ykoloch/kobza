@@ -34,7 +34,7 @@ type command struct {
 }
 
 // prefixes are the first keys of two-key bindings, by the name keys uses.
-var prefixes = map[rune]string{'g': "g", ' ': "space", 'm': "m"}
+var prefixes = map[rune]string{'g': "g", ' ': "space", 'm': "m", ']': "]", '[': "["}
 
 // keyName is a key as the keys field spells it: "h", "A-d", "space".
 func keyName(key rune, alt bool) string {
@@ -267,6 +267,10 @@ func init() {
 		{name: "search_prev", doc: "Go to the previous search match", keys: "N", run: func(a *App, _ int) { a.searchNext(false) }},
 		{name: "search_selection", doc: "Search for the selection", keys: "*", run: func(a *App, _ int) { a.searchSelection() }},
 		{name: "global_search", doc: "Search the project", keys: "space /", run: func(a *App, _ int) { a.globalSearch() }},
+		{name: "next_diag_prefix", keys: "]", prefix: true, run: func(a *App, _ int) { a.pending = ']' }},
+		{name: "prev_diag_prefix", keys: "[", prefix: true, run: func(a *App, _ int) { a.pending = '[' }},
+		{name: "goto_next_diag", doc: "Go to the next diagnostic", keys: "] d", run: func(a *App, _ int) { a.gotoDiagnostic(true) }},
+		{name: "goto_prev_diag", doc: "Go to the previous diagnostic", keys: "[ d", run: func(a *App, _ int) { a.gotoDiagnostic(false) }},
 		{name: "goto_next_buffer", doc: "Go to the next buffer", keys: "g n", run: func(a *App, n int) { a.cycle(n) }},
 		{name: "goto_previous_buffer", doc: "Go to the previous buffer", keys: "g p", run: func(a *App, n int) { a.cycle(-n) }},
 		{name: "goto_last_accessed_file", doc: "Go to the last accessed buffer", keys: "g a", run: func(a *App, _ int) { a.switchTo(a.prev) }},

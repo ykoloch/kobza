@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,9 @@ import (
 	"sync"
 	"time"
 )
+
+// ErrStarting is what a request gets before the handshake is done.
+var ErrStarting = errors.New("the language server is still starting")
 
 // Client is one language server: a process, a connection to it, and the
 // documents it was told about. Methods are called from the UI goroutine;
@@ -200,7 +204,7 @@ func (c *Client) Goto(kind Kind, path string, pos Position, done func([]Location
 	c.mu.Unlock()
 	switch {
 	case !ready:
-		done(nil, fmt.Errorf("the language server is still starting"))
+		done(nil, ErrStarting)
 		return
 	case !ok:
 		done(nil, fmt.Errorf("the language server can't do %s", kind))
@@ -231,7 +235,7 @@ func (c *Client) Hover(path string, pos Position, done func(string, error)) {
 	c.mu.Unlock()
 	switch {
 	case !ready:
-		done("", fmt.Errorf("the language server is still starting"))
+		done("", ErrStarting)
 		return
 	case !ok:
 		done("", fmt.Errorf("the language server has no hover"))
@@ -259,7 +263,7 @@ func (c *Client) request(method string, can func() bool, params any, decode func
 	c.mu.Unlock()
 	switch {
 	case !ready:
-		done(nil, fmt.Errorf("the language server is still starting"))
+		done(nil, ErrStarting)
 		return
 	case !ok:
 		done(nil, fmt.Errorf("the language server can't do that"))

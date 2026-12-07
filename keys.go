@@ -22,6 +22,7 @@ const maxCount = 100_000_000
 func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// a message lives until the next key
 	a.msg = message{}
+	a.hoverLines = nil
 
 	// an open picker takes every key, Esc included
 	if a.picker != nil {

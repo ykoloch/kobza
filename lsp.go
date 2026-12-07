@@ -178,8 +178,8 @@ func (a *App) gotoLSP(kind lsp.Kind) {
 	})
 }
 
-// hover shows the documentation of the symbol under the cursor in a
-// popup, one line per item; Esc closes it.
+// hover shows the documentation of the symbol under the cursor in a box
+// at the cursor; the next key closes it.
 func (a *App) hover() {
 	cl := a.lspClient()
 	if cl == nil {
@@ -192,8 +192,7 @@ func (a *App) hover() {
 		case s == "":
 			a.msg = message{text: "no hover information"}
 		default:
-			a.picker = picker.NewList(strings.Split(s, "\n"))
-			a.onPick = func(string) bool { return false }
+			a.hoverLines = markdownLines(s)
 		}
 	})
 }
@@ -201,26 +200,57 @@ func (a *App) hover() {
 // diagnosticsPicker lists the buffer's diagnostics, worst first.
 func (a *App) diagnosticsPicker() {
 	cl := a.lspClient()
-	ds := append([]lsp.Diagnostic(nil), a.lsp.diags[absPath(a.path)]...)
 	if cl == nil {
 		return
 	}
+	ds := append([]lsp.Diagnostic(nil), a.lsp.diags[absPath(a.path)]...)
 	if len(ds) == 0 {
 		a.msg = message{text: "no diagnostics"}
 		return
 	}
 	sort.SliceStable(ds, func(i, j int) bool { return ds[i].Severity < ds[j].Severity })
-	var items []string
-	byItem := map[string]lsp.Location{}
-	names := [...]string{"", "error", "warning", "info", "hint"}
+	var places []place
 	for _, d := range ds {
 		msg, _, _ := strings.Cut(d.Message, "\n")
-		item := fmt.Sprintf("%-7s %d:%d  %s", names[min(max(int(d.Severity), 1), 4)], d.Range.Start.Line+1, d.Range.Start.Character+1, msg)
-		items = append(items, item)
-		byItem[item] = lsp.Location{URI: lsp.URI(a.path), Range: d.Range}
+		places = append(places, place{
+			fmt.Sprintf("%-7s %d:%d  %s", severityName(d.Severity), d.Range.Start.Line+1, d.Range.Start.Character+1, msg),
+			lsp.Location{URI: lsp.URI(a.path), Range: d.Range},
+		})
 	}
-	a.picker = picker.NewList(items)
-	enc := cl.Encoding()
+	a.placePicker(cl.Encoding(), places)
+}
+
+func severityName(s lsp.Severity) string {
+	return [...]string{"", "error", "warning", "info", "hint"}[min(max(int(s), 1), 4)]
+}
+
+// place is a line of a picker of places: what to show, and where it goes.
+type place struct {
+	label string
+	loc   lsp.Location
+}
+
+// placePicker lists places in a picker with the file around the selected
+// one on the right; Enter goes there.
+func (a *App) placePicker(enc lsp.Encoding, places []place) {
+	byItem := map[string]lsp.Location{}
+	items := make([]string, 0, len(places))
+	for _, p := range places {
+		label := p.label
+		if _, dup := byItem[label]; dup {
+			label += fmt.Sprintf(":%d", p.loc.Range.Start.Character+1)
+		}
+		items = append(items, label)
+		byItem[label] = p.loc
+	}
+	a.picker = picker.NewListPreview(items, func(item string) picker.Preview {
+		l := byItem[item]
+		path, ok := lsp.Path(l.URI)
+		if !ok {
+			return picker.Preview{Note: "<not a file>"}
+		}
+		return picker.TextPreview(path, a.contentOf(path), l.Range.Start.Line)
+	})
 	a.onPick = func(item string) bool {
 		a.jumpTo(enc, byItem[item])
 		return false
@@ -231,30 +261,15 @@ func (a *App) diagnosticsPicker() {
 func (a *App) pickLocation(enc lsp.Encoding, locs []lsp.Location) {
 	cwd, _ := os.Getwd()
 	home, _ := os.UserHomeDir()
-	files := map[string][]byte{}
-	var items []string
-	byItem := map[string]lsp.Location{}
+	var places []place
 	for _, l := range locs {
 		path, ok := lsp.Path(l.URI)
 		if !ok {
 			continue
 		}
-		content, seen := files[path]
-		if !seen {
-			content = a.contentOf(path)
-			files[path] = content
-		}
-		off := offsetIn(content, l.Range.Start, enc)
-		line := lineAt(content, off)
-		item := fmt.Sprintf("%s:%d:%d  %s", displayPath(path, cwd, home), l.Range.Start.Line+1, off-lineStart(content, off)+1, strings.TrimSpace(line))
-		items = append(items, item)
-		byItem[item] = l
+		places = append(places, place{fmt.Sprintf("%s:%d", displayPath(path, cwd, home), l.Range.Start.Line+1), l})
 	}
-	a.picker = picker.NewList(items)
-	a.onPick = func(item string) bool {
-		a.jumpTo(enc, byItem[item])
-		return false
-	}
+	a.placePicker(enc, places)
 }
 
 // contentOf is the text of the file at path, from the buffer if it is the
@@ -315,4 +330,23 @@ func lineAt(content []byte, off int) string {
 		end = start + i
 	}
 	return string(content[start:end])
+}
+
+// markdownLines is hover text as plain lines: code fences are dropped,
+// their code kept, and bold, inline code and headings lose their marks.
+func markdownLines(md string) []string {
+	var out []string
+	for _, l := range strings.Split(md, "\n") {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "```") {
+			continue
+		}
+		l = strings.TrimLeft(l, "# ")
+		if t != "" && strings.HasPrefix(t, "#") {
+			l = strings.TrimLeft(t, "# ")
+		}
+		l = strings.NewReplacer("**", "", "`", "", "\\_", "_", "&nbsp;", " ").Replace(l)
+		out = append(out, strings.TrimRight(l, " "))
+	}
+	return out
 }

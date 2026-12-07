@@ -120,3 +120,29 @@ func TestApplyEdits(t *testing.T) {
 	typeKeys(a, "u")
 	require.Equal(t, "foo foo", a.buf.String(), "one undo step")
 }
+
+func TestMarkdownLines(t *testing.T) {
+	got := markdownLines("```go\nfunc f() int\n```\n\n**f** returns `1`\n## Title\n")
+	require.Equal(t, []string{"func f() int", "", "f returns 1", "Title", ""}, got)
+}
+
+// ]d goes to the next diagnostic and selects it, [d to the one before,
+// both wrapping round.
+func TestGotoDiagnostic(t *testing.T) {
+	a := &App{buf: text.New([]byte("aaa\nbbb\nccc\n")), path: "x.go"}
+	a.lsp.client = lsp.NewTestClient()
+	a.lsp.diags = map[string][]lsp.Diagnostic{absPath("x.go"): {
+		{Range: lsp.Range{Start: lsp.Position{Line: 1}, End: lsp.Position{Line: 1, Character: 2}}, Severity: 1},
+		{Range: lsp.Range{Start: lsp.Position{Line: 2}, End: lsp.Position{Line: 2, Character: 1}}, Severity: 2},
+	}}
+	typeKeys(a, "]d")
+	require.Equal(t, text.Range{Anchor: 4, Head: 6}, a.sel.Primary())
+	typeKeys(a, "]d")
+	require.Equal(t, 8, a.sel.Primary().Anchor)
+	typeKeys(a, "]d")
+	require.Equal(t, 4, a.sel.Primary().Anchor, "wrapped")
+	typeKeys(a, "[d")
+	require.Equal(t, 8, a.sel.Primary().Anchor, "back, wrapped")
+	typeKeys(a, "[d")
+	require.Equal(t, 4, a.sel.Primary().Anchor)
+}

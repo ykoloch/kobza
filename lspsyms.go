@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,7 +11,6 @@ import (
 
 	"github.com/ykoloch/kobza/internal/lsp"
 	"github.com/ykoloch/kobza/internal/mode"
-	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
 )
@@ -30,6 +30,9 @@ func (a *App) refreshSymbols() {
 	s.symWaiting = true
 	cl.DocumentSymbols(a.path, func(syms []lsp.Symbol, err error) {
 		s.symWaiting = false
+		if errors.Is(err, lsp.ErrStarting) {
+			return // asked too early: the next frame asks again
+		}
 		if err == nil && s.buf == buf {
 			s.symbols = syms
 		}
@@ -73,7 +76,7 @@ func (a *App) diagSpans() []render.Diag {
 	out := make([]render.Diag, 0, len(ds))
 	for _, d := range ds {
 		start, end := offsetIn(src, d.Range.Start, enc), offsetIn(src, d.Range.End, enc)
-		out = append(out, render.Diag{Start: start, End: max(end, start+1), Severity: max(int(d.Severity), 1)})
+		out = append(out, render.Diag{Start: start, End: max(end, start+1), Severity: max(int(d.Severity), 1), Message: d.Message})
 	}
 	return out
 }
@@ -144,26 +147,20 @@ func (a *App) showSymbols(enc lsp.Encoding, syms []lsp.Symbol, depths []int) {
 	}
 	cwd, _ := os.Getwd()
 	home, _ := os.UserHomeDir()
-	byItem := map[string]lsp.Location{}
-	items := make([]string, len(syms))
+	places := make([]place, len(syms))
 	for i, s := range syms {
 		indent := ""
 		if depths != nil {
 			indent = strings.Repeat("  ", depths[i])
 		}
-		item := fmt.Sprintf("%s%-12s %s", indent, kindName(s.Kind), s.Name)
+		label := fmt.Sprintf("%s%-12s %s", indent, kindName(s.Kind), s.Name)
 		if depths == nil {
 			path, _ := lsp.Path(s.URI)
-			item += fmt.Sprintf("  %s:%d", displayPath(path, cwd, home), s.Range.Start.Line+1)
+			label += fmt.Sprintf("  %s:%d", displayPath(path, cwd, home), s.Range.Start.Line+1)
 		}
-		items[i] = item
-		byItem[item] = lsp.Location{URI: s.URI, Range: s.Range}
+		places[i] = place{label, lsp.Location{URI: s.URI, Range: s.Range}}
 	}
-	a.picker = picker.NewList(items)
-	a.onPick = func(item string) bool {
-		a.jumpTo(enc, byItem[item])
-		return false
-	}
+	a.placePicker(enc, places)
 }
 
 // workspaceDiagnostics lists every diagnostic the servers published,
@@ -198,21 +195,15 @@ func (a *App) workspaceDiagnostics() {
 	})
 	cwd, _ := os.Getwd()
 	home, _ := os.UserHomeDir()
-	names := [...]string{"", "error", "warning", "info", "hint"}
-	byItem := map[string]lsp.Location{}
-	items := make([]string, len(all))
+	places := make([]place, len(all))
 	for i, e := range all {
 		msg, _, _ := strings.Cut(e.d.Message, "\n")
-		items[i] = fmt.Sprintf("%-7s %s:%d:%d  %s", names[min(max(int(e.d.Severity), 1), 4)],
-			displayPath(e.path, cwd, home), e.d.Range.Start.Line+1, e.d.Range.Start.Character+1, msg)
-		byItem[items[i]] = lsp.Location{URI: lsp.URI(e.path), Range: e.d.Range}
+		places[i] = place{
+			fmt.Sprintf("%-7s %s:%d  %s", severityName(e.d.Severity), displayPath(e.path, cwd, home), e.d.Range.Start.Line+1, msg),
+			lsp.Location{URI: lsp.URI(e.path), Range: e.d.Range},
+		}
 	}
-	enc := cl.Encoding()
-	a.picker = picker.NewList(items)
-	a.onPick = func(item string) bool {
-		a.jumpTo(enc, byItem[item])
-		return false
-	}
+	a.placePicker(cl.Encoding(), places)
 }
 
 // wordAtCursor is the identifier under the primary cursor.
@@ -324,4 +315,33 @@ func (a *App) applyEdits(enc lsp.Encoding, edits map[string][]lsp.TextEdit) {
 	}
 	a.switchTo(home)
 	a.msg = message{text: fmt.Sprintf("%d edits in %d files", n, files)}
+}
+
+// gotoDiagnostic selects the next diagnostic after the cursor, or the
+// last one before it, wrapping round.
+func (a *App) gotoDiagnostic(forward bool) {
+	spans := a.diagSpans()
+	if len(spans) == 0 {
+		a.msg = message{text: "no diagnostics"}
+		return
+	}
+	sort.Slice(spans, func(i, j int) bool { return spans[i].Start < spans[j].Start })
+	at := a.sel.Primary().Cursor(a.buf)
+	if !forward {
+		at = a.sel.Primary().From()
+	}
+	pick := spans[0]
+	if !forward {
+		pick = spans[len(spans)-1]
+	}
+	for i, d := range spans {
+		if forward && d.Start > at {
+			pick = d
+			break
+		}
+		if !forward && d.Start < at {
+			pick = spans[i]
+		}
+	}
+	a.sel = text.Single(text.Range{Anchor: pick.Start, Head: min(pick.End, a.buf.Len())})
 }

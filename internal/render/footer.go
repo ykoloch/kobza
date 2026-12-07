@@ -34,7 +34,9 @@ type Status struct {
 	// the diagnostics to underline, as byte ranges of the text
 	Diags []Diag
 	// the function or type the cursor is in, for the statusline
-	Scope   string
+	Scope string
+	// documentation to show in a box at the cursor, one entry per line
+	Hover   []string
 	Tabs    []Tab  // the open buffers; the bufferline shows when there are two
 	Cmdline string // typed after ':'; shown in command mode only
 	Prompt  string // the label before it; empty means ":"
@@ -117,6 +119,7 @@ func setString(scr tcell.Screen, x, y int, s string, style tcell.Style) int {
 type Diag struct {
 	Start, End int
 	Severity   int
+	Message    string
 }
 
 // diagScope is the theme scope of the worst diagnostic over byte off, ""
