@@ -92,6 +92,8 @@ type Editor struct {
 // LSP is the [editor.lsp] table.
 type LSP struct {
 	DisplayInlayHints bool `toml:"display-inlay-hints"`
+	// mark the other places the symbol under the cursor occurs
+	HighlightReferences bool `toml:"highlight-references"`
 }
 
 // AutoSave says when buffers are saved without asking.
@@ -126,7 +128,7 @@ func (e Editor) AutoSave() AutoSave {
 func Default() Config {
 	return Config{
 		Theme:  DefaultTheme,
-		Editor: Editor{Scrolloff: 5, AutoFormat: true, AutoCompletion: true, CompletionTriggerLen: 2},
+		Editor: Editor{Scrolloff: 5, AutoFormat: true, AutoCompletion: true, CompletionTriggerLen: 2, LSP: LSP{HighlightReferences: true}},
 	}
 }
 

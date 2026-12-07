@@ -228,3 +228,34 @@ func drawMenu(scr tcell.Screen, u *ui, c *Complete, cursorX, cursorY, width, hei
 		}
 	}
 }
+
+// drawSignature paints a one-line box with the signature just above the
+// cursor's row (below it on the first rows), the current parameter in the
+// text's own bold.
+func drawSignature(scr tcell.Screen, u *ui, sig *Signature, cursorY, left, width int) {
+	if left+8 >= width {
+		return
+	}
+	text := []rune(sig.Text)
+	w := min(len(text), width-left-6)
+	box := rect{left + 1, cursorY - 3, w + 4, 3}
+	if box.y < 0 {
+		box.y = cursorY + 1
+	}
+	popup := u.base.Patch(u.th.Get("ui.popup"))
+	fill(scr, box, popup.Tcell())
+	drawBox(scr, box, popup.Tcell(), "")
+	// the signature's runes map to byte offsets of Text
+	b := 0
+	for i, r := range text {
+		if i >= w {
+			break
+		}
+		st := popup.Tcell()
+		if b >= sig.Start && b < sig.End {
+			st = popup.Patch(u.scope("markup.bold")).Tcell().Bold(true).Underline(true)
+		}
+		scr.SetContent(box.x+2+i, box.y+1, r, nil, st)
+		b += len(string(r))
+	}
+}

@@ -259,30 +259,47 @@ func isWordByte(b byte) bool {
 }
 
 // rename reads a new name for the symbol under the cursor, the old one
-// there to edit, and has the server rename it everywhere.
+// there to edit, and has the server rename it everywhere. A server that
+// can say where a rename is possible is asked first.
 func (a *App) rename() {
 	cl := a.lspClient()
 	if cl == nil {
 		return
 	}
 	pos := a.cursorPosition(cl)
-	old := a.wordAtCursor()
-	a.openTextPrompt("rename:", func(name string) {
-		if name == "" || name == old {
+	buf := a.buf
+	cl.PrepareRename(a.path, pos, func(r *lsp.Range, placeholder string, supported bool, err error) {
+		if a.buf != buf {
 			return
 		}
-		cl.Rename(a.path, pos, name, func(edits map[string][]lsp.TextEdit, err error) {
-			switch {
-			case err != nil:
-				a.msg = message{text: err.Error(), err: true}
-			case len(edits) == 0:
-				a.msg = message{text: "nothing to rename", err: true}
-			default:
-				a.applyEdits(cl.Encoding(), edits)
+		old := a.wordAtCursor()
+		switch {
+		case err != nil || supported && r == nil:
+			a.msg = message{text: "can't rename here", err: true}
+			return
+		case placeholder != "":
+			old = placeholder
+		case r != nil:
+			src := a.buf.Bytes()
+			old = string(src[offsetIn(src, r.Start, cl.Encoding()):offsetIn(src, r.End, cl.Encoding())])
+		}
+		a.openTextPrompt("rename:", func(name string) {
+			if name == "" || name == old {
+				return
 			}
+			cl.Rename(a.path, pos, name, func(edits map[string][]lsp.TextEdit, err error) {
+				switch {
+				case err != nil:
+					a.msg = message{text: err.Error(), err: true}
+				case len(edits) == 0:
+					a.msg = message{text: "nothing to rename", err: true}
+				default:
+					a.applyEdits(cl.Encoding(), edits)
+				}
+			})
 		})
+		a.cmdline = old
 	})
-	a.cmdline = old
 }
 
 // byteEdit is an edit in bytes.

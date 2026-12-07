@@ -45,6 +45,11 @@ type Status struct {
 	Complete *Complete
 	// Menu is the language server's popup under the cursor in insert mode
 	Menu *Complete
+	// Signature is the signature of the call being typed, shown above the cursor
+	Signature *Signature
+	// Occurrences are byte ranges [start, end) to mark, the symbol under the
+	// cursor elsewhere in the text
+	Occurrences [][2]int
 	// Hints are inlay hints by the byte offset they sit before: dimmed text
 	// drawn inside the line that is not in the buffer
 	Hints map[int][]Hint
@@ -168,6 +173,13 @@ func (st Status) diagTagScopes(off int) (scopes [2]string) {
 		}
 	}
 	return scopes
+}
+
+// Signature is a function signature with the parameter being typed marked
+// by Start..End bytes of Text.
+type Signature struct {
+	Text       string
+	Start, End int
 }
 
 // Hint is an inlay hint: text shown in the code, with its padding.

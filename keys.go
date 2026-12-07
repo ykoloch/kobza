@@ -48,6 +48,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		// back out of the text) and leaves insert in the same press
 		a.cancelCompletion()
 		a.dropCompletion(true)
+		a.sig = nil
 		a.mode = mode.Normal
 		a.count = 0
 		a.pending = 0
@@ -128,6 +129,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 				a.insertAtCursors(string(ev.Rune()))
 			}
 			a.completionTyped(ev.Rune())
+			a.signatureTyped(ev.Rune())
 		case tcell.KeyEnter:
 			a.lc = nil
 			st := a.indentStyle()

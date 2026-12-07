@@ -158,7 +158,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 				cursorX = c.X + shift
 			}
 			tags := st.diagTagScopes(off)
-			style := cellStyle(off, cells, lineBase.Patch(u.scope(st.Spans.Scope(off))).Patch(u.scope(st.diagScope(off))).Patch(u.scope(tags[0])).Patch(u.scope(tags[1])), &u)
+			style := cellStyle(off, cells, lineBase.Patch(u.scope(st.Spans.Scope(off))).Patch(u.scope(st.occurrenceScope(off))).Patch(u.scope(st.diagScope(off))).Patch(u.scope(tags[0])).Patch(u.scope(tags[1])), &u)
 			if c.Rune == '\t' {
 				// a tab is layout, not a glyph: spaces across its whole span
 				for cx := c.X; cx < c.End; cx++ {
@@ -201,6 +201,9 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 	col := utf8.RuneCount(buf.Slice(cursor-lineOff, cursor)) + 1
 	drawStatusline(scr, &u, height, st, m, fmt.Sprintf("%d:%d", cursorLineNumber+1, col))
 	drawCommandLine(scr, &u, height+1, st, m)
+	if st.Signature != nil {
+		drawSignature(scr, &u, st.Signature, cursorY, left+signWidth+numLinesWidth, width)
+	}
 	if len(st.Hover) > 0 {
 		drawHover(scr, &u, st.Hover, st.HoverTop, cursorY, left+signWidth+numLinesWidth, width, height)
 	}
@@ -281,4 +284,15 @@ func drawHint(scr tcell.Screen, u *ui, h Hint, x, y, width int, line theme.Style
 		n++
 	}
 	return n
+}
+
+// occurrenceScope is the theme scope that marks off if it is one of the
+// symbol's other places.
+func (st Status) occurrenceScope(off int) string {
+	for _, o := range st.Occurrences {
+		if off >= o[0] && off < o[1] {
+			return "ui.highlight"
+		}
+	}
+	return ""
 }

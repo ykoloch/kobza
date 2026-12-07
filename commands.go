@@ -300,6 +300,7 @@ func init() {
 		{name: "goto_type_definition", doc: "Go to the type definition", keys: "g y", run: func(a *App, _ int) { a.gotoLSP(lsp.TypeDefinition) }},
 		{name: "goto_implementation", doc: "Go to the implementation", keys: "g i", run: func(a *App, _ int) { a.gotoLSP(lsp.Implementation) }},
 		{name: "goto_reference", doc: "Go to the references", keys: "g r", run: func(a *App, _ int) { a.gotoLSP(lsp.References) }},
+		{name: "code_action", doc: "Perform a code action", keys: "space a", run: func(a *App, _ int) { a.codeActions() }},
 		{name: "rename_symbol", doc: "Rename the symbol under the cursor", keys: "space r", run: func(a *App, _ int) { a.rename() }},
 		{name: "symbol_picker", doc: "List the file's symbols", keys: "space s", run: func(a *App, _ int) { a.symbolPicker() }},
 		{name: "workspace_symbol_picker", doc: "Search the project's symbols", keys: "space S", run: func(a *App, _ int) { a.workspaceSymbolPicker() }},

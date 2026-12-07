@@ -59,6 +59,7 @@ func (a *App) clientFor(name string) *lsp.Client {
 		cl, _ = lsp.StartWith(argv, a.root(), a.post, lsp.SettingsFor(name, a.cfg.Editor.LSP.DisplayInlayHints))
 	}
 	if cl != nil {
+		cl.OnApplyEdit = func(edits map[string][]lsp.TextEdit) { a.applyEdits(cl.Encoding(), edits) }
 		cl.OnDiagnostics = func(path string, ds []lsp.Diagnostic) {
 			a.lsp.diags[absPath(path)] = ds
 		}

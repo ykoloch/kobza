@@ -18,6 +18,7 @@ import (
 	"github.com/ykoloch/kobza/internal/highlight"
 	"github.com/ykoloch/kobza/internal/history"
 	"github.com/ykoloch/kobza/internal/lang"
+	"github.com/ykoloch/kobza/internal/lsp"
 	"github.com/ykoloch/kobza/internal/markdown"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/motion"
@@ -63,6 +64,8 @@ type App struct {
 	jumpWatched  map[*text.Buffer]bool
 	projectRoot  string // a folder given on the command line
 	inlay        inlayState
+	occ          occurrenceState
+	sig          *lsp.Signature
 	objStack     []objSel // what A-o grew the selection from
 	surOld       rune
 	counted      bool
@@ -175,6 +178,7 @@ func (a *App) Run() {
 		a.refreshHighlight()
 		a.syncLSP()
 		a.refreshHints()
+		a.refreshOccurrences()
 		a.refreshSymbols()
 		// read every frame: a checkout in another pane shows on the next key
 		st := render.Status{
@@ -208,6 +212,8 @@ func (a *App) Run() {
 		}
 		st.Folds = &a.folds
 		st.Hints = a.hintsView()
+		st.Signature = a.signatureView()
+		st.Occurrences = a.occ.spans
 		render.Draw(a.scr, a.buf, a.top, a.sel, a.mode, a.theme, st)
 		a.scr.Show()
 

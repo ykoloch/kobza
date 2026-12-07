@@ -25,6 +25,9 @@ type Client struct {
 	// OnDiagnostics is called, on the UI goroutine, when the server
 	// publishes a file's diagnostics (an empty list clears them).
 	OnDiagnostics func(path string, ds []Diagnostic)
+	// OnApplyEdit is called, on the UI goroutine, when the server asks the
+	// editor to make edits (after a code action's command).
+	OnApplyEdit func(edits map[string][]TextEdit)
 
 	mu       sync.Mutex
 	ready    bool
@@ -36,7 +39,10 @@ type Client struct {
 	caps     struct {
 		Hover, Definition, References, Declaration, TypeDefinition, Implementation bool
 		DocumentSymbol, WorkspaceSymbol, Rename, Formatting, Completion, InlayHint bool
+		SignatureHelp, CodeAction, DocumentHighlight                               bool
 	}
+	sigTriggers   []string
+	prepareRename bool
 }
 
 // Start runs the server and begins the handshake; it doesn't wait for it:
@@ -85,14 +91,25 @@ func StartWith(argv []string, root string, post func(func()), set Settings) (*Cl
 				"implementation":     map[string]any{"linkSupport": true},
 				"references":         map[string]any{},
 				"documentSymbol":     map[string]any{"hierarchicalDocumentSymbolSupport": true},
-				"rename":             map[string]any{},
+				"rename":             map[string]any{"prepareSupport": true},
 				"formatting":         map[string]any{},
 				"inlayHint":          map[string]any{},
+				"signatureHelp": map[string]any{"signatureInformation": map[string]any{
+					"documentationFormat": []string{"plaintext"}, "activeParameterSupport": true,
+					"parameterInformation": map[string]any{"labelOffsetSupport": false},
+				}},
+				"documentHighlight": map[string]any{},
+				"codeAction": map[string]any{
+					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{
+						"valueSet": []string{"quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports"},
+					}},
+					"resolveSupport": map[string]any{"properties": []string{"edit"}},
+				},
 				"completion": map[string]any{"completionItem": map[string]any{
 					"snippetSupport": false, "documentationFormat": []string{"plaintext"},
 				}},
 			},
-			"workspace": map[string]any{"workspaceFolders": true, "configuration": true},
+			"workspace": map[string]any{"workspaceFolders": true, "configuration": true, "applyEdit": true, "workspaceEdit": map[string]any{"documentChanges": true}},
 		},
 	}, func(raw json.RawMessage, err error) { c.post(func() { c.initialized(raw, err) }) })
 	return c, nil
@@ -131,6 +148,20 @@ func (c *Client) initialized(raw json.RawMessage, err error) {
 	c.caps.Formatting = on("documentFormattingProvider")
 	c.caps.Completion = on("completionProvider")
 	c.caps.InlayHint = on("inlayHintProvider")
+	c.caps.SignatureHelp = on("signatureHelpProvider")
+	c.caps.CodeAction = on("codeActionProvider")
+	c.caps.DocumentHighlight = on("documentHighlightProvider")
+	var rp struct {
+		Prepare bool `json:"prepareProvider"`
+	}
+	_ = json.Unmarshal(res.Capabilities["renameProvider"], &rp)
+	c.prepareRename = rp.Prepare
+	var sp struct {
+		Triggers  []string `json:"triggerCharacters"`
+		Retrigger []string `json:"retriggerCharacters"`
+	}
+	_ = json.Unmarshal(res.Capabilities["signatureHelpProvider"], &sp)
+	c.sigTriggers = append(sp.Triggers, sp.Retrigger...)
 	var cp struct {
 		Triggers []string `json:"triggerCharacters"`
 	}
@@ -429,6 +460,19 @@ func (h *handler) Request(method string, params json.RawMessage) (any, error) {
 			out[i] = (*Client)(h).settings.Sections[it.Section]
 		}
 		return out, nil
+	case "workspace/applyEdit":
+		var p struct {
+			Edit json.RawMessage `json:"edit"`
+		}
+		_ = json.Unmarshal(params, &p)
+		c := (*Client)(h)
+		edits := workspaceEdit(p.Edit)
+		c.post(func() {
+			if c.OnApplyEdit != nil {
+				c.OnApplyEdit(edits)
+			}
+		})
+		return map[string]bool{"applied": c.OnApplyEdit != nil}, nil
 	case "client/registerCapability", "client/unregisterCapability",
 		"window/workDoneProgress/create", "window/showMessageRequest", "workspace/diagnostic/refresh":
 		return nil, nil

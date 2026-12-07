@@ -116,4 +116,40 @@ func TestGopls(t *testing.T) {
 	cl.Rename(file, Position{Line: 2, Character: 5}, "h", func(e map[string][]TextEdit, err error) { require.NoError(t, err); edits, done = e, true })
 	pump(t, posted, func() bool { return done })
 	require.Len(t, edits[URI(file)], 2)
+
+	// signature help inside "f(" asks for f's parameters
+	sigFile := filepath.Join(root, "s.go")
+	sigSrc := "package p\n\nfunc h(a int, b string) {}\n\nfunc k() { h(1, ) }\n"
+	require.NoError(t, os.WriteFile(sigFile, []byte(sigSrc), 0o644))
+	cl.Open(sigFile, "go", []byte(sigSrc))
+	require.True(t, cl.CanSignatureHelp())
+	var sig *Signature
+	done = false
+	cl.SignatureHelp(sigFile, Position{Line: 4, Character: 16}, func(s *Signature, err error) { require.NoError(t, err); sig, done = s, true })
+	pump(t, posted, func() bool { return done })
+	require.NotNil(t, sig)
+	require.Contains(t, sig.Label, "h(a int, b string)")
+	require.Equal(t, "b string", sig.Label[sig.Start:sig.End])
+
+	// the other places of f: its definition and its call
+	var hl []Highlight
+	done = false
+	cl.DocumentHighlight(file, Position{Line: 2, Character: 5}, func(h []Highlight, err error) { require.NoError(t, err); hl, done = h, true })
+	pump(t, posted, func() bool { return done })
+	require.Len(t, hl, 2)
+
+	// the name that can be renamed, and code actions on the unused var
+	var ph string
+	var supported bool
+	done = false
+	cl.PrepareRename(file, Position{Line: 2, Character: 5}, func(r *Range, p string, ok bool, err error) { ph, supported, done = p, ok, true })
+	pump(t, posted, func() bool { return done })
+	require.True(t, supported)
+	_ = ph
+
+	var acts []CodeAction
+	done = false
+	cl.CodeActions(file, Range{Start: Position{Line: 4, Character: 0}, End: Position{Line: 4, Character: 30}}, diags, func(a []CodeAction, err error) { require.NoError(t, err); acts, done = a, true })
+	pump(t, posted, func() bool { return done })
+	require.NotEmpty(t, acts)
 }
