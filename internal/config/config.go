@@ -54,6 +54,13 @@ func (c Config) AutoFormat(name string) bool {
 	return c.Editor.AutoFormat
 }
 
+// AutoPairs says whether brackets and quotes are typed in pairs: on unless
+// the config says false.
+func (c Config) AutoPairs() bool {
+	b, isBool := c.Editor.AutoPairsRaw.(bool)
+	return !isBool || b
+}
+
 // Formatter is the command line the config sets for a language, if any.
 func (c Config) Formatter(name string) ([]string, bool) {
 	if l, ok := c.Language(name); ok && l.Formatter.Command != "" {
@@ -71,6 +78,9 @@ type Editor struct {
 	// read for Helix compatibility; used once completion exists
 	AutoCompletion       bool `toml:"auto-completion"`
 	CompletionTriggerLen int  `toml:"completion-trigger-len"`
+	// bracket and quote pairs typed together; Helix's bool or table, only
+	// false turns it off here
+	AutoPairsRaw any `toml:"auto-pairs"`
 	// format when writing a file, through the language server or a
 	// formatter; Helix's default is on
 	AutoFormat bool `toml:"auto-format"`

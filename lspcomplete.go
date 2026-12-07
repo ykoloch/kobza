@@ -101,10 +101,16 @@ func (a *App) completionClient() *lsp.Client {
 // asked: an empty answer is then told.
 func (a *App) requestCompletion(cl *lsp.Client, trigger string, manual bool) {
 	a.lcReq++
-	id, ver := a.lcReq, a.buf.Version()
+	id := a.lcReq
 	enc := cl.Encoding()
+	// the line up to the cursor as it was asked about: the answer is still
+	// good if the user has only typed more word characters since
+	asked := a.sel.Primary().Head
+	line, lo := a.buf.LineOf(asked)
+	lineStart := asked - lo
+	before := append([]byte(nil), a.buf.Slice(lineStart, asked)...)
 	cl.Complete(a.path, a.cursorPosition(cl), trigger, func(items []lsp.CompletionItem, err error) {
-		if id != a.lcReq || ver != a.buf.Version() || a.mode != mode.Insert {
+		if id != a.lcReq || a.mode != mode.Insert || a.sel.Len() != 1 || !a.stillAt(line, before, asked) {
 			return
 		}
 		if err != nil {
@@ -132,6 +138,25 @@ func (a *App) requestCompletion(cl *lsp.Client, trigger string, manual bool) {
 			a.msg = message{text: "no completions"}
 		}
 	})
+}
+
+// stillAt reports whether the cursor is on the line, after the text it
+// was after, with only word characters typed since.
+func (a *App) stillAt(line int, before []byte, asked int) bool {
+	cur := a.sel.Primary().Head
+	l, lo := a.buf.LineOf(cur)
+	if l != line || cur < asked || lo < len(before) {
+		return false
+	}
+	if string(a.buf.Slice(cur-lo, cur-lo+len(before))) != string(before) {
+		return false
+	}
+	for _, r := range string(a.buf.Slice(asked, cur)) {
+		if !isWordRune(r) {
+			return false
+		}
+	}
+	return true
 }
 
 // refilterCompletion narrows the candidates to those the typed prefix

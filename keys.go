@@ -83,7 +83,12 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		}
 		switch ev.Key() {
 		case tcell.KeyRune:
-			a.insertAtCursors(string(ev.Rune()))
+			if a.cfg.AutoPairs() {
+				ch := ev.Rune()
+				a.editRanges(func(buf *text.Buffer, r text.Range) text.Range { return edit.TypePair(buf, r, ch) })
+			} else {
+				a.insertAtCursors(string(ev.Rune()))
+			}
 			a.completionTyped(ev.Rune())
 		case tcell.KeyEnter:
 			a.lc = nil
@@ -92,7 +97,11 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			a.insertAtCursors("\t")
 		// terminals send Backspace as ^H or as DEL
 		case tcell.KeyBackspace, tcell.KeyBackspace2:
-			a.editRanges(edit.Backspace)
+			if a.cfg.AutoPairs() {
+				a.editRanges(edit.BackspacePair)
+			} else {
+				a.editRanges(edit.Backspace)
+			}
 			a.completionBackspaced()
 		}
 		return false

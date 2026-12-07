@@ -685,3 +685,24 @@ func TestCommentKeys(t *testing.T) {
 	typeKeys(h, " c")
 	require.Equal(t, "<!-- <p> -->\n", h.buf.String())
 }
+
+// Brackets and quotes come in pairs in insert; Backspace between them
+// takes both; auto-pairs = false turns it off.
+func TestInsertAutoPairs(t *testing.T) {
+	a := newText("")
+	typeKeys(a, "i(")
+	require.Equal(t, "()", a.buf.String())
+	typeKeys(a, ")")
+	require.Equal(t, "()", a.buf.String())
+	require.Equal(t, 2, a.sel.Primary().Head)
+
+	b := newText("")
+	typeKeys(b, "i{")
+	key(b, tcell.KeyBackspace2)
+	require.Equal(t, "", b.buf.String())
+
+	c := newText("")
+	c.cfg.Editor.AutoPairsRaw = false
+	typeKeys(c, "i(")
+	require.Equal(t, "(", c.buf.String())
+}

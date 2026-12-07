@@ -89,7 +89,7 @@ func TestCompletionTypeKeepsChoice(t *testing.T) {
 	key(a, tcell.KeyTab)
 	chosen := a.lc.shown[0].item.Label
 	typeKeys(a, "(")
-	require.Equal(t, "fmt."+chosen+"(", a.buf.String())
+	require.Equal(t, "fmt."+chosen+"()", a.buf.String())
 	require.Nil(t, a.lc)
 }
 
@@ -111,4 +111,20 @@ func TestCompletionNotInNormalMode(t *testing.T) {
 	a.mode = mode.Normal
 	require.Nil(t, a.lcView())
 	_ = text.Range{}
+}
+
+// An answer that comes after more word characters were typed is still
+// good; one after other typing, or on another line, is not.
+func TestStillAt(t *testing.T) {
+	a := newText("x := s.Na")
+	a.sel = cursorAt(9)
+	before := []byte("x := s.")
+	require.True(t, a.stillAt(0, before, 7), "typed Na since")
+	a.sel = cursorAt(7)
+	require.True(t, a.stillAt(0, before, 7), "nothing typed")
+	a.sel = cursorAt(5)
+	require.False(t, a.stillAt(0, before, 7), "moved back")
+	b := newText("x := s.N(")
+	b.sel = cursorAt(9)
+	require.False(t, b.stillAt(0, before, 7), "a bracket typed since")
 }
