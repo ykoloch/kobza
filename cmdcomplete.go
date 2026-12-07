@@ -41,6 +41,8 @@ var typedCmds = []typedCmd{
 	{"hsplit", []string{"hs", "sp", "split"}, "Split the window, the new one below", argFile},
 	{"only", []string{"on"}, "Close every window but this one", argNone},
 	{"tutor", nil, "Open the tutorial", argNone},
+	{"config-open", []string{"config", "cfg"}, "Open the config file", argNone},
+	{"config-reload", []string{"cfgr"}, "Read the config file again and apply it", argNone},
 	{"set", []string{"set-option"}, "Change an option: :set line-number relative", argNone},
 	{"quit-all", []string{"qa"}, "Close the editor", argNone},
 	{"quit-all!", []string{"qa!"}, "Close the editor, dropping unsaved changes", argNone},

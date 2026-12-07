@@ -56,6 +56,10 @@ func (a *App) runCommand(line string) (quit bool) {
 		a.onlyWindow()
 	case "tutor":
 		a.openTutor()
+	case "config-open", "config", "cfg":
+		a.openConfig()
+	case "config-reload", "cfgr":
+		a.reloadConfig()
 	case "set", "set-option":
 		a.setOption(args)
 	// o, open, e and edit open a file in place of this one

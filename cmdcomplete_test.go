@@ -12,6 +12,7 @@ import (
 // Every name and alias the completion lists is a command runCommand
 // knows, so the popup never offers what would fail.
 func TestCompletionNamesAreCommands(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // config-open and config-reload read it
 	for _, c := range typedCmds {
 		for _, name := range append([]string{c.name}, c.aliases...) {
 			a := bufDir(t, map[string]string{"f": "x"})
