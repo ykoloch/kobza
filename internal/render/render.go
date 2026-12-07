@@ -137,7 +137,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 		lineStart := buf.Offset(n, 0)
 
 		for lineOff, r := range string(line) {
-			style := cellStyle(lineStart+lineOff, cells, lineBase.Patch(u.scope(st.Spans.Scope(lineStart+lineOff))), &u)
+			style := cellStyle(lineStart+lineOff, cells, lineBase.Patch(u.scope(st.Spans.Scope(lineStart+lineOff))).Patch(u.scope(st.diagScope(lineStart+lineOff))), &u)
 			end := view.RuneEnd(r, x)
 			if r == '\t' {
 				// a tab is layout, not a glyph: spaces across its whole span

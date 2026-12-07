@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -64,4 +65,58 @@ func TestJumpToSameFile(t *testing.T) {
 	a := &App{buf: text.New([]byte("ab\ncdé\n")), path: "x.go"}
 	a.jumpTo(lsp.UTF16, lsp.Location{URI: lsp.URI("x.go"), Range: lsp.Range{Start: lsp.Position{Line: 1, Character: 2}}})
 	require.Equal(t, 5, a.sel.Primary().Head)
+}
+
+func edit1(l1, c1, l2, c2 int, s string) lsp.TextEdit {
+	return lsp.TextEdit{Range: lsp.Range{Start: lsp.Position{Line: l1, Character: c1}, End: lsp.Position{Line: l2, Character: c2}}, NewText: s}
+}
+
+// Edits are resolved against the original text and come out last first,
+// so applying them in that order never moves a later one.
+func TestResolveEdits(t *testing.T) {
+	src := []byte("foo bar\nfoo")
+	spans := resolveEdits(src, []lsp.TextEdit{edit1(0, 0, 0, 3, "x"), edit1(1, 0, 1, 3, "yy")}, lsp.UTF16)
+	require.Equal(t, []byteEdit{{8, 11, "yy"}, {0, 3, "x"}}, spans)
+}
+
+// The breadcrumb is the chain of functions and types around the cursor;
+// fields and variables don't count.
+func TestBreadcrumb(t *testing.T) {
+	a := &App{buf: text.New([]byte("type T struct{}\nfunc (T) F() {\n\tx := 1\n}\n")), path: "x.go"}
+	rng := func(l1, l2 int) lsp.Range {
+		return lsp.Range{Start: lsp.Position{Line: l1}, End: lsp.Position{Line: l2 + 1}}
+	}
+	a.lsp.client = lsp.NewTestClient()
+	a.lsp.symBuf = a.buf
+	a.lsp.symbols = []lsp.Symbol{
+		{Name: "T", Kind: lsp.KindStruct, Range: rng(0, 0)},
+		{Name: "F", Kind: lsp.KindMethod, Range: rng(1, 3), Children: []lsp.Symbol{
+			{Name: "x", Kind: 13, Range: rng(2, 2)},
+		}},
+	}
+	require.Equal(t, "T", a.breadcrumb())
+	typeKeys(a, "jj")
+	require.Equal(t, "F", a.breadcrumb(), "x is a variable: not named")
+	typeKeys(a, "jj")
+	require.Equal(t, "", a.breadcrumb(), "below the function")
+}
+
+// A rename's edits land in the open buffer (one undo step) and in files
+// that aren't open, which are rewritten; the user's buffer is current after.
+func TestApplyEdits(t *testing.T) {
+	a := bufDir(t, map[string]string{"a.go": "foo foo", "b.go": "x foo\n"})
+	run(a, "o a.go")
+	edits := map[string][]lsp.TextEdit{
+		lsp.URI("a.go"): {edit1(0, 0, 0, 3, "bar"), edit1(0, 4, 0, 7, "bar")},
+		lsp.URI("b.go"): {edit1(0, 2, 0, 5, "bar")},
+	}
+	a.applyEdits(lsp.UTF16, edits)
+	require.Equal(t, "bar bar", a.buf.String())
+	require.Equal(t, "a.go", a.path)
+	got, _ := os.ReadFile("b.go")
+	require.Equal(t, "x bar\n", string(got))
+	require.Len(t, a.docs, 1, "b.go was not opened")
+
+	typeKeys(a, "u")
+	require.Equal(t, "foo foo", a.buf.String(), "one undo step")
 }

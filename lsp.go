@@ -27,6 +27,13 @@ type lspState struct {
 	path   string
 	ver    int
 	client *lsp.Client
+
+	// the document's symbols, for the breadcrumb; symVer is the version
+	// they were asked for
+	symbols    []lsp.Symbol
+	symBuf     *text.Buffer
+	symVer     int
+	symWaiting bool
 }
 
 // post runs f on the UI goroutine: the server's answers arrive on others.

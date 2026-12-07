@@ -30,7 +30,11 @@ type Status struct {
 	Spans highlight.Spans // the text's syntax scopes; zero for none
 	// the worst diagnostic's severity (1 error .. 4 hint) by line, for the
 	// gutter's sign column
-	Signs   map[int]int
+	Signs map[int]int
+	// the diagnostics to underline, as byte ranges of the text
+	Diags []Diag
+	// the function or type the cursor is in, for the statusline
+	Scope   string
 	Tabs    []Tab  // the open buffers; the bufferline shows when there are two
 	Cmdline string // typed after ':'; shown in command mode only
 	Prompt  string // the label before it; empty means ":"
@@ -67,7 +71,10 @@ func drawStatusline(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode, pos 
 	if st.Modified {
 		path += " [+]"
 	}
-	setString(scr, start, y, fmt.Sprintf(" %s ", path), u.statusline)
+	start = setString(scr, start, y, fmt.Sprintf(" %s ", path), u.statusline)
+	if st.Scope != "" {
+		setString(scr, start, y, fmt.Sprintf(" › %s ", st.Scope), u.statusline)
+	}
 
 	right := fmt.Sprintf(" %s ", pos)
 	if st.Lang.Name != "" {
@@ -103,4 +110,26 @@ func setString(scr tcell.Screen, x, y int, s string, style tcell.Style) int {
 		x++
 	}
 	return x
+}
+
+// Diag is a diagnostic's place in the text: bytes [Start, End), and its
+// severity, 1 (error) to 4 (hint).
+type Diag struct {
+	Start, End int
+	Severity   int
+}
+
+// diagScope is the theme scope of the worst diagnostic over byte off, ""
+// if none covers it.
+func (st Status) diagScope(off int) string {
+	worst := 0
+	for _, d := range st.Diags {
+		if off >= d.Start && off < d.End && (worst == 0 || d.Severity < worst) {
+			worst = d.Severity
+		}
+	}
+	if worst == 0 {
+		return ""
+	}
+	return [...]string{"", "diagnostic.error", "diagnostic.warning", "diagnostic.info", "diagnostic.hint"}[min(worst, 4)]
 }

@@ -108,6 +108,7 @@ func (a *App) Run() {
 		a.top = view.Scroll(a.top, a.height, cursorLine)
 		a.refreshHighlight()
 		a.syncLSP()
+		a.refreshSymbols()
 		// read every frame: a checkout in another pane shows on the next key
 		st := render.Status{
 			Path:     a.path,
@@ -117,12 +118,16 @@ func (a *App) Run() {
 			Spans:    a.spans,
 			Signs:    a.signs(),
 			Tabs:     a.tabs(),
+			Diags:    a.diagSpans(),
 
 			Cmdline: a.cmdline,
 			Prompt:  a.prompt,
 			Message: a.msg.text,
 			IsError: a.msg.err,
 			Picker:  a.picker,
+		}
+		if a.mode == mode.Normal {
+			st.Scope = a.breadcrumb()
 		}
 		if st.Message == "" {
 			if m, ok := a.diagnosticAtCursor(); ok {

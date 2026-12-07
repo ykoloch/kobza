@@ -161,3 +161,99 @@ func hoverText(raw json.RawMessage) string {
 	}
 	return strings.TrimSpace(one(h.Contents))
 }
+
+// Symbol is a named thing in a file: a function, a type, a field...
+type Symbol struct {
+	Name      string
+	Kind      int // the protocol's SymbolKind
+	URI       string
+	Range     Range // the whole thing; for workspace symbols maybe zero
+	Container string
+	Children  []Symbol
+}
+
+// SymbolKind values the editor tells apart: what the breadcrumb names.
+const (
+	KindModule      = 2
+	KindNamespace   = 3
+	KindPackage     = 4
+	KindClass       = 5
+	KindMethod      = 6
+	KindConstructor = 9
+	KindEnum        = 10
+	KindInterface   = 11
+	KindFunction    = 12
+	KindStruct      = 23
+)
+
+// Scopes tells a symbol you can be "inside": a function, a type, a module.
+func (s Symbol) Scopes() bool {
+	switch s.Kind {
+	case KindModule, KindNamespace, KindPackage, KindClass, KindMethod,
+		KindConstructor, KindEnum, KindInterface, KindFunction, KindStruct:
+		return true
+	}
+	return false
+}
+
+// symbols reads the result of documentSymbol or workspace/symbol, which
+// is a tree of DocumentSymbol or a flat list of SymbolInformation.
+func symbols(raw json.RawMessage, uri string) []Symbol {
+	var list []struct {
+		Name          string          `json:"name"`
+		Kind          int             `json:"kind"`
+		ContainerName string          `json:"containerName"`
+		Range         Range           `json:"range"`
+		Location      *Location       `json:"location"`
+		Children      json.RawMessage `json:"children"`
+	}
+	if json.Unmarshal(raw, &list) != nil {
+		return nil
+	}
+	out := make([]Symbol, 0, len(list))
+	for _, s := range list {
+		sym := Symbol{Name: s.Name, Kind: s.Kind, URI: uri, Range: s.Range, Container: s.ContainerName}
+		if s.Location != nil {
+			sym.URI, sym.Range = s.Location.URI, s.Location.Range
+		}
+		if len(s.Children) > 0 {
+			sym.Children = symbols(s.Children, uri)
+		}
+		out = append(out, sym)
+	}
+	return out
+}
+
+// TextEdit replaces a range of a file's text.
+type TextEdit struct {
+	Range   Range  `json:"range"`
+	NewText string `json:"newText"`
+}
+
+// workspaceEdit is the edits of every file a rename touches, by URI;
+// file creations, renames and deletions are left out.
+func workspaceEdit(raw json.RawMessage) map[string][]TextEdit {
+	var e struct {
+		Changes         map[string][]TextEdit `json:"changes"`
+		DocumentChanges []json.RawMessage     `json:"documentChanges"`
+	}
+	out := map[string][]TextEdit{}
+	if json.Unmarshal(raw, &e) != nil {
+		return out
+	}
+	for uri, edits := range e.Changes {
+		out[uri] = append(out[uri], edits...)
+	}
+	for _, c := range e.DocumentChanges {
+		var d struct {
+			TextDocument struct {
+				URI string `json:"uri"`
+			} `json:"textDocument"`
+			Edits []TextEdit `json:"edits"`
+		}
+		if json.Unmarshal(c, &d) == nil && d.TextDocument.URI != "" {
+			out[d.TextDocument.URI] = append(out[d.TextDocument.URI], d.Edits...)
+		}
+	}
+	return out
+}

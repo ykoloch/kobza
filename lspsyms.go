@@ -1,0 +1,327 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/ykoloch/kobza/internal/lsp"
+	"github.com/ykoloch/kobza/internal/mode"
+	"github.com/ykoloch/kobza/internal/picker"
+	"github.com/ykoloch/kobza/internal/render"
+	"github.com/ykoloch/kobza/internal/text"
+)
+
+// refreshSymbols asks the server for the file's symbols once the text has
+// changed and typing has stopped (Normal mode): the breadcrumb reads them.
+func (a *App) refreshSymbols() {
+	s := &a.lsp
+	cl := s.client
+	if cl == nil || s.buf != a.buf || a.mode != mode.Normal || s.symWaiting {
+		return
+	}
+	if s.symBuf == a.buf && s.symVer == a.buf.Version() {
+		return
+	}
+	buf, ver := a.buf, a.buf.Version()
+	s.symWaiting = true
+	cl.DocumentSymbols(a.path, func(syms []lsp.Symbol, err error) {
+		s.symWaiting = false
+		if err == nil && s.buf == buf {
+			s.symbols = syms
+		}
+		// asked for this version either way: no retry loop on a server without them
+		s.symBuf, s.symVer = buf, ver
+	})
+}
+
+// breadcrumb names the functions and types the cursor is inside, outermost
+// first, joined with › ; "" outside any or without a server.
+func (a *App) breadcrumb() string {
+	cl := a.lsp.client
+	if cl == nil || a.lsp.symBuf != a.buf {
+		return ""
+	}
+	pos := a.cursorPosition(cl)
+	var names []string
+	for level := a.lsp.symbols; ; {
+		i := slices.IndexFunc(level, func(s lsp.Symbol) bool { return s.Scopes() && contains(s.Range, pos) })
+		if i < 0 {
+			break
+		}
+		names = append(names, level[i].Name)
+		level = level[i].Children
+	}
+	return strings.Join(names, " › ")
+}
+
+func contains(r lsp.Range, p lsp.Position) bool {
+	after := func(a, b lsp.Position) bool { return a.Line > b.Line || a.Line == b.Line && a.Character >= b.Character }
+	return after(p, r.Start) && !after(p, r.End)
+}
+
+// diagSpans are the buffer's diagnostics as byte ranges, for underlining.
+func (a *App) diagSpans() []render.Diag {
+	ds := a.lsp.diags[absPath(a.path)]
+	if len(ds) == 0 || a.lsp.client == nil {
+		return nil
+	}
+	enc, src := a.lsp.client.Encoding(), a.buf.Bytes()
+	out := make([]render.Diag, 0, len(ds))
+	for _, d := range ds {
+		start, end := offsetIn(src, d.Range.Start, enc), offsetIn(src, d.Range.End, enc)
+		out = append(out, render.Diag{Start: start, End: max(end, start+1), Severity: max(int(d.Severity), 1)})
+	}
+	return out
+}
+
+var kindNames = map[int]string{
+	lsp.KindModule: "module", lsp.KindNamespace: "namespace", lsp.KindPackage: "package",
+	lsp.KindClass: "class", lsp.KindMethod: "method", 7: "property", 8: "field",
+	lsp.KindConstructor: "constructor", lsp.KindEnum: "enum", lsp.KindInterface: "interface",
+	lsp.KindFunction: "function", 13: "variable", 14: "constant", 15: "string", 22: "enum member",
+	lsp.KindStruct: "struct", 25: "operator", 26: "type parameter",
+}
+
+func kindName(k int) string {
+	if n, ok := kindNames[k]; ok {
+		return n
+	}
+	return "symbol"
+}
+
+// symbolPicker lists the file's symbols, nested ones indented; Enter jumps.
+func (a *App) symbolPicker() {
+	cl := a.lspClient()
+	if cl == nil {
+		return
+	}
+	cl.DocumentSymbols(a.path, func(syms []lsp.Symbol, err error) {
+		if err != nil {
+			a.msg = message{text: err.Error(), err: true}
+			return
+		}
+		var flat []lsp.Symbol
+		var depths []int
+		var walk func([]lsp.Symbol, int)
+		walk = func(list []lsp.Symbol, d int) {
+			for _, s := range list {
+				flat, depths = append(flat, s), append(depths, d)
+				walk(s.Children, d+1)
+			}
+		}
+		walk(syms, 0)
+		a.showSymbols(cl.Encoding(), flat, depths)
+	})
+}
+
+// workspaceSymbolPicker reads a query and lists the project's symbols
+// matching it.
+func (a *App) workspaceSymbolPicker() {
+	cl := a.lspClient()
+	if cl == nil {
+		return
+	}
+	a.openTextPrompt("symbols:", func(query string) {
+		cl.WorkspaceSymbols(query, func(syms []lsp.Symbol, err error) {
+			if err != nil {
+				a.msg = message{text: err.Error(), err: true}
+				return
+			}
+			a.showSymbols(cl.Encoding(), syms, nil)
+		})
+	})
+}
+
+// showSymbols is the picker over symbols; depths indent them, if given.
+func (a *App) showSymbols(enc lsp.Encoding, syms []lsp.Symbol, depths []int) {
+	if len(syms) == 0 {
+		a.msg = message{text: "no symbols"}
+		return
+	}
+	cwd, _ := os.Getwd()
+	home, _ := os.UserHomeDir()
+	byItem := map[string]lsp.Location{}
+	items := make([]string, len(syms))
+	for i, s := range syms {
+		indent := ""
+		if depths != nil {
+			indent = strings.Repeat("  ", depths[i])
+		}
+		item := fmt.Sprintf("%s%-12s %s", indent, kindName(s.Kind), s.Name)
+		if depths == nil {
+			path, _ := lsp.Path(s.URI)
+			item += fmt.Sprintf("  %s:%d", displayPath(path, cwd, home), s.Range.Start.Line+1)
+		}
+		items[i] = item
+		byItem[item] = lsp.Location{URI: s.URI, Range: s.Range}
+	}
+	a.picker = picker.NewList(items)
+	a.onPick = func(item string) bool {
+		a.jumpTo(enc, byItem[item])
+		return false
+	}
+}
+
+// workspaceDiagnostics lists every diagnostic the servers published,
+// worst first.
+func (a *App) workspaceDiagnostics() {
+	cl := a.lspClient()
+	type entry struct {
+		path string
+		d    lsp.Diagnostic
+	}
+	var all []entry
+	for path, ds := range a.lsp.diags {
+		for _, d := range ds {
+			all = append(all, entry{path, d})
+		}
+	}
+	if cl == nil {
+		return
+	}
+	if len(all) == 0 {
+		a.msg = message{text: "no diagnostics"}
+		return
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		if all[i].d.Severity != all[j].d.Severity {
+			return all[i].d.Severity < all[j].d.Severity
+		}
+		if all[i].path != all[j].path {
+			return all[i].path < all[j].path
+		}
+		return all[i].d.Range.Start.Line < all[j].d.Range.Start.Line
+	})
+	cwd, _ := os.Getwd()
+	home, _ := os.UserHomeDir()
+	names := [...]string{"", "error", "warning", "info", "hint"}
+	byItem := map[string]lsp.Location{}
+	items := make([]string, len(all))
+	for i, e := range all {
+		msg, _, _ := strings.Cut(e.d.Message, "\n")
+		items[i] = fmt.Sprintf("%-7s %s:%d:%d  %s", names[min(max(int(e.d.Severity), 1), 4)],
+			displayPath(e.path, cwd, home), e.d.Range.Start.Line+1, e.d.Range.Start.Character+1, msg)
+		byItem[items[i]] = lsp.Location{URI: lsp.URI(e.path), Range: e.d.Range}
+	}
+	enc := cl.Encoding()
+	a.picker = picker.NewList(items)
+	a.onPick = func(item string) bool {
+		a.jumpTo(enc, byItem[item])
+		return false
+	}
+}
+
+// wordAtCursor is the identifier under the primary cursor.
+func (a *App) wordAtCursor() string {
+	src := a.buf.Bytes()
+	at := a.sel.Primary().Cursor(a.buf)
+	start, end := at, at
+	for start > 0 && isWordByte(src[start-1]) {
+		start--
+	}
+	for end < len(src) && isWordByte(src[end]) {
+		end++
+	}
+	return string(src[start:end])
+}
+
+func isWordByte(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= 0x80
+}
+
+// rename reads a new name for the symbol under the cursor, the old one
+// there to edit, and has the server rename it everywhere.
+func (a *App) rename() {
+	cl := a.lspClient()
+	if cl == nil {
+		return
+	}
+	pos := a.cursorPosition(cl)
+	old := a.wordAtCursor()
+	a.openTextPrompt("rename:", func(name string) {
+		if name == "" || name == old {
+			return
+		}
+		cl.Rename(a.path, pos, name, func(edits map[string][]lsp.TextEdit, err error) {
+			switch {
+			case err != nil:
+				a.msg = message{text: err.Error(), err: true}
+			case len(edits) == 0:
+				a.msg = message{text: "nothing to rename", err: true}
+			default:
+				a.applyEdits(cl.Encoding(), edits)
+			}
+		})
+	})
+	a.cmdline = old
+}
+
+// byteEdit is an edit in bytes.
+type byteEdit struct {
+	start, end int
+	text       string
+}
+
+// resolveEdits turns protocol edits into byte spans over content, the
+// last one in the text first: applied in that order none moves another.
+func resolveEdits(content []byte, edits []lsp.TextEdit, enc lsp.Encoding) []byteEdit {
+	out := make([]byteEdit, len(edits))
+	for i, e := range edits {
+		out[i] = byteEdit{offsetIn(content, e.Range.Start, enc), offsetIn(content, e.Range.End, enc), e.NewText}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].start > out[j].start })
+	return out
+}
+
+// applyEdits makes a server's edits of several files: open buffers are
+// edited (and can be undone), other files are rewritten on disk. The
+// buffer the user was in is current again after.
+func (a *App) applyEdits(enc lsp.Encoding, edits map[string][]lsp.TextEdit) {
+	a.stash()
+	home := a.cur
+	n, files := 0, 0
+	uris := make([]string, 0, len(edits))
+	for uri := range edits {
+		uris = append(uris, uri)
+	}
+	sort.Strings(uris)
+	for _, uri := range uris {
+		path, ok := lsp.Path(uri)
+		if !ok {
+			continue
+		}
+		spans := resolveEdits(a.contentOf(path), edits[uri], enc)
+		if i := a.docIndex(path); i >= 0 {
+			a.switchTo(i)
+			a.checkpoint()
+			for _, s := range spans {
+				a.buf.Delete(s.start, s.end)
+				a.buf.Insert(s.start, []byte(s.text))
+			}
+			a.sel = a.sel.Transform(func(r text.Range) text.Range {
+				return text.Range{Anchor: a.clampToRune(r.Anchor), Head: a.clampToRune(r.Head)}
+			})
+		} else {
+			content, err := os.ReadFile(path)
+			if err != nil {
+				a.msg = message{text: err.Error(), err: true}
+				continue
+			}
+			for _, s := range spans {
+				content = append(content[:s.start], append([]byte(s.text), content[s.end:]...)...)
+			}
+			if err := os.WriteFile(filepath.Clean(path), content, 0o644); err != nil {
+				a.msg = message{text: err.Error(), err: true}
+				continue
+			}
+		}
+		n += len(spans)
+		files++
+	}
+	a.switchTo(home)
+	a.msg = message{text: fmt.Sprintf("%d edits in %d files", n, files)}
+}

@@ -72,4 +72,20 @@ func TestGopls(t *testing.T) {
 	cl.Hover(file, Position{Line: 4, Character: 16}, func(s string, err error) { hover, done = s, true })
 	pump(t, posted, func() bool { return done })
 	require.Contains(t, hover, "func f() int")
+
+	// the symbols of the file: f and g, both functions
+	var syms []Symbol
+	done = false
+	cl.DocumentSymbols(file, func(s []Symbol, err error) { require.NoError(t, err); syms, done = s, true })
+	pump(t, posted, func() bool { return done })
+	require.Len(t, syms, 2)
+	require.Equal(t, "f", syms[0].Name)
+	require.Equal(t, KindFunction, syms[0].Kind)
+
+	// renaming f touches its definition and its use
+	var edits map[string][]TextEdit
+	done = false
+	cl.Rename(file, Position{Line: 2, Character: 5}, "h", func(e map[string][]TextEdit, err error) { require.NoError(t, err); edits, done = e, true })
+	pump(t, posted, func() bool { return done })
+	require.Len(t, edits[URI(file)], 2)
 }

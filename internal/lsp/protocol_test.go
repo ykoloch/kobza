@@ -63,3 +63,38 @@ func TestHoverText(t *testing.T) {
 		require.Equal(t, want, hoverText(json.RawMessage(in)), in)
 	}
 }
+
+// A documentSymbol result is nested DocumentSymbols or a flat list of
+// SymbolInformation (whose place is its location); both give Symbols.
+func TestSymbols(t *testing.T) {
+	r := `{"start":{"line":1,"character":0},"end":{"line":3,"character":1}}`
+	tree := symbols(json.RawMessage(`[{"name":"T","kind":23,"range":`+r+`,"children":[{"name":"f","kind":8,"range":`+r+`}]}]`), "file:///a")
+	require.Len(t, tree, 1)
+	require.Equal(t, "file:///a", tree[0].URI)
+	require.Equal(t, "f", tree[0].Children[0].Name)
+	require.True(t, tree[0].Scopes())
+	require.False(t, tree[0].Children[0].Scopes(), "a field is not something you are inside")
+
+	flat := symbols(json.RawMessage(`[{"name":"g","kind":12,"containerName":"pkg","location":{"uri":"file:///b","range":`+r+`}}]`), "")
+	require.Equal(t, "file:///b", flat[0].URI)
+	require.Equal(t, "pkg", flat[0].Container)
+	require.Equal(t, 3, flat[0].Range.End.Line)
+
+	require.Empty(t, symbols(json.RawMessage(`null`), ""))
+}
+
+// A rename's edits come as `changes` or as `documentChanges`, whose file
+// operations are ignored.
+func TestWorkspaceEdit(t *testing.T) {
+	e := func(s string) map[string][]TextEdit { return workspaceEdit(json.RawMessage(s)) }
+	edit := `{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"newText":"X"}`
+
+	got := e(`{"changes":{"file:///a":[` + edit + `]}}`)
+	require.Equal(t, "X", got["file:///a"][0].NewText)
+
+	got = e(`{"documentChanges":[{"textDocument":{"uri":"file:///b","version":1},"edits":[` + edit + `,` + edit + `]},{"kind":"rename","oldUri":"x","newUri":"y"}]}`)
+	require.Len(t, got["file:///b"], 2)
+	require.Len(t, got, 1)
+
+	require.Empty(t, e(`null`))
+}

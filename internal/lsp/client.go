@@ -29,6 +29,7 @@ type Client struct {
 	docs  map[string]int // open documents' versions, by URI
 	caps  struct {
 		Hover, Definition, References, Declaration, TypeDefinition, Implementation bool
+		DocumentSymbol, WorkspaceSymbol, Rename                                    bool
 	}
 }
 
@@ -70,6 +71,8 @@ func Start(argv []string, root string, post func(func())) (*Client, error) {
 				"typeDefinition":     map[string]any{"linkSupport": true},
 				"implementation":     map[string]any{"linkSupport": true},
 				"references":         map[string]any{},
+				"documentSymbol":     map[string]any{"hierarchicalDocumentSymbolSupport": true},
+				"rename":             map[string]any{},
 			},
 			"workspace": map[string]any{"workspaceFolders": true, "configuration": true},
 		},
@@ -104,6 +107,9 @@ func (c *Client) initialized(raw json.RawMessage, err error) {
 	c.caps.Declaration = on("declarationProvider")
 	c.caps.TypeDefinition = on("typeDefinitionProvider")
 	c.caps.Implementation = on("implementationProvider")
+	c.caps.DocumentSymbol = on("documentSymbolProvider")
+	c.caps.WorkspaceSymbol = on("workspaceSymbolProvider")
+	c.caps.Rename = on("renameProvider")
 	c.ready = true
 	queue := c.queue
 	c.queue = nil
@@ -245,6 +251,67 @@ func (c *Client) Hover(path string, pos Position, done func(string, error)) {
 	})
 }
 
+// request is the shape of the calls below: check the server can do it,
+// send, and hand the decoded answer to done on the UI goroutine.
+func (c *Client) request(method string, can func() bool, params any, decode func(json.RawMessage) any, done func(any, error)) {
+	c.mu.Lock()
+	ready, ok := c.ready, can()
+	c.mu.Unlock()
+	switch {
+	case !ready:
+		done(nil, fmt.Errorf("the language server is still starting"))
+		return
+	case !ok:
+		done(nil, fmt.Errorf("the language server can't do that"))
+		return
+	}
+	c.conn.Call(method, params, func(raw json.RawMessage, err error) {
+		c.post(func() {
+			if err != nil {
+				done(nil, err)
+				return
+			}
+			done(decode(raw), nil)
+		})
+	})
+}
+
+// DocumentSymbols asks for the symbols of a file, nested as the server
+// has them.
+func (c *Client) DocumentSymbols(path string, done func([]Symbol, error)) {
+	uri := URI(path)
+	c.request("textDocument/documentSymbol", func() bool { return c.caps.DocumentSymbol },
+		map[string]any{"textDocument": map[string]string{"uri": uri}},
+		func(raw json.RawMessage) any { return symbols(raw, uri) },
+		func(v any, err error) {
+			s, _ := v.([]Symbol)
+			done(s, err)
+		})
+}
+
+// WorkspaceSymbols asks for the symbols of the project matching query.
+func (c *Client) WorkspaceSymbols(query string, done func([]Symbol, error)) {
+	c.request("workspace/symbol", func() bool { return c.caps.WorkspaceSymbol },
+		map[string]any{"query": query},
+		func(raw json.RawMessage) any { return symbols(raw, "") },
+		func(v any, err error) {
+			s, _ := v.([]Symbol)
+			done(s, err)
+		})
+}
+
+// Rename asks what to change to give the symbol at pos another name: the
+// edits of each file, by URI.
+func (c *Client) Rename(path string, pos Position, name string, done func(map[string][]TextEdit, error)) {
+	c.request("textDocument/rename", func() bool { return c.caps.Rename },
+		map[string]any{"textDocument": map[string]string{"uri": URI(path)}, "position": pos, "newName": name},
+		func(raw json.RawMessage) any { return workspaceEdit(raw) },
+		func(v any, err error) {
+			e, _ := v.(map[string][]TextEdit)
+			done(e, err)
+		})
+}
+
 // Shutdown asks the server to stop, and kills it if it doesn't within a
 // moment. Blocks for that moment at most.
 func (c *Client) Shutdown() {
@@ -298,3 +365,7 @@ func (h *handler) Request(method string, params json.RawMessage) (any, error) {
 	}
 	return nil, &ResponseError{Code: codeMethodNotFound, Message: "unsupported: " + method}
 }
+
+// NewTestClient is a Client that talks to nobody, for tests of code that
+// only reads its encoding.
+func NewTestClient() *Client { return &Client{docs: map[string]int{}} }

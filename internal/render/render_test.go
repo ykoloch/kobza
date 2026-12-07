@@ -977,3 +977,34 @@ func TestBufferline(t *testing.T) {
 	Draw(scr, text.New([]byte("hello")), 0, at(0), mode.Normal, ao, Status{Tabs: tabs[:1]})
 	require.Contains(t, row(scr, 0), "hello")
 }
+
+// A diagnostic is underlined by the theme's diagnostic style for its
+// severity, over its bytes only; the worst severity wins where they overlap.
+func TestDrawDiagnostics(t *testing.T) {
+	scr := newScreen(t, 20, 4)
+	Draw(scr, text.New([]byte("abcdef\nx")), 0, at(8), mode.Normal, ao, Status{Diags: []Diag{
+		{Start: 1, End: 3, Severity: 2},
+		{Start: 2, End: 4, Severity: 1},
+	}})
+	u := newUI(ao)
+	style := func(x int) tcell.Style { _, _, s, _ := scr.GetContent(x, 0); return s }
+	// text starts at column 3: a at 3, b at 4 ...
+	require.Equal(t, u.base.Tcell(), style(3), "a: no diagnostic")
+	require.Equal(t, u.base.Patch(ao.Get("diagnostic.warning")).Tcell(), style(4), "b: warning only")
+	require.Equal(t, u.base.Patch(ao.Get("diagnostic.error")).Tcell(), style(5), "c: both, the error wins")
+	require.Equal(t, u.base.Patch(ao.Get("diagnostic.error")).Tcell(), style(6), "d")
+	require.Equal(t, u.base.Tcell(), style(7), "e")
+}
+
+// The statusline names the scope the cursor is in after the path.
+func TestStatuslineScope(t *testing.T) {
+	scr := newScreen(t, 60, 4)
+	Draw(scr, text.New([]byte("x")), 0, at(0), mode.Normal, ao, Status{Path: "a.go", Scope: "T › F"})
+	_, h := scr.Size()
+	row := ""
+	for x := range 60 {
+		r, _, _, _ := scr.GetContent(x, h-2)
+		row += string(r)
+	}
+	require.Contains(t, row, "a.go  › T › F")
+}
