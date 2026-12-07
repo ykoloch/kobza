@@ -98,6 +98,8 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			_, size := utf8.DecodeLastRuneInString(a.cmdline)
 			a.cmdline = a.cmdline[:len(a.cmdline)-size]
 		case tcell.KeyEnter:
+			// the previewed theme is kept: nothing to bring back on a later Esc
+			a.dropCompletion(false)
 			line := a.cmdline
 			a.cmdline = ""
 			a.mode = mode.Normal

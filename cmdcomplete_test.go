@@ -120,3 +120,18 @@ func TestCompletionView(t *testing.T) {
 	typeKeys(a, "/")
 	require.Nil(t, a.completionView(), "a search prompt is not a command line")
 }
+
+// Tab to a theme and Enter keeps it: a later Esc in normal mode must not
+// bring the old theme back.
+func TestThemeKeptAfterEnterThenEsc(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	a := newText("x")
+	require.NoError(t, a.setTheme("dracula"))
+	typeKeys(a, ":theme onedar")
+	a.complete(1)
+	require.NotEqual(t, "dracula", a.themeName)
+	chosen := a.themeName
+	a.handleKey(tcell.NewEventKey(tcell.KeyEnter, 0, 0))
+	a.handleKey(tcell.NewEventKey(tcell.KeyEsc, 0, 0))
+	require.Equal(t, chosen, a.themeName)
+}
