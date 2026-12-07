@@ -122,8 +122,12 @@ func (a *App) shutdownLSP() {
 
 // signs is the gutter marks of the buffer's diagnostics: the worst
 // severity on each line.
-func (a *App) signs() map[int]int {
-	ds := a.lsp.diags[absPath(a.path)]
+func (a *App) signs() map[int]int { return a.signsFor(a.path) }
+
+// signsFor is the same for the file at path, which a window that is not
+// the active one may show.
+func (a *App) signsFor(path string) map[int]int {
+	ds := a.lsp.diags[absPath(path)]
 	if len(ds) == 0 {
 		return nil
 	}

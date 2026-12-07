@@ -25,7 +25,9 @@ type ui struct {
 	linenr        tcell.Style
 	linenrSel     tcell.Style // the cursor line's gutter
 	statusline    tcell.Style
-	modeNormal    tcell.Style // the mode chip, over statusline
+	// the bar of a window the cursor is not in
+	statuslineInactive tcell.Style
+	modeNormal         tcell.Style // the mode chip, over statusline
 	// the whole bar, chip included, in insert mode
 	statuslineInsert tcell.Style
 	// the git branch chip: the cursor line's band over the bar
@@ -53,25 +55,26 @@ func newUI(th *theme.Theme) ui {
 	// a matched rune: the theme's "special", bold, like Helix
 	special := th.Get("special").Patch(theme.Style{Attrs: tcell.AttrBold})
 	return ui{
-		th:               th,
-		scopes:           map[string]theme.Style{},
-		base:             base,
-		cursorline:       base.Patch(th.Get("ui.cursorline.primary")),
-		selection:        th.Get("ui.selection").Patch(th.Get("ui.selection.primary")),
-		cursor:           modeCursorStyle(th, "normal", true),
-		cursorInsert:     modeCursorStyle(th, "insert", true),
-		cursorSelect:     modeCursorStyle(th, "select", true),
-		selection2:       th.Get("ui.selection"),
-		cursor2:          modeCursorStyle(th, "normal", false),
-		cursor2Insert:    modeCursorStyle(th, "insert", false),
-		cursor2Select:    modeCursorStyle(th, "select", false),
-		linenr:           base.Patch(th.Get("ui.gutter")).Patch(th.Get("ui.linenr")).Tcell(),
-		linenrSel:        base.Patch(th.Get("ui.gutter.selected")).Patch(th.Get("ui.linenr.selected")).Tcell(),
-		statusline:       base.Patch(th.Get("ui.statusline")).Tcell(),
-		modeNormal:       base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.normal")).Tcell(),
-		statuslineInsert: base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.insert")).Tcell(),
-		branch:           base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.cursorline.primary")).Tcell(),
-		errMsg:           base.Patch(th.Get("error")).Tcell(),
+		th:                 th,
+		scopes:             map[string]theme.Style{},
+		base:               base,
+		cursorline:         base.Patch(th.Get("ui.cursorline.primary")),
+		selection:          th.Get("ui.selection").Patch(th.Get("ui.selection.primary")),
+		cursor:             modeCursorStyle(th, "normal", true),
+		cursorInsert:       modeCursorStyle(th, "insert", true),
+		cursorSelect:       modeCursorStyle(th, "select", true),
+		selection2:         th.Get("ui.selection"),
+		cursor2:            modeCursorStyle(th, "normal", false),
+		cursor2Insert:      modeCursorStyle(th, "insert", false),
+		cursor2Select:      modeCursorStyle(th, "select", false),
+		linenr:             base.Patch(th.Get("ui.gutter")).Patch(th.Get("ui.linenr")).Tcell(),
+		linenrSel:          base.Patch(th.Get("ui.gutter.selected")).Patch(th.Get("ui.linenr.selected")).Tcell(),
+		statusline:         base.Patch(th.Get("ui.statusline")).Tcell(),
+		statuslineInactive: base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.inactive")).Tcell(),
+		modeNormal:         base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.normal")).Tcell(),
+		statuslineInsert:   base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.statusline.insert")).Tcell(),
+		branch:             base.Patch(th.Get("ui.statusline")).Patch(th.Get("ui.cursorline.primary")).Tcell(),
+		errMsg:             base.Patch(th.Get("error")).Tcell(),
 
 		popupInfo:  base.Patch(th.Get("ui.popup.info")).Tcell(),
 		textInfo:   base.Patch(th.Get("ui.popup.info")).Patch(th.Get("ui.text.info")).Tcell(),

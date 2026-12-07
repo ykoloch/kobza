@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ykoloch/kobza/internal/highlight"
 	"github.com/ykoloch/kobza/internal/history"
 	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/render"
@@ -27,11 +26,7 @@ type doc struct {
 	folds       view.Folds
 	insertSaved bool
 
-	spans     highlight.Spans
-	spansBuf  *text.Buffer
-	spansVer  int
-	spansLang string
-	session   *highlight.Session
+	syn syntaxCache
 }
 
 // ensureDocs makes the list hold the current buffer at least.
@@ -48,7 +43,7 @@ func (a *App) stash() {
 	*a.docs[a.cur] = doc{
 		buf: a.buf, sel: a.sel, hist: a.hist, path: a.path, saved: a.saved, top: a.top, folds: a.folds,
 		insertSaved: a.insertSaved,
-		spans:       a.syn.spans, spansBuf: a.syn.buf, spansVer: a.syn.ver, spansLang: a.syn.lang, session: a.syn.session,
+		syn:         a.syn,
 	}
 }
 
@@ -57,7 +52,7 @@ func (a *App) load(d *doc) {
 	a.buf, a.sel, a.hist, a.path, a.saved, a.top = d.buf, d.sel, d.hist, d.path, d.saved, d.top
 	a.folds = d.folds
 	a.insertSaved = d.insertSaved
-	a.syn.spans, a.syn.buf, a.syn.ver, a.syn.lang, a.syn.session = d.spans, d.spansBuf, d.spansVer, d.spansLang, d.session
+	a.syn = d.syn
 	a.count, a.pending = 0, 0
 }
 
@@ -122,9 +117,11 @@ func (a *App) closeDoc(force bool) {
 		a.syn.session.Close()
 	}
 	closing := a.cur
+	gone := a.docs[closing]
 	if len(a.docs) == 1 {
 		a.docs[0] = &doc{buf: text.New(nil)}
 		a.load(a.docs[0])
+		a.forgetDoc(gone, a.docs[0])
 		return
 	}
 	next := a.prev
@@ -137,6 +134,7 @@ func (a *App) closeDoc(force bool) {
 	}
 	a.cur, a.prev = next, next
 	a.load(a.docs[next])
+	a.forgetDoc(gone, a.docs[next])
 }
 
 // cycle moves to the next or previous buffer, wrapping round.

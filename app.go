@@ -44,6 +44,7 @@ type App struct {
 	cfgErr    error
 	themeName string
 	hooks     pickerHooks
+	wins      windowSet
 	// the ':' line's completion popup, and the theme to bring back if a
 	// previewed one isn't chosen
 	comp        *completion
@@ -58,7 +59,7 @@ type App struct {
 	jumps        jumpList
 	jumpWatched  map[*text.Buffer]bool
 	projectRoot  string // a folder given on the command line
-	inlay        inlayState
+	inlays       map[*text.Buffer]*inlayState
 	occ          occurrenceState
 	sig          *lsp.Signature
 	snip         *snippetState
@@ -178,6 +179,11 @@ func (a *App) Run() {
 		if len(a.docs) > 1 {
 			a.height-- // the bufferline
 		}
+		treeHeight := a.height
+		if a.windowCount() > 1 {
+			// the window's own rows, its statusline apart
+			a.height = max(a.windowRects()[a.wins.active].H-1, 0)
+		}
 		a.syncFolds()
 		cursorLine, _ := a.buf.LineOf(a.sel.Primary().Cursor(a.buf))
 		// the cursor never sits in a fold: it opens
@@ -213,11 +219,17 @@ func (a *App) Run() {
 		st.Hover, st.HoverTop = a.hoverLines, a.hoverTop
 		st.Complete = a.completionView()
 		st.Menu = a.lcView()
-		if a.pending == ' ' {
+		switch a.pending {
+		case ' ':
 			st.Info = a.spaceMenu()
+		case pendingWindow:
+			st.Info = a.windowMenu()
+		}
+		if a.windowCount() > 1 {
+			st.Windows = a.windowsView()
 		}
 		if a.treeShown {
-			a.tree.Scroll(a.height)
+			a.tree.Scroll(treeHeight)
 			st.Tree, st.TreeFocus = a.tree, a.treeFocus
 		}
 		st.Folds = &a.folds
@@ -349,9 +361,11 @@ func (a *App) reload() {
 
 // clampToRune pulls off back inside the buffer and onto the start of a
 // rune: after a reload the old offset may be past the end or mid-rune.
-func (a *App) clampToRune(off int) int {
-	off = min(off, a.buf.Len())
-	for off > 0 && off < a.buf.Len() && !utf8.RuneStart(a.buf.Slice(off, off+1)[0]) {
+func (a *App) clampToRune(off int) int { return clampOffset(a.buf, off) }
+
+func clampOffset(buf *text.Buffer, off int) int {
+	off = min(max(off, 0), buf.Len())
+	for off > 0 && off < buf.Len() && !utf8.RuneStart(buf.Slice(off, off+1)[0]) {
 		off--
 	}
 	return off
@@ -455,25 +469,29 @@ func (a *App) anythingToEdit() bool {
 
 // refreshHighlight reparses the buffer when it, or the file's language,
 // changed since the spans were made: the whole text on every edit for now.
-func (a *App) refreshHighlight() {
-	name := lang.Detect(a.path).Name
-	if a.syn.buf == a.buf && a.syn.ver == a.buf.Version() && a.syn.lang == name {
+func (a *App) refreshHighlight() { a.syn.refresh(a.buf, a.path) }
+
+// refresh makes the cache hold the scopes of buf at its present version,
+// parsing again if the text or the file's language changed.
+func (c *syntaxCache) refresh(buf *text.Buffer, path string) {
+	name := lang.Detect(path).Name
+	if c.buf == buf && c.ver == buf.Version() && c.lang == name {
 		return
 	}
 	// another file or language: the old tree is of no use
-	if a.syn.buf != a.buf || a.syn.lang != name {
-		if a.syn.session != nil {
-			a.syn.session.Close()
-			a.syn.session = nil
+	if c.buf != buf || c.lang != name {
+		if c.session != nil {
+			c.session.Close()
+			c.session = nil
 		}
 		if h, ok := highlight.Cached(name); ok {
-			a.syn.session = h.Session()
+			c.session = h.Session()
 		}
 	}
-	a.syn.buf, a.syn.ver, a.syn.lang = a.buf, a.buf.Version(), name
-	a.syn.spans = highlight.Spans{}
-	if a.syn.session != nil {
-		a.syn.spans = a.syn.session.Highlight(a.buf.Bytes())
+	c.buf, c.ver, c.lang = buf, buf.Version(), name
+	c.spans = highlight.Spans{}
+	if c.session != nil {
+		c.spans = c.session.Highlight(buf.Bytes())
 	}
 }
 

@@ -68,6 +68,9 @@ type Status struct {
 	// the file tree on the left, nil when hidden; TreeFocus: keys go to it
 	Tree      *tree.Tree
 	TreeFocus bool
+
+	// the windows, when the text area is cut in more than one; nil for one
+	Windows *Windows
 }
 
 // drawStatusline paints row y as the statusline's bar, edge to edge: the
@@ -101,6 +104,23 @@ func drawStatusline(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode, pos 
 		right += fmt.Sprintf(" %c %s ", st.Lang.Icon, st.Lang.Name)
 	}
 	setString(scr, width-utf8.RuneCountInString(right), y, right, u.statusline)
+}
+
+// drawInactiveStatusline paints the bar of a window without the cursor:
+// the file's path and "[+]" on the theme's inactive statusline, no mode.
+func drawInactiveStatusline(scr tcell.Screen, u *ui, y int, st Status) {
+	width, _ := scr.Size()
+	for x := range width {
+		scr.SetContent(x, y, ' ', nil, u.statuslineInactive)
+	}
+	path := st.Path
+	if path == "" {
+		path = "[scratch]"
+	}
+	if st.Modified {
+		path += " [+]"
+	}
+	setString(scr, 0, y, fmt.Sprintf(" %s ", path), u.statuslineInactive)
 }
 
 // drawCommandLine paints row y, the footer's bottom one: ':' and the

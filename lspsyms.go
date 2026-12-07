@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/lsp"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/picker"
@@ -72,12 +73,21 @@ func contains(r lsp.Range, p lsp.Position) bool {
 }
 
 // diagSpans are the buffer's diagnostics as byte ranges, for underlining.
-func (a *App) diagSpans() []render.Diag {
-	ds := a.lsp.diags[absPath(a.path)]
-	if len(ds) == 0 || a.lsp.client == nil {
+func (a *App) diagSpans() []render.Diag { return a.diagSpansFor(a.buf, a.path) }
+
+// diagSpansFor is the diagnostics of the file at path, held in buf. Only a
+// server already running is asked its encoding: drawing a window starts
+// none.
+func (a *App) diagSpansFor(buf *text.Buffer, path string) []render.Diag {
+	ds := a.lsp.diags[absPath(path)]
+	cl := a.lsp.clients[lang.Detect(path).Name]
+	if buf == a.buf && a.lsp.client != nil {
+		cl = a.lsp.client
+	}
+	if len(ds) == 0 || cl == nil {
 		return nil
 	}
-	enc, src := a.lsp.client.Encoding(), a.buf.Bytes()
+	enc, src := cl.Encoding(), buf.Bytes()
 	out := make([]render.Diag, 0, len(ds))
 	for _, d := range ds {
 		start, end := offsetIn(src, d.Range.Start, enc), offsetIn(src, d.Range.End, enc)

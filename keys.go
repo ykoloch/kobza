@@ -204,6 +204,10 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.count, a.pending = 0, 0
 		a.halfPage(ev.Key() == tcell.KeyCtrlD)
 		return false
+	// C-w waits for a window command
+	case tcell.KeyCtrlW:
+		a.count, a.pending = 0, pendingWindow
+		return false
 	// C-o and C-i (the Tab key) walk the jumplist, C-s saves the selection
 	case tcell.KeyCtrlO, tcell.KeyTab, tcell.KeyCtrlS:
 		// r and the like take Tab as their char

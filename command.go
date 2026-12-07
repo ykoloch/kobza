@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ykoloch/kobza/internal/lang"
+	"github.com/ykoloch/kobza/internal/layout"
 )
 
 // runCommand runs a line typed after ':': its first word names the
@@ -20,15 +21,33 @@ func (a *App) runCommand(line string) (quit bool) {
 	name, args := fields[0], fields[1:]
 
 	switch name {
-	// q refuses to drop unsaved changes, like Helix; q! does it anyway
-	case "q", "quit", "qa", "quit-all":
+	// q closes the window, or quits from the last one; it refuses to drop
+	// unsaved changes, like Helix, and q! does it anyway
+	case "q", "quit":
+		return a.quitWindow(false)
+	case "q!", "quit!":
+		return a.quitWindow(true)
+	case "qa", "quit-all":
 		if a.anyModified() {
-			a.msg = message{text: "unsaved changes: :w to save, :q! to discard", err: true}
+			a.msg = message{text: "unsaved changes: :w to save, :qa! to discard", err: true}
 			return false
 		}
 		return true
-	case "q!", "quit!", "qa!", "quit-all!":
+	case "qa!", "quit-all!":
 		return true
+	// vsplit and hsplit cut the window in two, and show a file in the new one
+	// if given
+	case "vs", "vsplit", "hs", "hsplit", "sp", "split":
+		axis := layout.SideBySide
+		if name != "vs" && name != "vsplit" {
+			axis = layout.Stacked
+		}
+		a.splitWindow(axis)
+		if len(args) > 0 && a.windowCount() > 1 {
+			a.open(args[0])
+		}
+	case "only", "on":
+		a.onlyWindow()
 	// o, open, e and edit open a file in place of this one
 	case "o", "open", "e", "edit":
 		if len(args) == 0 {
@@ -62,7 +81,7 @@ func (a *App) runCommand(line string) (quit bool) {
 		if !a.write(args) {
 			return false
 		}
-		return !a.anyModified()
+		return a.quitWindow(false)
 	case "wa", "write-all":
 		a.writeAll()
 	case "wqa", "xa", "write-quit-all":

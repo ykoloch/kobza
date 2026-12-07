@@ -34,7 +34,7 @@ type command struct {
 }
 
 // prefixes are the first keys of two-key bindings, by the name keys uses.
-var prefixes = map[rune]string{'g': "g", ' ': "space", 'm': "m", ']': "]", '[': "[", 'z': "z"}
+var prefixes = map[rune]string{'g': "g", ' ': "space", 'm': "m", ']': "]", '[': "[", 'z': "z", pendingWindow: "C-w"}
 
 // keyName is a key as the keys field spells it: "h", "A-d", "space".
 func keyName(key rune, alt bool) string {
@@ -315,8 +315,8 @@ func init() {
 		// command line for the ones that want a file name
 		{name: ":write", doc: "Write changes to disk", typed: "write"},
 		{name: ":write-quit", doc: "Write changes to disk and quit", typed: "wq"},
-		{name: ":quit", doc: "Quit, unless there are unsaved changes", typed: "quit"},
-		{name: ":quit!", doc: "Quit, discarding unsaved changes", typed: "quit!"},
+		{name: ":quit", doc: "Close the window, or quit from the last one", typed: "quit"},
+		{name: ":quit!", doc: "Close the window, discarding unsaved changes", typed: "quit!"},
 		{name: ":reload", doc: "Discard changes and reload from the source file", typed: "reload"},
 		{name: ":open", doc: "Open a file: :open <path>", run: func(a *App, _ int) {
 			a.mode, a.cmdline = mode.Command, "open "
@@ -325,6 +325,7 @@ func init() {
 	commands = append(commands, syntaxMotions()...)
 	commands = append(commands, foldCommands()...)
 	commands = append(commands, smallCommands()...)
+	commands = append(commands, windowCommands()...)
 	for i := range commands {
 		if k := commands[i].keys; k != "" {
 			bindings[k] = &commands[i]

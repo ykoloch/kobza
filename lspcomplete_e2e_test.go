@@ -133,15 +133,15 @@ func TestInlayHintsWithGopls(t *testing.T) {
 	pumpUntil(t, scr, ev, func() bool {
 		a.syncLSP()
 		a.refreshHints()
-		return len(a.inlay.hints) > 0
+		return len(a.inlayFor(a.buf).hints) > 0
 	})
 	found := false
-	for _, h := range a.inlay.hints {
+	for _, h := range a.inlayFor(a.buf).hints {
 		if h.hint.Kind == 1 && h.hint.Text == "S" || strings.Contains(h.hint.Text, "S") {
 			found = true
 		}
 	}
-	require.True(t, found, "the type of x: %v", a.inlay.hints)
+	require.True(t, found, "the type of x: %v", a.inlayFor(a.buf).hints)
 }
 
 // Accepting a function with parameters from gopls: its snippet puts the

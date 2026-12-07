@@ -35,13 +35,16 @@ type typedCmd struct {
 }
 
 var typedCmds = []typedCmd{
-	{"quit", []string{"q"}, "Close the editor", argNone},
-	{"quit!", []string{"q!"}, "Close the editor, dropping unsaved changes", argNone},
+	{"quit", []string{"q"}, "Close the window, or the editor from the last one", argNone},
+	{"quit!", []string{"q!"}, "Close the window, dropping unsaved changes", argNone},
+	{"vsplit", []string{"vs"}, "Split the window, the new one to the right", argFile},
+	{"hsplit", []string{"hs", "sp", "split"}, "Split the window, the new one below", argFile},
+	{"only", []string{"on"}, "Close every window but this one", argNone},
 	{"quit-all", []string{"qa"}, "Close the editor", argNone},
 	{"quit-all!", []string{"qa!"}, "Close the editor, dropping unsaved changes", argNone},
 	{"open", []string{"o", "e", "edit"}, "Open a file", argFile},
 	{"write", []string{"w"}, "Write the buffer to its file, or to a path", argFile},
-	{"write-quit", []string{"wq", "x"}, "Write the buffer and close the editor", argFile},
+	{"write-quit", []string{"wq", "x"}, "Write the buffer and close the window", argFile},
 	{"write-all", []string{"wa"}, "Write every changed buffer", argNone},
 	{"write-quit-all", []string{"wqa", "xa"}, "Write every changed buffer and close the editor", argNone},
 	{"insert-output", nil, "Insert a shell command's output before the selections", argNone},

@@ -127,19 +127,13 @@ func (a *App) watchJumps(buf *text.Buffer) {
 // shift moves the places in buf through an edit: removed bytes at start
 // went, added came. A place inside the removed text lands at its start.
 func (l *jumpList) shift(buf *text.Buffer, start, removed, added int) {
-	at := func(p int) int {
-		switch {
-		case p <= start:
-			return p
-		case p < start+removed:
-			return start
-		}
-		return p - removed + added
-	}
 	for i, j := range l.jumps {
 		if j.buf == buf {
 			l.jumps[i].sel = j.sel.Transform(func(r text.Range) text.Range {
-				return text.Range{Anchor: at(r.Anchor), Head: at(r.Head)}
+				return text.Range{
+					Anchor: shiftOffset(r.Anchor, start, removed, added),
+					Head:   shiftOffset(r.Head, start, removed, added),
+				}
 			})
 		}
 	}

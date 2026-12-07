@@ -1,0 +1,112 @@
+package render
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/gdamore/tcell/v2"
+	"github.com/stretchr/testify/require"
+
+	"github.com/ykoloch/kobza/internal/layout"
+	"github.com/ykoloch/kobza/internal/mode"
+	"github.com/ykoloch/kobza/internal/text"
+)
+
+// cols reads columns [from, to) of row y.
+func cols(_ tcell.Screen, get func(x, y int) rune, from, to, y int) string {
+	var sb strings.Builder
+	for x := from; x < to; x++ {
+		sb.WriteRune(get(x, y))
+	}
+	return sb.String()
+}
+
+// two windows side by side on a 41-column screen: 20 columns, a separator
+// column, 20 columns; the active window is the right one.
+func sideBySide(t *testing.T) (scr tcell.SimulationScreen, get func(x, y int) rune) {
+	t.Helper()
+	s := newScreen(t, 41, 8)
+	tr := layout.New()
+	tr.Split(1, layout.SideBySide)
+	other := Pane{
+		Buf:    text.New([]byte("alpha\nbeta")),
+		Sel:    at(0),
+		Status: Status{Path: "a.txt"},
+	}
+	Draw(s, text.New([]byte("gamma")), 0, at(1), mode.Normal, ao, Status{
+		Path:    "b.txt",
+		Windows: &Windows{Tree: tr, Active: 2, Others: map[int]Pane{1: other}},
+	})
+	return s, func(x, y int) rune { return runeAt(s, x, y) }
+}
+
+// Each window gets its share of the row: the text of both is there, each
+// after its own gutter, with a line between them.
+func TestDrawWindowsSideBySide(t *testing.T) {
+	scr, get := sideBySide(t)
+	require.Equal(t, "alpha", cols(scr, get, 3, 8, 0))
+	require.Equal(t, "beta", cols(scr, get, 3, 7, 1))
+	require.Equal(t, "gamma", cols(scr, get, 21+3, 21+8, 0))
+	for y := range 9 {
+		require.Equal(t, '│', get(20, y), "separator on row %d", y)
+	}
+	require.Equal(t, '1', get(1, 0), "the left gutter")
+	require.Equal(t, '1', get(22, 0), "the right gutter starts at its own corner")
+}
+
+// Each window has its own statusline on the row under its text; only the
+// window with the cursor has the mode chip.
+func TestDrawWindowsEachHasAStatusline(t *testing.T) {
+	scr, get := sideBySide(t)
+	left := cols(scr, get, 0, 20, 8)
+	right := cols(scr, get, 21, 41, 8)
+	require.Contains(t, left, "a.txt")
+	require.NotContains(t, left, "NOR")
+	require.Contains(t, right, "b.txt")
+	require.Contains(t, right, "NOR")
+}
+
+// Only the window with the cursor draws it, and in its own column range.
+func TestDrawWindowsOneCursor(t *testing.T) {
+	scr, _ := sideBySide(t)
+	x, y, _ := cursorCell(t, scr)
+	require.Equal(t, [2]int{21 + textCol + 1, 0}, [2]int{x, y})
+}
+
+// Stacked windows share the height; each statusline closes its window.
+func TestDrawWindowsStacked(t *testing.T) {
+	s := newScreen(t, 30, 8) // 10 rows: 9 for windows, 5 and 4
+	tr := layout.New()
+	tr.Split(1, layout.Stacked)
+	other := Pane{Buf: text.New([]byte("top")), Sel: at(0), Status: Status{Path: "a.txt"}}
+	Draw(s, text.New([]byte("bottom")), 0, at(0), mode.Normal, ao, Status{
+		Path:    "b.txt",
+		Windows: &Windows{Tree: tr, Active: 2, Others: map[int]Pane{1: other}},
+	})
+	get := func(x, y int) rune { return runeAt(s, x, y) }
+	require.Equal(t, "top", cols(s, get, 3, 6, 0))
+	require.Contains(t, cols(s, get, 0, 30, 4), "a.txt", "the top window's statusline")
+	require.Equal(t, "bottom", cols(s, get, 3, 9, 5))
+	require.Contains(t, cols(s, get, 0, 30, 8), "b.txt")
+	require.Contains(t, cols(s, get, 0, 30, 8), "NOR")
+}
+
+// A single-window layout draws exactly like no layout at all.
+func TestDrawOneWindowLayoutIsPlain(t *testing.T) {
+	plain := newScreen(t, 30, 4)
+	Draw(plain, text.New([]byte("abc")), 0, at(1), mode.Normal, ao, Status{Path: "a.txt"})
+	laid := newScreen(t, 30, 4)
+	Draw(laid, text.New([]byte("abc")), 0, at(1), mode.Normal, ao, Status{Path: "a.txt", Windows: &Windows{Tree: layout.New(), Active: 1}})
+	for y := range 6 {
+		require.Equal(t, rowText(plain, y), rowText(laid, y))
+	}
+}
+
+// Area is what the windows share: one row less under the bufferline, and
+// the tree's columns and its line off the left.
+func TestArea(t *testing.T) {
+	scr := newScreen(t, 60, 5) // 60 x 7
+	require.Equal(t, layout.Rect{X: 0, Y: 0, W: 60, H: 6}, Area(scr, false, false))
+	require.Equal(t, layout.Rect{X: 0, Y: 0, W: 60, H: 5}, Area(scr, true, false))
+	require.Equal(t, layout.Rect{X: 21, Y: 0, W: 39, H: 6}, Area(scr, false, true))
+}
