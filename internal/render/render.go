@@ -115,6 +115,10 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 			}
 		}
 
+		if sev, ok := st.Signs[n]; ok {
+			scr.SetContent(left, y, '●', nil, u.sign(sev, gutterStyle))
+		}
+
 		// draw lines numbers
 		num := fmt.Sprintf("%*d", numLinesWidth, n+1)
 		for i, c := range num {

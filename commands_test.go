@@ -140,5 +140,5 @@ func TestSpaceMenuFromTable(t *testing.T) {
 	for _, r := range a.spaceMenu().Rows {
 		keys = append(keys, r[0])
 	}
-	require.Equal(t, []string{"f", "F", "e", "E", "y", "Y", "p", "P", "R", "?"}, keys)
+	require.Equal(t, []string{"f", "F", "e", "E", "y", "Y", "p", "P", "R", "k", "d", "?"}, keys)
 }

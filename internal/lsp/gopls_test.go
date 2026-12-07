@@ -1,0 +1,75 @@
+package lsp
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+// pump runs what the client posts, the way the editor's loop does, until
+// cond holds or time runs out.
+func pump(t *testing.T, posted chan func(), cond func() bool) {
+	t.Helper()
+	deadline := time.After(60 * time.Second)
+	for !cond() {
+		select {
+		case f := <-posted:
+			f()
+		case <-deadline:
+			t.Fatal("timed out")
+		}
+	}
+}
+
+// The real thing, against gopls if it is installed: the handshake, a
+// document, its diagnostics, hover and go-to-definition.
+func TestGopls(t *testing.T) {
+	if _, err := exec.LookPath("gopls"); err != nil {
+		t.Skip("gopls not installed")
+	}
+	root := t.TempDir()
+	src := "package p\n\nfunc f() int { return 1 }\n\nfunc g() { _ = f(); var unused int }\n"
+	require.NoError(t, os.WriteFile(filepath.Join(root, "go.mod"), []byte("module p\n\ngo 1.21\n"), 0o644))
+	file := filepath.Join(root, "p.go")
+	require.NoError(t, os.WriteFile(file, []byte(src), 0o644))
+
+	posted := make(chan func(), 100)
+	cl, err := Start([]string{"gopls"}, root, func(f func()) { posted <- f })
+	require.NoError(t, err)
+	defer cl.Shutdown()
+
+	var diags []Diagnostic
+	cl.OnDiagnostics = func(path string, ds []Diagnostic) {
+		if path == file {
+			diags = ds
+		}
+	}
+	cl.Open(file, "go", []byte(src))
+
+	// `var unused int` is declared and not used
+	pump(t, posted, func() bool { return len(diags) > 0 })
+	require.Contains(t, diags[0].Message, "unused")
+	require.Equal(t, 4, diags[0].Range.Start.Line)
+
+	// definition of the f in f() on line 4
+	var locs []Location
+	var done bool
+	cl.Goto(Definition, file, Position{Line: 4, Character: 16}, func(l []Location, err error) {
+		require.NoError(t, err)
+		locs, done = l, true
+	})
+	pump(t, posted, func() bool { return done })
+	require.Len(t, locs, 1)
+	require.Equal(t, URI(file), locs[0].URI)
+	require.Equal(t, 2, locs[0].Range.Start.Line)
+
+	var hover string
+	done = false
+	cl.Hover(file, Position{Line: 4, Character: 16}, func(s string, err error) { hover, done = s, true })
+	pump(t, posted, func() bool { return done })
+	require.Contains(t, hover, "func f() int")
+}

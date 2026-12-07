@@ -34,6 +34,7 @@ type App struct {
 	sel   text.Selection
 	hist  history.History
 	regs  register.Registers
+	lsp   lspState
 	// the syntax scopes of buf, for the version of it and the language
 	// they were made for
 	spans     highlight.Spans
@@ -96,6 +97,7 @@ func (a *App) Run() {
 		cursorLine, _ := a.buf.LineOf(a.sel.Primary().Cursor(a.buf))
 		a.top = view.Scroll(a.top, a.height, cursorLine)
 		a.refreshHighlight()
+		a.syncLSP()
 		// read every frame: a checkout in another pane shows on the next key
 		st := render.Status{
 			Path:     a.path,
@@ -103,12 +105,18 @@ func (a *App) Run() {
 			Lang:     lang.Detect(a.path),
 			Modified: a.modified(),
 			Spans:    a.spans,
+			Signs:    a.signs(),
 
 			Cmdline: a.cmdline,
 			Prompt:  a.prompt,
 			Message: a.msg.text,
 			IsError: a.msg.err,
 			Picker:  a.picker,
+		}
+		if st.Message == "" {
+			if m, ok := a.diagnosticAtCursor(); ok {
+				st.Message, st.IsError = m.text, m.err
+			}
 		}
 		if a.pending == ' ' {
 			st.Info = a.spaceMenu()
@@ -125,6 +133,11 @@ func (a *App) Run() {
 		case *tcell.EventKey:
 			if a.handleKey(ev) {
 				return
+			}
+		case *tcell.EventInterrupt:
+			// a language server's answer, to run here
+			if f, ok := ev.Data().(func()); ok {
+				f()
 			}
 		case *tcell.EventResize:
 			// N.B. - expensive, according to tcell docs

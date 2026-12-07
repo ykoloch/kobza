@@ -98,3 +98,11 @@ func (u *ui) scope(name string) theme.Style {
 	}
 	return s
 }
+
+// sign is the style of a diagnostic's mark in the gutter: the theme's
+// error, warning, info or hint over the gutter's own.
+func (u *ui) sign(severity int, gutter tcell.Style) tcell.Style {
+	name := [...]string{"error", "error", "warning", "info", "hint"}[min(max(severity, 0), 4)]
+	fg := u.th.Get(name).Fg
+	return gutter.Foreground(fg)
+}

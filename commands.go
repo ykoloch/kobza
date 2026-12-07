@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/ykoloch/kobza/internal/edit"
+	"github.com/ykoloch/kobza/internal/lsp"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/motion"
 	"github.com/ykoloch/kobza/internal/picker"
@@ -255,6 +256,13 @@ func init() {
 		{name: "replace_selections_with_clipboard", doc: "Replace the selections with the system clipboard", keys: "space R", run: func(a *App, _ int) {
 			a.replaceWithRegister(register.Clipboard, 1)
 		}},
+		{name: "goto_definition", doc: "Go to the definition", keys: "g d", run: func(a *App, _ int) { a.gotoLSP(lsp.Definition) }},
+		{name: "goto_declaration", doc: "Go to the declaration", keys: "g D", run: func(a *App, _ int) { a.gotoLSP(lsp.Declaration) }},
+		{name: "goto_type_definition", doc: "Go to the type definition", keys: "g y", run: func(a *App, _ int) { a.gotoLSP(lsp.TypeDefinition) }},
+		{name: "goto_implementation", doc: "Go to the implementation", keys: "g i", run: func(a *App, _ int) { a.gotoLSP(lsp.Implementation) }},
+		{name: "goto_reference", doc: "Go to the references", keys: "g r", run: func(a *App, _ int) { a.gotoLSP(lsp.References) }},
+		{name: "hover", doc: "Show the documentation of the symbol", keys: "space k", run: func(a *App, _ int) { a.hover() }},
+		{name: "diagnostics_picker", doc: "List the file's diagnostics", keys: "space d", run: func(a *App, _ int) { a.diagnosticsPicker() }},
 		{name: "command_palette", doc: "Open the command palette", keys: "space ?", run: func(a *App, _ int) { a.openPalette() }},
 
 		{name: "command_mode", doc: "Enter a command", keys: ":", run: func(a *App, _ int) { a.mode = mode.Command }},

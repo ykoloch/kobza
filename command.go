@@ -65,6 +65,8 @@ func (a *App) write(args []string) bool {
 		return false
 	}
 	a.saved = a.buf.Version()
+	a.syncLSP()
+	a.lspSaved()
 	// Helix's format, 12 lines and 340 bytes: 'main.go' written, 12L 340B
 	cwd, _ := os.Getwd()
 	home, _ := os.UserHomeDir()

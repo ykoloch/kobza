@@ -29,6 +29,7 @@ func main() {
 	}
 	app.Init()
 	defer app.scr.Fini()
+	defer app.shutdownLSP()
 
 	app.Run()
 }

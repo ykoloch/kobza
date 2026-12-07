@@ -27,11 +27,14 @@ type Status struct {
 	// unsaved changes: "[+]" after the path
 	Modified bool
 
-	Spans   highlight.Spans // the text's syntax scopes; zero for none
-	Cmdline string          // typed after ':'; shown in command mode only
-	Prompt  string          // the label before it; empty means ":"
-	Message string          // a command's result, shown outside command mode
-	IsError bool            // Message is an error: painted in the theme's error color
+	Spans highlight.Spans // the text's syntax scopes; zero for none
+	// the worst diagnostic's severity (1 error .. 4 hint) by line, for the
+	// gutter's sign column
+	Signs   map[int]int
+	Cmdline string // typed after ':'; shown in command mode only
+	Prompt  string // the label before it; empty means ":"
+	Message string // a command's result, shown outside command mode
+	IsError bool   // Message is an error: painted in the theme's error color
 
 	// overlays over the text area, nil when closed
 	Info   *Info

@@ -1,0 +1,300 @@
+package lsp
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"sync"
+	"time"
+)
+
+// Client is one language server: a process, a connection to it, and the
+// documents it was told about. Methods are called from the UI goroutine;
+// answers come back through the post function given to Start, so they too
+// run there.
+type Client struct {
+	cmd  *exec.Cmd
+	conn *Conn
+	post func(func())
+	// OnDiagnostics is called, on the UI goroutine, when the server
+	// publishes a file's diagnostics (an empty list clears them).
+	OnDiagnostics func(path string, ds []Diagnostic)
+
+	mu    sync.Mutex
+	ready bool
+	queue []func() // notifications waiting for the handshake
+	enc   Encoding
+	docs  map[string]int // open documents' versions, by URI
+	caps  struct {
+		Hover, Definition, References, Declaration, TypeDefinition, Implementation bool
+	}
+}
+
+// Start runs the server and begins the handshake; it doesn't wait for it:
+// what is sent before the server answers is held back and goes out after.
+// root is the workspace folder.
+func Start(argv []string, root string, post func(func())) (*Client, error) {
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = root
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	cmd.Stderr = io.Discard
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	c := &Client{cmd: cmd, post: post, docs: map[string]int{}}
+	c.conn = NewConn(stdout, stdin, (*handler)(c))
+	c.conn.Call("initialize", map[string]any{
+		"processId":  os.Getpid(),
+		"clientInfo": map[string]string{"name": "kobza"},
+		"rootUri":    URI(root),
+		"workspaceFolders": []map[string]string{
+			{"uri": URI(root), "name": "root"},
+		},
+		"capabilities": map[string]any{
+			"general": map[string]any{"positionEncodings": []string{"utf-8", "utf-16"}},
+			"textDocument": map[string]any{
+				"synchronization":    map[string]any{"didSave": true},
+				"publishDiagnostics": map[string]any{},
+				"hover":              map[string]any{"contentFormat": []string{"plaintext", "markdown"}},
+				"definition":         map[string]any{"linkSupport": true},
+				"declaration":        map[string]any{"linkSupport": true},
+				"typeDefinition":     map[string]any{"linkSupport": true},
+				"implementation":     map[string]any{"linkSupport": true},
+				"references":         map[string]any{},
+			},
+			"workspace": map[string]any{"workspaceFolders": true, "configuration": true},
+		},
+	}, func(raw json.RawMessage, err error) { c.post(func() { c.initialized(raw, err) }) })
+	return c, nil
+}
+
+// initialized finishes the handshake: reads what the server can do, says
+// "initialized", and sends what was held back.
+func (c *Client) initialized(raw json.RawMessage, err error) {
+	if err != nil {
+		return
+	}
+	var res struct {
+		Capabilities map[string]json.RawMessage `json:"capabilities"`
+	}
+	_ = json.Unmarshal(raw, &res)
+	on := func(name string) bool {
+		v, ok := res.Capabilities[name]
+		return ok && string(v) != "false" && string(v) != "null"
+	}
+	var enc string
+	_ = json.Unmarshal(res.Capabilities["positionEncoding"], &enc)
+
+	c.mu.Lock()
+	if enc == "utf-8" {
+		c.enc = UTF8
+	}
+	c.caps.Hover = on("hoverProvider")
+	c.caps.Definition = on("definitionProvider")
+	c.caps.References = on("referencesProvider")
+	c.caps.Declaration = on("declarationProvider")
+	c.caps.TypeDefinition = on("typeDefinitionProvider")
+	c.caps.Implementation = on("implementationProvider")
+	c.ready = true
+	queue := c.queue
+	c.queue = nil
+	c.mu.Unlock()
+
+	_ = c.conn.Notify("initialized", map[string]any{})
+	for _, send := range queue {
+		send()
+	}
+}
+
+// Encoding is how this server counts columns; known after the handshake.
+func (c *Client) Encoding() Encoding {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.enc
+}
+
+// notify sends now, or after the handshake.
+func (c *Client) notify(method string, params any) {
+	send := func() { _ = c.conn.Notify(method, params) }
+	c.mu.Lock()
+	if !c.ready {
+		c.queue = append(c.queue, send)
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Unlock()
+	send()
+}
+
+// Open tells the server about a document; Change sends its whole new
+// text (a change without a range replaces everything, which every server
+// takes); Save and Close are as they say.
+func (c *Client) Open(path, languageID string, content []byte) {
+	c.mu.Lock()
+	c.docs[URI(path)] = 1
+	c.mu.Unlock()
+	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": URI(path), "languageId": languageID, "version": 1, "text": string(content),
+	}})
+}
+
+func (c *Client) Change(path string, content []byte) {
+	uri := URI(path)
+	c.mu.Lock()
+	c.docs[uri]++
+	version := c.docs[uri]
+	c.mu.Unlock()
+	c.notify("textDocument/didChange", map[string]any{
+		"textDocument":   map[string]any{"uri": uri, "version": version},
+		"contentChanges": []map[string]string{{"text": string(content)}},
+	})
+}
+
+func (c *Client) Save(path string) {
+	c.notify("textDocument/didSave", map[string]any{"textDocument": map[string]string{"uri": URI(path)}})
+}
+
+func (c *Client) Close(path string) {
+	uri := URI(path)
+	c.mu.Lock()
+	delete(c.docs, uri)
+	c.mu.Unlock()
+	c.notify("textDocument/didClose", map[string]any{"textDocument": map[string]string{"uri": uri}})
+}
+
+// Kind of a goto request.
+type Kind string
+
+const (
+	Definition     Kind = "definition"
+	Declaration    Kind = "declaration"
+	TypeDefinition Kind = "typeDefinition"
+	Implementation Kind = "implementation"
+	References     Kind = "references"
+)
+
+// Goto asks where the symbol at pos is defined, declared, typed,
+// implemented or referenced; done gets the places, on the UI goroutine.
+func (c *Client) Goto(kind Kind, path string, pos Position, done func([]Location, error)) {
+	c.mu.Lock()
+	ready := c.ready
+	ok := map[Kind]bool{
+		Definition: c.caps.Definition, Declaration: c.caps.Declaration, TypeDefinition: c.caps.TypeDefinition,
+		Implementation: c.caps.Implementation, References: c.caps.References,
+	}[kind]
+	c.mu.Unlock()
+	switch {
+	case !ready:
+		done(nil, fmt.Errorf("the language server is still starting"))
+		return
+	case !ok:
+		done(nil, fmt.Errorf("the language server can't do %s", kind))
+		return
+	}
+	params := map[string]any{
+		"textDocument": map[string]string{"uri": URI(path)},
+		"position":     pos,
+	}
+	if kind == References {
+		params["context"] = map[string]bool{"includeDeclaration": true}
+	}
+	c.conn.Call("textDocument/"+string(kind), params, func(raw json.RawMessage, err error) {
+		c.post(func() {
+			if err != nil {
+				done(nil, err)
+				return
+			}
+			done(locations(raw), nil)
+		})
+	})
+}
+
+// Hover asks for the documentation of the symbol at pos; "" if none.
+func (c *Client) Hover(path string, pos Position, done func(string, error)) {
+	c.mu.Lock()
+	ready, ok := c.ready, c.caps.Hover
+	c.mu.Unlock()
+	switch {
+	case !ready:
+		done("", fmt.Errorf("the language server is still starting"))
+		return
+	case !ok:
+		done("", fmt.Errorf("the language server has no hover"))
+		return
+	}
+	c.conn.Call("textDocument/hover", map[string]any{
+		"textDocument": map[string]string{"uri": URI(path)},
+		"position":     pos,
+	}, func(raw json.RawMessage, err error) {
+		c.post(func() {
+			if err != nil {
+				done("", err)
+				return
+			}
+			done(hoverText(raw), nil)
+		})
+	})
+}
+
+// Shutdown asks the server to stop, and kills it if it doesn't within a
+// moment. Blocks for that moment at most.
+func (c *Client) Shutdown() {
+	gone := make(chan struct{})
+	go func() { _ = c.cmd.Wait(); close(gone) }()
+	c.conn.Call("shutdown", nil, func(json.RawMessage, error) { _ = c.conn.Notify("exit", nil) })
+	select {
+	case <-gone:
+	case <-time.After(time.Second):
+		_ = c.cmd.Process.Kill()
+	}
+}
+
+// handler is what the server starts: the Client answers as a Handler.
+type handler Client
+
+func (h *handler) Notification(method string, params json.RawMessage) {
+	if method != "textDocument/publishDiagnostics" {
+		return
+	}
+	var p struct {
+		URI         string       `json:"uri"`
+		Diagnostics []Diagnostic `json:"diagnostics"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return
+	}
+	path, ok := Path(p.URI)
+	if !ok {
+		return
+	}
+	c := (*Client)(h)
+	c.post(func() {
+		if c.OnDiagnostics != nil {
+			c.OnDiagnostics(path, p.Diagnostics)
+		}
+	})
+}
+
+func (h *handler) Request(method string, params json.RawMessage) (any, error) {
+	switch method {
+	case "workspace/configuration":
+		var p struct {
+			Items []json.RawMessage `json:"items"`
+		}
+		_ = json.Unmarshal(params, &p)
+		return make([]any, len(p.Items)), nil // no settings: null for each
+	case "client/registerCapability", "client/unregisterCapability",
+		"window/workDoneProgress/create", "window/showMessageRequest", "workspace/diagnostic/refresh":
+		return nil, nil
+	}
+	return nil, &ResponseError{Code: codeMethodNotFound, Message: "unsupported: " + method}
+}
