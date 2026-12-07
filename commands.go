@@ -151,7 +151,8 @@ func init() {
 		{name: "open_below", doc: "Open a new line below", keys: "o", run: func(a *App, _ int) {
 			a.mode = mode.Insert
 			a.checkpointInsert()
-			a.editRanges(edit.OpenBelow)
+			st := a.indentStyle()
+			a.editRanges(func(buf *text.Buffer, r text.Range) text.Range { return edit.OpenBelowIn(buf, r, st) })
 		}},
 		{name: "open_above", doc: "Open a new line above", keys: "O", run: func(a *App, _ int) {
 			a.mode = mode.Insert

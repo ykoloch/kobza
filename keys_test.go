@@ -717,3 +717,19 @@ func TestEnterBetweenBraces(t *testing.T) {
 	typeKeys(a, "x")
 	require.Equal(t, "func f() {\n\tx\n}", a.buf.String())
 }
+
+// Typing Go: Enter after a brace or a case label indents, a closing brace
+// on its own line steps back, and "o" on a line that opens a block indents.
+func TestAutoIndentTypingGo(t *testing.T) {
+	a := &App{buf: text.New(nil), path: "x.go"}
+	typeKeys(a, "ifunc f() {")
+	key(a, tcell.KeyEnter)
+	typeKeys(a, "if x {")
+	key(a, tcell.KeyEnter)
+	typeKeys(a, "y")
+	require.Contains(t, a.buf.String(), "func f() {\n\tif x {\n\t\ty\n\t}\n}")
+
+	b := &App{buf: text.New([]byte("\tif x {\n}\n")), path: "x.go"}
+	typeKeys(b, "o")
+	require.Equal(t, "\tif x {\n\t\t\n}\n", b.buf.String())
+}

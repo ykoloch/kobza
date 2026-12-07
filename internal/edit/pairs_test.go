@@ -10,7 +10,7 @@ import (
 
 func typed(src string, at int, ch rune) (string, int) {
 	buf := text.New([]byte(src))
-	r := TypePair(buf, text.Range{Anchor: at, Head: at}, ch)
+	r := TypePair(buf, text.Range{Anchor: at, Head: at}, ch, "\t")
 	return buf.String(), r.Head
 }
 
@@ -83,4 +83,34 @@ func TestNewline(t *testing.T) {
 
 	s, _ = newline("say \"", 5)
 	require.Equal(t, "say \"\n", s, "a quote opens nothing")
+}
+
+func TestNewlineStyles(t *testing.T) {
+	st := IndentStyle{Unit: "\t"}
+	nl := func(src string, at int, st IndentStyle) string {
+		buf := text.New([]byte(src))
+		NewlineIn(buf, text.Range{Anchor: at, Head: at}, st)
+		return buf.String()
+	}
+	require.Equal(t, "switch {\ncase 1:\n\t", nl("switch {\ncase 1:", 16, st), "a case label")
+	require.Equal(t, "\tdefault:\n\t\t", nl("\tdefault:", 9, st))
+	require.Equal(t, "x := a:\n", nl("x := a:", 7, st), "a stray colon in Go")
+	require.Equal(t, "if x:\n    ", nl("if x:", 5, IndentStyle{Unit: "    ", Colon: true}), "Python")
+	require.Equal(t, "f(\n\t", nl("f(", 2, st), "an open paren")
+	require.Equal(t, "a {  \n\t", nl("a {  ", 5, st), "trailing blanks don't hide the brace")
+}
+
+func TestOpenBelowIn(t *testing.T) {
+	buf := text.New([]byte("\tif x {\n}\n"))
+	OpenBelowIn(buf, text.Range{Anchor: 2, Head: 2}, IndentStyle{Unit: "\t"})
+	require.Equal(t, "\tif x {\n\t\t\n}\n", buf.String())
+}
+
+// A closer typed on an indent-only line goes back one level.
+func TestTypeCloserDedents(t *testing.T) {
+	s, c := typed("\tif x {\n\t\t", 10, '}')
+	require.Equal(t, "\tif x {\n\t}", s)
+	require.Equal(t, 10, c)
+	s, _ = typed("\t\tfoo ", 6, ')')
+	require.Equal(t, "\t\tfoo )", s, "text before it: no dedent")
 }
