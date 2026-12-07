@@ -1,6 +1,8 @@
 package main
 
 import (
+	tcell "github.com/gdamore/tcell/v2"
+	"github.com/ykoloch/kobza/internal/mode"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -145,4 +147,52 @@ func TestSurround(t *testing.T) {
 	typeKeys(a, "ms")
 	typeKeys(a, "x")
 	require.True(t, a.msg.err, "x is not a pair char")
+}
+
+// In insert the arrows, Home and End move; Delete, C-w, C-u, C-k cut.
+func TestInsertEditingKeys(t *testing.T) {
+	a := newText("foo bar")
+	typeKeys(a, "A")
+	require.Equal(t, 7, a.sel.Primary().Head)
+	key(a, tcell.KeyLeft)
+	require.Equal(t, 6, a.sel.Primary().Head)
+	key(a, tcell.KeyHome)
+	require.Equal(t, 0, a.sel.Primary().Head)
+	key(a, tcell.KeyRight)
+	require.Equal(t, 1, a.sel.Primary().Head)
+	key(a, tcell.KeyEnd)
+	require.Equal(t, 7, a.sel.Primary().Head)
+
+	key(a, tcell.KeyCtrlW)
+	require.Equal(t, "foo ", a.buf.String())
+	key(a, tcell.KeyCtrlU)
+	require.Equal(t, "", a.buf.String())
+
+	b := newText("ab cd")
+	typeKeys(b, "i")
+	key(b, tcell.KeyDelete)
+	require.Equal(t, "b cd", b.buf.String())
+	key(b, tcell.KeyCtrlK)
+	require.Equal(t, "", b.buf.String())
+
+	c := newText("one two")
+	typeKeys(c, "i")
+	pressAlt(c, 'd')
+	require.Equal(t, " two", c.buf.String())
+	require.Equal(t, mode.Insert, c.mode, "Alt+d is not typed")
+}
+
+// Arrows move in normal mode; PgDn scrolls.
+func TestNormalArrowKeys(t *testing.T) {
+	a := newText("ab\ncd\n")
+	key(a, tcell.KeyRight)
+	require.Equal(t, 1, a.sel.Primary().Cursor(a.buf))
+	key(a, tcell.KeyDown)
+	require.Equal(t, 1, a.cursorLine())
+	key(a, tcell.KeyHome)
+	require.Equal(t, 3, a.sel.Primary().Cursor(a.buf))
+	key(a, tcell.KeyEnd)
+	require.Equal(t, 4, a.sel.Primary().Cursor(a.buf), "on the last rune")
+	key(a, tcell.KeyUp)
+	require.Equal(t, 0, a.cursorLine())
 }

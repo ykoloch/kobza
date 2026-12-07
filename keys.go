@@ -77,10 +77,50 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			}
 		}
 		switch ev.Key() {
-		case tcell.KeyRune, tcell.KeyEnter, tcell.KeyTab, tcell.KeyBackspace, tcell.KeyBackspace2:
+		case tcell.KeyRune, tcell.KeyEnter, tcell.KeyTab, tcell.KeyBackspace, tcell.KeyBackspace2,
+			tcell.KeyDelete, tcell.KeyCtrlD, tcell.KeyCtrlW, tcell.KeyCtrlU, tcell.KeyCtrlK:
 			a.checkpointInsert()
 		}
+		// Alt+d cuts the next word, Alt+Backspace the one before
+		if alt := ev.Modifiers()&tcell.ModAlt != 0; alt {
+			switch {
+			case ev.Key() == tcell.KeyRune && ev.Rune() == 'd':
+				a.editRanges(edit.DeleteWordForward)
+			case ev.Key() == tcell.KeyBackspace || ev.Key() == tcell.KeyBackspace2:
+				a.editRanges(edit.DeleteWordBack)
+			}
+			a.lc = nil
+			return false
+		}
 		switch ev.Key() {
+		case tcell.KeyDelete, tcell.KeyCtrlD:
+			a.lc = nil
+			a.editRanges(edit.DeleteForward)
+		case tcell.KeyCtrlW:
+			a.lc = nil
+			a.editRanges(edit.DeleteWordBack)
+		case tcell.KeyCtrlU:
+			a.lc = nil
+			a.editRanges(edit.DeleteToLineStart)
+		case tcell.KeyCtrlK:
+			a.lc = nil
+			a.editRanges(edit.DeleteToLineEnd)
+		case tcell.KeyLeft:
+			a.lc = nil
+			a.moveInsert(motion.Left)
+		case tcell.KeyRight:
+			a.lc = nil
+			a.moveInsert(motion.Right)
+		case tcell.KeyUp:
+			a.moveInsert(a.vertical(-1))
+		case tcell.KeyDown:
+			a.moveInsert(a.vertical(1))
+		case tcell.KeyHome:
+			a.lc = nil
+			a.moveInsert(motion.LineStart)
+		case tcell.KeyEnd:
+			a.lc = nil
+			a.moveInsert(motion.LineEnd)
 		case tcell.KeyRune:
 			if a.cfg.AutoPairs() {
 				ch := ev.Rune()
@@ -158,6 +198,19 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	case tcell.KeyCtrlD, tcell.KeyCtrlU:
 		a.count, a.pending = 0, 0
 		a.halfPage(ev.Key() == tcell.KeyCtrlD)
+		return false
+	case tcell.KeyCtrlF, tcell.KeyCtrlB, tcell.KeyPgDn, tcell.KeyPgUp:
+		a.count, a.pending = 0, 0
+		a.page(ev.Key() == tcell.KeyCtrlF || ev.Key() == tcell.KeyPgDn)
+		return false
+	}
+	// the arrow keys are h j k l, Home and End are gh and gl
+	if name, ok := arrowKeys[ev.Key()]; ok && a.pending == 0 {
+		n := max(a.count, 1)
+		a.count = 0
+		if cmd, ok := bindings[name]; ok {
+			cmd.run(a, n)
+		}
 		return false
 	}
 
@@ -455,4 +508,19 @@ func (a *App) pickerKey(ev *tcell.EventKey) (quit bool) {
 // closePicker closes the picker and drops what was set up for it.
 func (a *App) closePicker() {
 	a.picker, a.onPick, a.onPickMove, a.onPickCancel, a.onPickQuery = nil, nil, nil, nil, nil
+}
+
+// arrowKeys are the keys that do what a letter does in normal mode.
+var arrowKeys = map[tcell.Key]string{
+	tcell.KeyLeft: "h", tcell.KeyRight: "l", tcell.KeyUp: "k", tcell.KeyDown: "j",
+	tcell.KeyHome: "g h", tcell.KeyEnd: "g l",
+}
+
+// moveInsert moves every cursor in insert mode: the cursor is a point
+// between runes there, so the motion's head is where it goes.
+func (a *App) moveInsert(m motion.Motion) {
+	a.sel = a.sel.Transform(func(r text.Range) text.Range {
+		moved := m(a.buf, text.Range{Anchor: r.Head, Head: r.Head, GoalCol: r.GoalCol, HasGoal: r.HasGoal})
+		return text.Range{Anchor: moved.Head, Head: moved.Head, GoalCol: moved.GoalCol, HasGoal: moved.HasGoal}
+	})
 }

@@ -420,14 +420,14 @@ func TestHalfPageDropsPending(t *testing.T) {
 	require.Zero(t, a.count, "count")
 }
 
-// In insert Ctrl+D and Ctrl+U do nothing yet: no scrolling while typing.
+// In insert Ctrl+D cuts the next rune, as in Helix, and doesn't scroll.
 func TestHalfPageNotInInsert(t *testing.T) {
 	a := &App{buf: text.New([]byte("a\nb\nc\nd")), height: 2}
 	typeKeys(a, "i")
 	pressKey(a, tcell.KeyCtrlD)
 	require.Zero(t, a.top)
 	require.Equal(t, text.Range{}, a.sel.Primary())
-	require.Equal(t, "a\nb\nc\nd", a.buf.String())
+	require.Equal(t, "\nb\nc\nd", a.buf.String())
 }
 
 // A whole Insert session is one undo step, and u/U walk it back and forth
