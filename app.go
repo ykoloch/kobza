@@ -55,6 +55,7 @@ type App struct {
 	// number of the last request, to drop answers that came late
 	lc           *lspCompletion
 	lcReq        int
+	lcShown      int // the last request whose answer was shown
 	autoSave     *time.Timer
 	autoSaveSeen int
 	// the documentation popup, closed by the next key

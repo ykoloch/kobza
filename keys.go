@@ -8,6 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"github.com/ykoloch/kobza/internal/edit"
+	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/motion"
 	"github.com/ykoloch/kobza/internal/picker"
@@ -92,7 +93,8 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			a.completionTyped(ev.Rune())
 		case tcell.KeyEnter:
 			a.lc = nil
-			a.insertAtCursors("\n")
+			unit, _ := lang.Indent(lang.Detect(a.path).Name)
+			a.editRanges(func(buf *text.Buffer, r text.Range) text.Range { return edit.Newline(buf, r, unit) })
 		case tcell.KeyTab:
 			a.insertAtCursors("\t")
 		// terminals send Backspace as ^H or as DEL

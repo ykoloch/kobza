@@ -706,3 +706,14 @@ func TestInsertAutoPairs(t *testing.T) {
 	typeKeys(c, "i(")
 	require.Equal(t, "(", c.buf.String())
 }
+
+// Enter between a typed pair opens it onto three lines, the cursor
+// indented on the middle one; in Go the unit is a tab.
+func TestEnterBetweenBraces(t *testing.T) {
+	a := &App{buf: text.New(nil), path: "x.go"}
+	typeKeys(a, "ifunc f() {")
+	key(a, tcell.KeyEnter)
+	require.Equal(t, "func f() {\n\t\n}", a.buf.String())
+	typeKeys(a, "x")
+	require.Equal(t, "func f() {\n\tx\n}", a.buf.String())
+}

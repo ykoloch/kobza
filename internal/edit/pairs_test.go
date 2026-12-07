@@ -56,3 +56,31 @@ func TestBackspacePair(t *testing.T) {
 	BackspacePair(buf, text.Range{Anchor: 3, Head: 3})
 	require.Equal(t, "f()", buf.String(), "not between a pair: one rune")
 }
+
+func newline(src string, at int) (string, int) {
+	buf := text.New([]byte(src))
+	r := Newline(buf, text.Range{Anchor: at, Head: at}, "\t")
+	return buf.String(), r.Head
+}
+
+// Enter keeps the indent, adds a level after an opener and opens a
+// bracket pair onto three lines.
+func TestNewline(t *testing.T) {
+	s, c := newline("\tfoo", 4)
+	require.Equal(t, "\tfoo\n\t", s)
+	require.Equal(t, 6, c)
+
+	s, c = newline("\tif x {", 7)
+	require.Equal(t, "\tif x {\n\t\t", s)
+	require.Equal(t, 10, c)
+
+	s, c = newline("\tf() {}", 6)
+	require.Equal(t, "\tf() {\n\t\t\n\t}", s)
+	require.Equal(t, 9, c, "the cursor on the middle line")
+
+	s, _ = newline("\t\tx", 1)
+	require.Equal(t, "\t\n\t\tx", s, "inside the indent: only what is left of the cursor")
+
+	s, _ = newline("say \"", 5)
+	require.Equal(t, "say \"\n", s, "a quote opens nothing")
+}

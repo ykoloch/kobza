@@ -68,3 +68,25 @@ func BackspacePair(buf *text.Buffer, r text.Range) text.Range {
 	}
 	return Backspace(buf, r)
 }
+
+// Newline is Enter in insert: a new line indented like the current one,
+// one unit deeper after an opening bracket; between a bracket and its
+// closer the closer drops to a line of its own, the cursor on the line
+// between: "{|}" becomes "{", "\t|", "}".
+func Newline(buf *text.Buffer, r text.Range, unit string) text.Range {
+	line, lo := buf.LineOf(r.Head)
+	ind := indent(buf.Line(line))
+	ind = ind[:min(len(ind), lo)]
+	prev := runeBefore(buf, r.Head)
+	closer, opens := pairs[prev]
+	opens = opens && prev != closer // a quote opens nothing
+	if !opens {
+		return Insert(buf, r, "\n"+ind)
+	}
+	if next, _ := runeAt(buf, r.Head); next == closer {
+		at := Insert(buf, r, "\n"+ind+unit+"\n"+ind).Head
+		mid := at - len(ind) - 1
+		return text.Range{Anchor: mid, Head: mid}
+	}
+	return Insert(buf, r, "\n"+ind+unit)
+}

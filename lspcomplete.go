@@ -110,7 +110,9 @@ func (a *App) requestCompletion(cl *lsp.Client, trigger string, manual bool) {
 	lineStart := asked - lo
 	before := append([]byte(nil), a.buf.Slice(lineStart, asked)...)
 	cl.Complete(a.path, a.cursorPosition(cl), trigger, func(items []lsp.CompletionItem, err error) {
-		if id != a.lcReq || a.mode != mode.Insert || a.sel.Len() != 1 || !a.stillAt(line, before, asked) {
+		// an answer older than one already shown is of no use; a newer
+		// request doesn't void it, the text typed since is filtered locally
+		if id < a.lcShown || a.mode != mode.Insert || a.sel.Len() != 1 || !a.stillAt(line, before, asked) {
 			return
 		}
 		if err != nil {
@@ -119,6 +121,7 @@ func (a *App) requestCompletion(cl *lsp.Client, trigger string, manual bool) {
 			}
 			return
 		}
+		a.lcShown = id
 		content := a.buf.Bytes()
 		cur := a.sel.Primary().Head
 		lc := &lspCompletion{idx: -1}
