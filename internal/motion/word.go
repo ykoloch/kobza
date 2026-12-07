@@ -16,6 +16,15 @@ const (
 	punct
 )
 
+// classOfLong is classOf with words and punctuation one class: a long
+// word (W, B, E) is whatever lies between spaces.
+func classOfLong(r rune) class {
+	if c := classOf(r); c != punct {
+		return c
+	}
+	return word
+}
+
 // classOf returns class of the rune r.
 func classOf(r rune) class {
 	switch {
@@ -31,16 +40,37 @@ func classOf(r rune) class {
 
 // isWordStart reports whether an objects starts at next after prev:
 // the class changes and next isn't space, which trails the word before.
-func isWordStart(prev, next rune) bool {
-	return classOf(prev) != classOf(next) && classOf(next) != space
+func isWordStart(prev, next rune) bool { return wordStartBy(classOf)(prev, next) }
+
+func wordStartBy(cl func(rune) class) func(prev, next rune) bool {
+	return func(prev, next rune) bool { return cl(prev) != cl(next) && cl(next) != space }
 }
 
 // isWordEdge reports whether last is a word's edge in the scan direction:
 // the end for e, the start for b. beyond is the rune past it.
 // Spaces and line ends are no edge, except right next to a line end.
-func isWordEdge(last, beyond rune) bool {
-	lc, bc := classOf(last), classOf(beyond)
-	return lc != bc && (lc != space && lc != eol || bc == eol)
+func isWordEdge(last, beyond rune) bool { return wordEdgeBy(classOf)(last, beyond) }
+
+func wordEdgeBy(cl func(rune) class) func(last, beyond rune) bool {
+	return func(last, beyond rune) bool {
+		lc, bc := cl(last), cl(beyond)
+		return lc != bc && (lc != space && lc != eol || bc == eol)
+	}
+}
+
+// NextLongWordStart (W) is NextWordStart over long words.
+func NextLongWordStart(buf *text.Buffer, r text.Range) text.Range {
+	return nextObject(buf, r, wordStartBy(classOfLong))
+}
+
+// NextLongWordEnd (E) is NextWordEnd over long words.
+func NextLongWordEnd(buf *text.Buffer, r text.Range) text.Range {
+	return nextObject(buf, r, wordEdgeBy(classOfLong))
+}
+
+// PrevLongWordStart (B) is PrevWordStart over long words.
+func PrevLongWordStart(buf *text.Buffer, r text.Range) text.Range {
+	return prevObject(buf, r, wordEdgeBy(classOfLong))
 }
 
 // NextWordStart (w) selects from the cursor up to the next word start,
@@ -98,6 +128,10 @@ func nextObject(buf *text.Buffer, r text.Range, stop func(prev, next rune) bool)
 // PrevWordStart (b) selects from the cursor back to the start of the word
 // before it, as a backward range: Head sits on the word start.
 func PrevWordStart(buf *text.Buffer, r text.Range) text.Range {
+	return prevObject(buf, r, isWordEdge)
+}
+
+func prevObject(buf *text.Buffer, r text.Range, edge func(last, beyond rune) bool) text.Range {
 	curs := r.Cursor(buf)
 	if curs == 0 {
 		return text.Range{}
@@ -124,7 +158,7 @@ func PrevWordStart(buf *text.Buffer, r text.Range) text.Range {
 	// no boundary behind: the object runs to the start of the buffer
 	start := head
 	for off, next := range buf.RunesBack(start) {
-		if isWordEdge(prev, next) {
+		if edge(prev, next) {
 			if head != start {
 				break
 			}

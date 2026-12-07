@@ -308,6 +308,7 @@ func init() {
 	}
 	commands = append(commands, syntaxMotions()...)
 	commands = append(commands, foldCommands()...)
+	commands = append(commands, smallCommands()...)
 	for i := range commands {
 		if k := commands[i].keys; k != "" {
 			bindings[k] = &commands[i]

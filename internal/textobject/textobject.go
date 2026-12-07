@@ -370,3 +370,9 @@ func skipBlanksBack(buf *text.Buffer, pos int) int {
 	}
 	return pos
 }
+
+// PairOf is the opening and closing char of the pair either of them names.
+func PairOf(ch rune) (open, close rune, ok bool) {
+	p, ok := pairs[ch]
+	return p[0], p[1], ok
+}

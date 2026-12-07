@@ -185,6 +185,23 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	key := ev.Rune()
 	alt := ev.Modifiers()&tcell.ModAlt != 0
 
+	// f, t, F and T wait for the char to look for
+	if a.pending != 0 && strings.ContainsRune(findKinds, a.pending) {
+		kind, n := a.pending, max(a.objCount, 1)
+		a.pending, a.objCount = 0, 0
+		if ev.Key() == tcell.KeyRune {
+			a.findChar(kind, ev.Rune(), n)
+		}
+		return false
+	}
+	// ms, md and mr wait for their pair chars
+	if a.pending >= pendingSurAdd && a.pending <= pendingSurNew {
+		step := a.pending
+		a.pending = 0
+		a.surround(step, key)
+		return false
+	}
+
 	// mi and ma wait for the object's char: mi( , ma' , miw
 	if a.pending == pendingInner || a.pending == pendingAround {
 		around := a.pending == pendingAround
@@ -222,6 +239,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 
 	// any other key takes the count: it lives for one command only
 	n := max(a.count, 1)
+	a.counted = a.count != 0
 	a.count = 0
 
 	// an unbound key does nothing

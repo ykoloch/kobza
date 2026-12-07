@@ -55,7 +55,12 @@ type App struct {
 	// number of the last request, to drop answers that came late
 	lc *lspCompletion
 	// folded lines of the current buffer
-	folds        view.Folds
+	folds view.Folds
+	// the last f, t, F or T, for A-.; the pair mr replaces; whether the
+	// command in hand was given a count
+	lastFind     lastFind
+	surOld       rune
+	counted      bool
 	lcReq        int
 	lcShown      int // the last request whose answer was shown
 	autoSave     *time.Timer
