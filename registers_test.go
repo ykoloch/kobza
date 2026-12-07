@@ -72,7 +72,7 @@ func TestPasteManySelections(t *testing.T) {
 
 	// one value for three selections: the last one is reused
 	a = &App{buf: text.New([]byte("ab\ncd\nef"))}
-	a.regs.Write('"', []string{"X"})
+	_ = a.regs.Write('"', []string{"X"})
 	typeKeys(a, "2Cp")
 	require.Equal(t, "aXb\ncXd\neXf", a.buf.String())
 }
@@ -80,12 +80,12 @@ func TestPasteManySelections(t *testing.T) {
 // Lines yanked with their break paste as whole lines.
 func TestLinewisePaste(t *testing.T) {
 	a := &App{buf: text.New([]byte("one\ntwo\n"))}
-	a.regs.Write('"', []string{"new\n"})
+	_ = a.regs.Write('"', []string{"new\n"})
 	typeKeys(a, "p")
 	require.Equal(t, "one\nnew\ntwo\n", a.buf.String())
 
 	a = &App{buf: text.New([]byte("one\ntwo\n"))}
-	a.regs.Write('"', []string{"new\n"})
+	_ = a.regs.Write('"', []string{"new\n"})
 	typeKeys(a, "P")
 	require.Equal(t, "new\none\ntwo\n", a.buf.String())
 }
@@ -93,7 +93,7 @@ func TestLinewisePaste(t *testing.T) {
 // R swaps the selection for the register's text.
 func TestReplaceWithYanked(t *testing.T) {
 	a := &App{buf: text.New([]byte("foo bar"))}
-	a.regs.Write('"', []string{"X"})
+	_ = a.regs.Write('"', []string{"X"})
 	typeKeys(a, "wR")
 	require.Equal(t, "Xbar", a.buf.String())
 }

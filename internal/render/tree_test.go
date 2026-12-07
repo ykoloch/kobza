@@ -28,7 +28,7 @@ func TestDrawTree(t *testing.T) {
 	// sign, one digit, separator, so text from 24
 	scr := newScreen(t, 60, 5)
 	Draw(scr, text.New([]byte("ab")), 0, at(0), mode.Normal, ao, Status{Tree: tr})
-	cell := func(x, y int) rune { r, _, _, _ := scr.GetContent(x, y); return r }
+	cell := func(x, y int) rune { r := runeAt(scr, x, y); return r }
 
 	require.Equal(t, '│', cell(20, 0))
 	require.Equal(t, '│', cell(20, 4), "down the whole text area")
@@ -49,7 +49,7 @@ func TestDrawTreeFocus(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, "a"), nil, 0o644))
 	tr := tree.New(root)
 	scr := newScreen(t, 60, 5)
-	style := func(x, y int) any { _, _, s, _ := scr.GetContent(x, y); return s }
+	style := func(x, y int) any { _, s, _ := scr.Get(x, y); return s }
 
 	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Tree: tr})
 	require.Equal(t, baseStyle, style(10, 0), "unfocused: no band")
@@ -72,7 +72,7 @@ func TestDrawTreeFilter(t *testing.T) {
 
 	scr := newScreen(t, 60, 6)
 	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Tree: tr, TreeFocus: true})
-	cell := func(x, y int) (rune, any) { r, _, s, _ := scr.GetContent(x, y); return r, s }
+	cell := func(x, y int) (rune, any) { s, st, _ := scr.Get(x, y); return []rune(s)[0], st }
 
 	// newScreen adds the footer: the panel is 6 rows, the query on the last
 	r, _ := cell(1, 5)

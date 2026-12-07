@@ -121,7 +121,6 @@ func ShrinkToLines(buf *text.Buffer, r text.Range) text.Range {
 	from, to := r.From(), r.To()
 	line, lo := buf.LineOf(from)
 	if lo > 0 {
-		from = buf.Offset(line, 0)
 		if line+1 < buf.LineCount() {
 			from = buf.Offset(line+1, 0)
 		} else {

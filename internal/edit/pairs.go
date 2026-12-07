@@ -56,7 +56,7 @@ func TypePair(buf *text.Buffer, r text.Range, ch rune, unit string) text.Range {
 	if ok {
 		blankAfter := size == 0 || unicode.IsSpace(next) || isCloser(next)
 		quote := closer == ch
-		if blankAfter && !(quote && wordy(runeBefore(buf, r.Head))) {
+		if blankAfter && (!quote || !wordy(runeBefore(buf, r.Head))) {
 			at := Insert(buf, r, string(ch)+string(closer)).Head - len(string(closer))
 			return text.Range{Anchor: at, Head: at}
 		}

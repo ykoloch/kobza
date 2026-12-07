@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/stretchr/testify/require"
@@ -66,7 +67,7 @@ func rows(scr tcell.Screen, from int) []string {
 	for y := range h {
 		var sb strings.Builder
 		for x := from; x < w; x++ {
-			r, _, _, _ := scr.GetContent(x, y)
+			r := runeAt(scr, x, y)
 			sb.WriteRune(r)
 		}
 		out[y] = strings.TrimRight(sb.String(), " ")
@@ -242,7 +243,7 @@ func cursorCell(t *testing.T, scr tcell.SimulationScreen) (x, y, width int) {
 	w, h := scr.Size()
 	for cy := range h {
 		for cx := range w {
-			if _, _, style, _ := scr.GetContent(cx, cy); style == cursorStyle {
+			if _, style, _ := scr.Get(cx, cy); style == cursorStyle {
 				if width == 0 {
 					x, y = cx, cy
 				}
@@ -292,7 +293,7 @@ func marks(scr tcell.Screen) []string {
 	for y := range h {
 		var sb strings.Builder
 		for x := textCol; x < w; x++ {
-			_, _, style, _ := scr.GetContent(x, y)
+			_, style, _ := scr.Get(x, y)
 			switch style {
 			case cursorStyle:
 				sb.WriteByte('@')
@@ -367,7 +368,7 @@ func TestDrawSelection(t *testing.T) {
 func TestDrawTheme(t *testing.T) {
 	scr := newScreen(t, 20, 3)
 	Draw(scr, text.New([]byte("ab\ncd")), 0, at(4), mode.Normal, ao, Status{})
-	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
+	style := func(x, y int) tcell.Style { _, s, _ := scr.Get(x, y); return s }
 
 	require.Equal(t, baseStyle, style(textCol, 0), "text")
 	require.Equal(t, baseStyle, style(19, 0), "past the text")
@@ -403,10 +404,10 @@ func TestDrawGutterSelected(t *testing.T) {
 			scr := newScreen(t, 20, 3)
 			Draw(scr, text.New([]byte(c.content)), c.top, at(c.cursor), mode.Normal, ao, Status{})
 			for y := range TextHeight(scr) {
-				_, _, num, _ := scr.GetContent(signWidth, y)
+				_, num, _ := scr.Get(signWidth, y)
 				if y == c.wantRow {
 					for x := range textCol {
-						_, _, style, _ := scr.GetContent(x, y)
+						_, style, _ := scr.Get(x, y)
 						require.Equal(t, lineNrSelStyle, style, "row %d col %d", y, x)
 					}
 					continue
@@ -423,7 +424,7 @@ func rowMarks(scr tcell.Screen, y int) string {
 	w, _ := scr.Size()
 	var sb strings.Builder
 	for x := textCol; x < w; x++ {
-		_, _, style, _ := scr.GetContent(x, y)
+		_, style, _ := scr.Get(x, y)
 		switch style {
 		case cursorStyle:
 			sb.WriteByte('@')
@@ -498,7 +499,7 @@ func TestDrawLayers(t *testing.T) {
 	scr := newScreen(t, 10, 2)
 	// "ab\ncd", [3,5) selects "cd" on line 1; the cursor sits on 'd'
 	Draw(scr, text.New([]byte("ab\ncd")), 0, text.Single(text.Range{Anchor: 3, Head: 5}), mode.Normal, th, Status{})
-	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
+	style := func(x, y int) tcell.Style { _, s, _ := scr.Get(x, y); return s }
 
 	plain := tcell.StyleDefault.Foreground(hex(2)).Background(hex(1))
 	band := tcell.StyleDefault.Foreground(hex(3)).Background(hex(4))
@@ -552,7 +553,7 @@ func TestDrawLeavesFooterAlone(t *testing.T) {
 			w, h := scr.Size()
 			for y := TextHeight(scr) + 1; y < h; y++ {
 				for x := range w {
-					r, _, _, _ := scr.GetContent(x, y)
+					r := runeAt(scr, x, y)
 					require.Equal(t, ' ', r, "footer row %d col %d", y, x)
 				}
 			}
@@ -582,13 +583,13 @@ func TestDrawStatusline(t *testing.T) {
 
 			require.Equal(t, chip, rowText(scr, status)[:len(chip)], "mode label")
 			for x := range w {
-				_, _, style, _ := scr.GetContent(x, status)
+				_, style, _ := scr.Get(x, status)
 				want := statuslineStyle
 				if x < len(chip) {
 					want = modeNormalStyle
 				}
 				require.Equal(t, want, style, "statusline col %d", x)
-				_, _, style, _ = scr.GetContent(x, status+1)
+				_, style, _ = scr.Get(x, status+1)
 				require.Equal(t, baseStyle, style, "command line col %d", x)
 			}
 		})
@@ -600,7 +601,7 @@ func rowText(scr tcell.Screen, y int) string {
 	w, _ := scr.Size()
 	var sb strings.Builder
 	for x := range w {
-		r, _, _, _ := scr.GetContent(x, y)
+		r := runeAt(scr, x, y)
 		sb.WriteRune(r)
 	}
 	return sb.String()
@@ -629,7 +630,7 @@ func TestDrawStatuslineFile(t *testing.T) {
 			require.Equal(t, c.want, string([]rune(row)[:len([]rune(c.want))]))
 
 			// the name and its blanks are plain statusline, not the chip
-			_, _, style, _ := scr.GetContent(len(" NORMAL "), TextHeight(scr))
+			_, style, _ := scr.Get(len(" NORMAL "), TextHeight(scr))
 			require.Equal(t, statuslineStyle, style)
 		})
 	}
@@ -672,7 +673,7 @@ func TestDrawCursorMode(t *testing.T) {
 			scr := newScreen(t, 20, 3)
 			// one line: the gutter is 3 wide, "b" at offset 1 is column 4
 			Draw(scr, text.New([]byte("ab")), 0, at(1), c.m, ao, Status{})
-			_, _, style, _ := scr.GetContent(4, 0)
+			_, style, _ := scr.Get(4, 0)
 			require.Equal(t, c.want, style)
 		})
 	}
@@ -688,9 +689,9 @@ func TestDrawStatuslineInsert(t *testing.T) {
 	w, _ := scr.Size()
 	status := TextHeight(scr)
 	for x := range w {
-		_, _, style, _ := scr.GetContent(x, status)
+		_, style, _ := scr.Get(x, status)
 		require.Equal(t, statusInsStyle, style, "statusline col %d", x)
-		_, _, style, _ = scr.GetContent(x, status+1)
+		_, style, _ = scr.Get(x, status+1)
 		require.Equal(t, baseStyle, style, "command line col %d", x)
 	}
 }
@@ -709,7 +710,7 @@ func TestDrawStatuslineBranch(t *testing.T) {
 	require.Equal(t, chip, string(row[start:end]), "branch chip")
 	require.Equal(t, " main.go ", string(row[end:end+len(" main.go ")]), "path after it")
 	for x := start; x < end; x++ {
-		_, _, style, _ := scr.GetContent(x, status)
+		_, style, _ := scr.Get(x, status)
 		require.Equal(t, branchStyle, style, "chip col %d", x)
 	}
 	require.NotEqual(t, statuslineStyle, branchStyle, "ao tells the chip from the bar")
@@ -729,7 +730,7 @@ func TestDrawStatuslineLang(t *testing.T) {
 	n := len([]rune(label))
 	require.Equal(t, label, string(row[w-n:]), "at the right end")
 	for x := w - n; x < w; x++ {
-		_, _, style, _ := scr.GetContent(x, status)
+		_, style, _ := scr.Get(x, status)
 		require.Equal(t, statuslineStyle, style, "col %d", x)
 	}
 
@@ -796,7 +797,7 @@ func TestDrawCommandLine(t *testing.T) {
 		return strings.TrimRight(rowText(scr, TextHeight(scr)+1), " ")
 	}
 	style := func(scr tcell.Screen, x int) tcell.Style {
-		_, _, s, _ := scr.GetContent(x, TextHeight(scr)+1)
+		_, s, _ := scr.Get(x, TextHeight(scr)+1)
 		return s
 	}
 
@@ -830,7 +831,7 @@ func TestDrawInfo(t *testing.T) {
 	require.Equal(t, "│ f   Open file │", tail(h-3))
 	require.Equal(t, "│ ab  Other     │", tail(h-2))
 	require.Equal(t, "└───────────────┘", tail(h-1))
-	_, _, style, _ := scr.GetContent(30-17, h-1)
+	_, style, _ := scr.Get(30-17, h-1)
 	require.Equal(t, u.popupInfo, style)
 }
 
@@ -853,7 +854,7 @@ func TestDrawPicker(t *testing.T) {
 	require.Equal(t, "│ > app.go                         │", row(3))
 	require.Equal(t, "│   main.go                        │", row(4))
 
-	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
+	style := func(x, y int) tcell.Style { _, s, _ := scr.Get(x, y); return s }
 	require.Equal(t, u.base.Patch(u.cursor).Tcell(), style(5, 1), "query cursor")
 	require.Equal(t, u.separator, style(4, 2))
 	require.Equal(t, u.focusMatch, style(6, 3), "app's a, selected")
@@ -900,7 +901,7 @@ func TestDrawPickerDirs(t *testing.T) {
 	p := picker.New(root, []string{"x.go", "a/"})
 	p.Move(1) // a/ selected: focus wins, the preview lists a/
 	Draw(scr, text.New(nil), 0, at(0), mode.Normal, th, Status{Picker: p})
-	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
+	style := func(x, y int) tcell.Style { _, s, _ := scr.Get(x, y); return s }
 
 	// list rows from y=3, text after " > " at column 5+1+3
 	require.NotEqual(t, dir, style(9, 4), "selected: focus, not directory")
@@ -925,7 +926,7 @@ func TestDrawListPickerNoPreview(t *testing.T) {
 		Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Picker: pk})
 		// the popup is 9/10 of 120 wide, centered; its top row is row 1
 		x := (120-120*9/10)/2 + 120*9/10/2
-		r, _, _, _ := scr.GetContent(x, 1)
+		r := runeAt(scr, x, 1)
 		return r
 	}
 	list := topMiddle(picker.NewList([]string{"yank  y  Yank"}))
@@ -949,7 +950,7 @@ func TestDrawSyntax(t *testing.T) {
 	Draw(scr, text.New(src), 0, at(10), mode.Normal, ao, Status{Spans: spans}) // cursor off line 0: no band
 
 	u := newUI(ao)
-	style := func(x int) any { _, _, s, _ := scr.GetContent(x, 0); return s }
+	style := func(x int) any { _, s, _ := scr.Get(x, 0); return s }
 	// the gutter is a sign, a digit and a blank: text starts at column 3
 	require.Equal(t, u.base.Patch(ao.Get(scope)).Tcell(), style(3), "'p' of package")
 	require.NotEqual(t, u.base.Tcell(), style(3))
@@ -962,7 +963,7 @@ func TestBufferline(t *testing.T) {
 		w, _ := scr.Size()
 		s := ""
 		for x := range w {
-			r, _, _, _ := scr.GetContent(x, y)
+			r := runeAt(scr, x, y)
 			s += string(r)
 		}
 		return s
@@ -988,7 +989,7 @@ func TestDrawDiagnostics(t *testing.T) {
 		{Start: 2, End: 4, Severity: 1},
 	}})
 	u := newUI(ao)
-	style := func(x int) tcell.Style { _, _, s, _ := scr.GetContent(x, 0); return s }
+	style := func(x int) tcell.Style { _, s, _ := scr.Get(x, 0); return s }
 	// text starts at column 3: a at 3, b at 4 ...
 	require.Equal(t, u.base.Tcell(), style(3), "a: no diagnostic")
 	require.Equal(t, u.base.Patch(ao.Get("diagnostic.warning")).Tcell(), style(4), "b: warning only")
@@ -1004,7 +1005,7 @@ func TestStatuslineScope(t *testing.T) {
 	_, h := scr.Size()
 	row := ""
 	for x := range 60 {
-		r, _, _, _ := scr.GetContent(x, h-2)
+		r := runeAt(scr, x, h-2)
 		row += string(r)
 	}
 	require.Contains(t, row, "a.go  › T › F")
@@ -1040,8 +1041,8 @@ func TestDrawComplete(t *testing.T) {
 	require.Contains(t, rowText(scr, status-2), "write")
 	require.Contains(t, rowText(scr, status-2), "Write it")
 	require.Contains(t, rowText(scr, status-1), "quit")
-	_, _, normal, _ := scr.GetContent(1, status-2)
-	_, _, chosen, _ := scr.GetContent(1, status-1)
+	_, normal, _ := scr.Get(1, status-2)
+	_, chosen, _ := scr.Get(1, status-1)
 	require.NotEqual(t, normal, chosen)
 }
 
@@ -1055,8 +1056,8 @@ func TestEveryThemeShowsCursor(t *testing.T) {
 		scr := newScreen(t, 20, 6)
 		// the cursor on the 'b' of the second line; the first has the cursor line's band
 		Draw(scr, text.New([]byte("abc\nabc\n")), 0, text.Single(text.Range{Anchor: 5, Head: 5}), mode.Normal, th, Status{})
-		_, _, cur, _ := scr.GetContent(4, 1)
-		_, _, beside, _ := scr.GetContent(5, 1)
+		_, cur, _ := scr.Get(4, 1)
+		_, beside, _ := scr.Get(5, 1)
 		require.NotEqual(t, beside, cur, "cursor is visible in %s", name)
 	}
 }
@@ -1093,8 +1094,8 @@ func TestDrawMenu(t *testing.T) {
 	require.Contains(t, rowText(scr, 2), "Printf")
 	// the word starts 2 columns before the cursor: its first rune and the
 	// menu's text are in one column
-	r0, _, _, _ := scr.GetContent(textCol+4, 0)
-	r1, _, _, _ := scr.GetContent(textCol+4, 1)
+	r0 := runeAt(scr, textCol+4, 0)
+	r1 := runeAt(scr, textCol+4, 1)
 	require.Equal(t, r0, r1, "menu text lines up with the word")
 }
 
@@ -1130,7 +1131,7 @@ func TestDrawDiagnosticTags(t *testing.T) {
 		{Start: 4, End: 7, Severity: 2, Tags: []int{2}},
 	}}
 	Draw(scr, text.New([]byte("abc def ghi\n")), 0, text.Single(text.Range{Anchor: 9, Head: 9}), mode.Normal, th, st)
-	attrs := func(x int) tcell.AttrMask { _, _, s, _ := scr.GetContent(x, 0); _, _, a := s.Decompose(); return a }
+	attrs := func(x int) tcell.AttrMask { _, s, _ := scr.Get(x, 0); _, _, a := s.Decompose(); return a }
 	require.NotZero(t, attrs(textCol)&tcell.AttrDim, "abc faded")
 	require.NotZero(t, attrs(textCol+4)&tcell.AttrStrikeThrough, "def struck")
 	require.Zero(t, attrs(textCol+8)&(tcell.AttrDim|tcell.AttrStrikeThrough), "ghi plain")
@@ -1151,14 +1152,21 @@ func TestDrawInlayHints(t *testing.T) {
 	Draw(scr, text.New([]byte("ab\n")), 0, text.Single(text.Range{Anchor: 1, Head: 1}), mode.Normal, th, st)
 	row := rowText(scr, 0)
 	require.Contains(t, row, "a intb")
-	_, _, hintStyle, _ := scr.GetContent(textCol+2, 0)
+	_, hintStyle, _ := scr.Get(textCol+2, 0)
 	fg, _, _ := hintStyle.Decompose()
 	require.Equal(t, tcell.NewHexColor(9), fg, "the hint's own color")
-	_, _, textStyle, _ := scr.GetContent(textCol, 0)
+	_, textStyle, _ := scr.Get(textCol, 0)
 	fg, _, _ = textStyle.Decompose()
 	require.Equal(t, tcell.NewHexColor(2), fg)
 	// the cursor is on 'b', now at column 5
-	_, _, cur, _ := scr.GetContent(textCol+5, 0)
-	_, _, plain, _ := scr.GetContent(textCol+6, 0)
+	_, cur, _ := scr.Get(textCol+5, 0)
+	_, plain, _ := scr.Get(textCol+6, 0)
 	require.NotEqual(t, plain, cur, "the cursor moved with its rune")
+}
+
+// runeAt is the first rune in the cell at (x, y).
+func runeAt(scr tcell.Screen, x, y int) rune {
+	s, _, _ := scr.Get(x, y)
+	r, _ := utf8.DecodeRuneInString(s)
+	return r
 }
