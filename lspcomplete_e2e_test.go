@@ -132,7 +132,6 @@ func TestInlayHintsWithGopls(t *testing.T) {
 	a.height = 20
 	pumpUntil(t, scr, ev, func() bool {
 		a.syncLSP()
-		a.syncHints()
 		a.refreshHints()
 		return len(a.inlay.hints) > 0
 	})

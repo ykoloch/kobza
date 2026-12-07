@@ -5,10 +5,10 @@ import (
 	"github.com/ykoloch/kobza/internal/render"
 )
 
-// hintAt is an inlay hint on a line, in bytes from its start.
+// hintAt is an inlay hint before the byte at off.
 type hintAt struct {
-	line, col int
-	hint      render.Hint
+	off  int
+	hint render.Hint
 }
 
 // inlayState is the hints of the current buffer and what they were asked
@@ -16,8 +16,6 @@ type hintAt struct {
 type inlayState struct {
 	buf      any // the *text.Buffer they are for
 	hints    []hintAt
-	ver      int // the buffer version they are valid for
-	lines    int // the buffer's line count then
 	askedTop int
 	askedVer int // the buffer version the last answer was asked at
 	asked    bool
@@ -44,6 +42,9 @@ func (a *App) refreshHints() {
 	}
 	if h.buf != any(a.buf) {
 		*h = inlayState{buf: a.buf}
+		buf := a.buf
+		// hints ride along with edits, so typing doesn't blink them
+		buf.Watch(func(start, removed, added int) { h.shift(buf, start, removed, added) })
 	}
 	if h.inflight || (h.asked && h.askedVer == a.buf.Version() && h.askedTop == a.top) {
 		return
@@ -59,6 +60,9 @@ func (a *App) refreshHints() {
 		if h.buf != any(a.buf) || h.reqBuf != any(a.buf) {
 			return
 		}
+		if a.buf.Version() != h.reqVer {
+			return // the text moved on: these offsets are stale, ask again
+		}
 		h.asked, h.askedTop, h.askedVer = true, h.reqTop, h.reqVer
 		if err != nil {
 			return
@@ -66,65 +70,32 @@ func (a *App) refreshHints() {
 		h.hints = h.hints[:0]
 		for _, g := range got {
 			off := offsetIn(content, g.Pos, enc)
-			line, lo := lineOfBytes(content, off)
-			h.hints = append(h.hints, hintAt{line, lo, render.Hint{
+			h.hints = append(h.hints, hintAt{off, render.Hint{
 				Text: g.Label, Kind: g.Kind, PadLeft: g.PadLeft, PadRight: g.PadRight,
 			}})
 		}
-		h.ver, h.lines = h.reqVer, lineCount(content)
 		// the text may have moved on while the server thought
 		a.post(func() {})
 	})
 }
 
-// lineOfBytes is the line of an offset in content and its bytes from the
-// line's start.
-func lineOfBytes(content []byte, off int) (line, col int) {
-	off = min(off, len(content))
-	start := 0
-	for i := range off {
-		if content[i] == '\n' {
-			line++
-			start = i + 1
-		}
-	}
-	return line, off - start
-}
-
-func lineCount(content []byte) int {
-	n := 1
-	for _, b := range content {
-		if b == '\n' {
-			n++
-		}
-	}
-	return n
-}
-
-// syncHints keeps the hints on their lines after an edit: hints below the
-// cursor's line move with the lines, the cursor's own are hidden until the
-// server answers again.
-func (a *App) syncHints() {
-	h := &a.inlay
-	if len(h.hints) == 0 || h.ver == a.buf.Version() {
+// shift moves the hints through an edit; hints inside removed text go.
+func (h *inlayState) shift(buf any, start, removed, added int) {
+	if h.buf != buf {
 		return
 	}
-	delta := a.buf.LineCount() - h.lines
-	cur := a.cursorLine()
 	kept := h.hints[:0]
 	for _, x := range h.hints {
 		switch {
-		case x.line == cur:
+		case x.off <= start:
+		case x.off < start+removed:
 			continue
-		case x.line > cur:
-			x.line += delta
-		}
-		if x.line < 0 || x.line >= a.buf.LineCount() {
-			continue
+		default:
+			x.off += added - removed
 		}
 		kept = append(kept, x)
 	}
-	h.hints, h.ver, h.lines = kept, a.buf.Version(), a.buf.LineCount()
+	h.hints = kept
 }
 
 // hintsView is the hints by buffer offset for the frame.
@@ -135,11 +106,7 @@ func (a *App) hintsView() map[int][]render.Hint {
 	}
 	out := make(map[int][]render.Hint, len(h.hints))
 	for _, x := range h.hints {
-		if x.line >= a.buf.LineCount() {
-			continue
-		}
-		off := a.buf.Offset(x.line, min(x.col, len(a.buf.Line(x.line))))
-		out[off] = append(out[off], x.hint)
+		out[x.off] = append(out[x.off], x.hint)
 	}
 	return out
 }

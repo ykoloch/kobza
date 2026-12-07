@@ -174,7 +174,6 @@ func (a *App) Run() {
 		a.top = view.ScrollFolded(a.top, a.height, cursorLine, &a.folds)
 		a.refreshHighlight()
 		a.syncLSP()
-		a.syncHints()
 		a.refreshHints()
 		a.refreshSymbols()
 		// read every frame: a checkout in another pane shows on the next key
