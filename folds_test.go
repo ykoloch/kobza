@@ -89,3 +89,29 @@ func TestFoldNoTree(t *testing.T) {
 	typeKeys(a, "zc")
 	require.True(t, a.msg.err)
 }
+
+// A selection over several lines folds as it is, in a file without a
+// syntax tree too; the cursor goes to the first line, select mode ends.
+func TestFoldSelection(t *testing.T) {
+	a := &App{buf: text.New([]byte("a\nb\nc\nd\ne\n")), path: "n.txt"}
+	a.sel = text.Single(text.Range{Anchor: 2, Head: 7}) // "b\nc\nd" with the \n after d: lines 1..3
+	typeKeys(a, "zc")
+	require.Equal(t, 1, a.folds.Len())
+	f := folded(a)[0]
+	require.Equal(t, 1, f.Start)
+	require.Equal(t, 3, f.End)
+	require.Equal(t, 1, a.cursorLine())
+
+	// ending at a line's start doesn't take that line
+	b := &App{buf: text.New([]byte("a\nb\nc\nd\n")), path: "n.txt"}
+	b.sel = text.Single(text.Range{Anchor: 0, Head: 4}) // "a\nb\n"
+	typeKeys(b, "zc")
+	require.Equal(t, 1, folded(b)[0].End)
+
+	// one line: not a selection to fold; no tree, so the message
+	c := &App{buf: text.New([]byte("abc\n")), path: "n.txt"}
+	c.sel = text.Single(text.Range{Anchor: 0, Head: 2})
+	typeKeys(c, "zc")
+	require.Zero(t, c.folds.Len())
+	require.True(t, c.msg.err)
+}

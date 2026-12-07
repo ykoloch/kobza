@@ -52,6 +52,10 @@ func (a *App) addFold(r highlight.LineRange) {
 // closeFold folds the smallest range around the cursor that isn't
 // folded yet; one starting on the cursor's line comes first.
 func (a *App) closeFold() {
+	// a selection over several lines is folded as it is, syntax or not
+	if a.foldSelection() {
+		return
+	}
 	ranges, ok := a.foldRanges()
 	if !ok {
 		return
@@ -130,4 +134,32 @@ func (a *App) syncFolds() {
 		f.Add(o)
 	}
 	f.Ver, f.Lines = a.buf.Version(), a.buf.LineCount()
+}
+
+// foldSelection folds the lines of every selection that spans more than
+// one, as GoLand's "fold selection" does; the selection is dropped.
+// False if no selection spans lines.
+func (a *App) foldSelection() bool {
+	var found []highlight.LineRange
+	for _, r := range a.sel.Ranges() {
+		if r.From() == r.To() {
+			continue
+		}
+		first, _ := a.buf.LineOf(r.From())
+		// the end is exclusive: one ending at a line's start stops above it
+		last, _ := a.buf.LineOf(r.To() - 1)
+		if last > first {
+			found = append(found, highlight.LineRange{Start: first, End: last})
+		}
+	}
+	if len(found) == 0 {
+		return false
+	}
+	// collapse first, so the cursor isn't left inside what is hidden
+	a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Deselect(a.buf, r) })
+	for _, r := range found {
+		a.addFold(r)
+	}
+	a.leaveSelect()
+	return true
 }
