@@ -44,6 +44,8 @@ var typedCmds = []typedCmd{
 	{"write-quit", []string{"wq", "x"}, "Write the buffer and close the editor", argFile},
 	{"write-all", []string{"wa"}, "Write every changed buffer", argNone},
 	{"write-quit-all", []string{"wqa", "xa"}, "Write every changed buffer and close the editor", argNone},
+	{"insert-output", nil, "Insert a shell command's output before the selections", argNone},
+	{"append-output", nil, "Append a shell command's output after the selections", argNone},
 	{"format", []string{"fmt"}, "Format the buffer", argNone},
 	{"reload", []string{"rl"}, "Reload the buffer from disk", argNone},
 	{"reload-all", []string{"rla"}, "Reload every buffer from disk", argNone},

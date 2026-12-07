@@ -75,25 +75,29 @@ func (a *App) shellInsert(after bool) {
 	if after {
 		label = "append-output:"
 	}
-	a.openTextPrompt(label, func(line string) {
-		out, err := shell.Run(line, nil)
-		if err != nil {
-			a.msg = message{text: err.Error(), err: true}
-			return
+	a.openTextPrompt(label, func(line string) { a.insertOutput(line, after) })
+}
+
+// insertOutput runs a shell command and puts its output before every
+// selection, or after it; it is ! and A-! and :insert-output.
+func (a *App) insertOutput(command string, after bool) {
+	out, err := shell.Run(command, nil)
+	if err != nil {
+		a.msg = message{text: err.Error(), err: true}
+		return
+	}
+	s := strings.TrimSuffix(string(out), "\n")
+	a.checkpoint()
+	a.editRanges(func(buf *text.Buffer, r text.Range) text.Range {
+		w := r.MinWidth1(buf)
+		pos := w.From()
+		if after {
+			pos = w.To()
 		}
-		s := strings.TrimSuffix(string(out), "\n")
-		a.checkpoint()
-		a.editRanges(func(buf *text.Buffer, r text.Range) text.Range {
-			w := r.MinWidth1(buf)
-			pos := w.From()
-			if after {
-				pos = w.To()
-			}
-			buf.Insert(pos, []byte(s))
-			return text.Range{Anchor: pos, Head: pos + len(s)}
-		})
-		a.leaveSelect()
+		buf.Insert(pos, []byte(s))
+		return text.Range{Anchor: pos, Head: pos + len(s)}
 	})
+	a.leaveSelect()
 }
 
 // shellKeep ($) keeps the selections for which the command succeeds.

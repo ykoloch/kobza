@@ -37,6 +37,13 @@ func (a *App) runCommand(line string) (quit bool) {
 		}
 		a.open(args[0])
 	// reload discards the buffer's changes for the file on disk, like Helix
+	case "insert-output", "append-output":
+		cmd := strings.TrimSpace(strings.TrimPrefix(line, name))
+		if cmd == "" {
+			a.msg = message{text: "no command: :" + name + " <shell command>", err: true}
+			break
+		}
+		a.insertOutput(cmd, name == "append-output")
 	case "format", "fmt":
 		a.format()
 	case "theme":
