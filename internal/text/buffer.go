@@ -22,11 +22,20 @@ type piece struct {
 }
 
 type Buffer struct {
-	original   []byte
-	add        []byte
+	original    []byte
+	add         []byte
+	pieces      []piece
+	lineStarts  []int
+	version     int // id of the current content; Restore rolls it back
+	lastVersion int // last id handed out; only grows, so ids are never reused
+}
+
+// Snapshot is a frozen buffer state for undo. original and add stay out:
+// they never change, so the pieces stay valid.
+type Snapshot struct {
 	pieces     []piece
 	lineStarts []int
-	version    int // bumped by every edit that changes the content
+	version    int
 }
 
 func New(b []byte) *Buffer {
@@ -143,7 +152,7 @@ func (b *Buffer) Insert(offset int, text []byte) {
 	if len(text) == 0 {
 		return
 	}
-	b.version++
+	b.bump()
 	pNum, location := b.locate(offset)
 	addStart := len(b.add)
 	b.add = append(b.add, text...)
@@ -195,7 +204,7 @@ func (b *Buffer) Delete(start, end int) {
 	if start >= end {
 		return
 	}
-	b.version++
+	b.bump()
 
 	startPiece, startLocal := b.locate(start)
 	endPiece, endLocal := b.locate(end)
@@ -239,10 +248,16 @@ func (b *Buffer) Delete(start, end int) {
 	b.lineStarts = slices.Delete(b.lineStarts, lo, hi)
 }
 
-// Version counts the edits that changed the content: a saved version
-// different from the current one means unsaved changes.
+// Version identifies the current content: a saved version different
+// from the current one means unsaved changes.
 func (b *Buffer) Version() int {
 	return b.version
+}
+
+// bump gives the content a fresh id, never one handed out before.
+func (b *Buffer) bump() {
+	b.lastVersion++
+	b.version = b.lastVersion
 }
 
 // Lines yields each line's number and content from line from on,
@@ -329,4 +344,22 @@ func (b *Buffer) RunesBack(from int) iter.Seq2[int, rune] {
 			}
 		}
 	}
+}
+
+// Snapshot copies the piece list and line index: edits mutate them in place,
+// so sharing their arrays would leak later edits into the snapshot.
+func (b *Buffer) Snapshot() Snapshot {
+	return Snapshot{
+		pieces:     slices.Clone(b.pieces),
+		lineStarts: slices.Clone(b.lineStarts),
+		version:    b.version,
+	}
+}
+
+// Restore rolls the buffer back to s. It copies again, so edits after
+// the restore can't corrupt s if it is restored later.
+func (b *Buffer) Restore(s Snapshot) {
+	b.version = s.version
+	b.lineStarts = slices.Clone(s.lineStarts)
+	b.pieces = slices.Clone(s.pieces)
 }

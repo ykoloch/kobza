@@ -2,6 +2,7 @@ package text
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"unicode/utf8"
 
@@ -669,4 +670,53 @@ func TestVersion(t *testing.T) {
 	b.Delete(1, 1)
 	require.Equal(t, 2, b.Version(), "no-op edits")
 	require.Equal(t, "bc", b.String())
+}
+
+func TestSnapshotDoesNotLeak(t *testing.T) {
+	b := New([]byte("ab\ncd\nef"))
+	b.Insert(8, []byte("gh")) // spare capacity: the next Insert mutates in place
+	s := b.Snapshot()
+	pieces := slices.Clone(s.pieces)
+	lineStarts := slices.Clone(s.lineStarts)
+
+	b.Insert(1, []byte("X\n")) // splits a piece and shifts line starts
+	b.Delete(0, 4)
+
+	require.Equal(t, pieces, s.pieces)
+	require.Equal(t, lineStarts, s.lineStarts)
+	require.Equal(t, 1, s.version)
+}
+
+func TestRestore(t *testing.T) {
+	b := New([]byte("ab\ncd"))
+	s := b.Snapshot()
+
+	b.Insert(2, []byte("X\nY"))
+	b.Delete(0, 1)
+	b.Restore(s)
+
+	require.Equal(t, "ab\ncd", b.String())
+	require.Equal(t, 2, b.LineCount())
+	require.Equal(t, "cd", string(b.Line(1)))
+	require.Equal(t, 0, b.Version())
+
+	// edits after the restore must not reach into s
+	b.Delete(0, 3)
+	b.Insert(0, []byte("Z\n"))
+	b.Restore(s)
+	require.Equal(t, "ab\ncd", b.String())
+	require.Equal(t, "cd", string(b.Line(1)))
+}
+
+func TestVersionNeverReusedAfterRestore(t *testing.T) {
+	b := New([]byte("a"))
+	s := b.Snapshot()
+
+	b.Insert(1, []byte("x")) // "ax"
+	saved := b.Version()     // :w here
+
+	b.Restore(s)             // undo -> "a"
+	b.Insert(1, []byte("y")) // "ay": differs from what was saved
+
+	require.NotEqual(t, saved, b.Version(), "unsaved \"ay\" looks saved")
 }
