@@ -38,11 +38,12 @@ type shift struct {
 
 // remap carries an offset through shifts: text inserted at or before it
 // pushes it on, text removed before it pulls it back to the cut.
-func remap(off int, shifts []shift) int {
+func remap(off int, shifts []shift, isEnd bool) int {
 	out := off
 	for _, s := range shifts {
 		switch {
-		case s.delta >= 0 && off >= s.at:
+		// text put in right at the end of a range stays outside it
+		case s.delta >= 0 && (off > s.at || off == s.at && !isEnd):
 			out += s.delta
 		case s.delta < 0 && off >= s.at+s.removed:
 			out += s.delta
@@ -109,7 +110,12 @@ func apply(buf *text.Buffer, sel text.Selection, shifts []shift) text.Selection 
 		}
 	}
 	return sel.Transform(func(r text.Range) text.Range {
-		r.Anchor, r.Head = remap(r.Anchor, shifts), remap(r.Head, shifts)
+		from, to := remap(r.From(), shifts, false), remap(r.To(), shifts, true)
+		if r.Anchor <= r.Head {
+			r.Anchor, r.Head = from, max(from, to)
+		} else {
+			r.Anchor, r.Head = max(from, to), from
+		}
 		return r
 	})
 }
