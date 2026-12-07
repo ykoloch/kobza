@@ -28,6 +28,20 @@ type Buffer struct {
 	lineStarts  []int
 	version     int // id of the current content; Restore rolls it back
 	lastVersion int // last id handed out; only grows, so ids are never reused
+	watchers    []func(start, removed, added int)
+}
+
+// Watch calls f after every Insert and Delete with where the text changed:
+// at start, removed bytes went and added came. Undo and Restore don't
+// report; whoever keeps offsets clamps them.
+func (b *Buffer) Watch(f func(start, removed, added int)) {
+	b.watchers = append(b.watchers, f)
+}
+
+func (b *Buffer) notify(start, removed, added int) {
+	for _, f := range b.watchers {
+		f(start, removed, added)
+	}
 }
 
 // Snapshot is a frozen buffer state for undo. original and add stay out:
@@ -198,6 +212,7 @@ func (b *Buffer) Insert(offset int, text []byte) {
 		}
 	}
 	b.lineStarts = slices.Insert(b.lineStarts, idx, newStarts...)
+	b.notify(offset, 0, len(text))
 }
 
 func (b *Buffer) Delete(start, end int) {
@@ -246,6 +261,7 @@ func (b *Buffer) Delete(start, end int) {
 		tail[i] = num - (end - start)
 	}
 	b.lineStarts = slices.Delete(b.lineStarts, lo, hi)
+	b.notify(start, end-start, 0)
 }
 
 // Version identifies the current content: a saved version different

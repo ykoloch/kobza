@@ -108,7 +108,41 @@ func (l *jumpList) drop(buf *text.Buffer) {
 
 // pushJump remembers where the cursor is, before a command that leaps.
 func (a *App) pushJump() {
+	a.watchJumps(a.buf)
 	a.jumps.push(spot{a.buf, a.sel})
+}
+
+// watchJumps makes the places saved in buf follow its edits.
+func (a *App) watchJumps(buf *text.Buffer) {
+	if a.jumpWatched[buf] {
+		return
+	}
+	if a.jumpWatched == nil {
+		a.jumpWatched = map[*text.Buffer]bool{}
+	}
+	a.jumpWatched[buf] = true
+	buf.Watch(func(start, removed, added int) { a.jumps.shift(buf, start, removed, added) })
+}
+
+// shift moves the places in buf through an edit: removed bytes at start
+// went, added came. A place inside the removed text lands at its start.
+func (l *jumpList) shift(buf *text.Buffer, start, removed, added int) {
+	at := func(p int) int {
+		switch {
+		case p <= start:
+			return p
+		case p < start+removed:
+			return start
+		}
+		return p - removed + added
+	}
+	for i, j := range l.jumps {
+		if j.buf == buf {
+			l.jumps[i].sel = j.sel.Transform(func(r text.Range) text.Range {
+				return text.Range{Anchor: at(r.Anchor), Head: at(r.Head)}
+			})
+		}
+	}
 }
 
 // saveSelection is C-s: put the selection in the jumplist by hand.
