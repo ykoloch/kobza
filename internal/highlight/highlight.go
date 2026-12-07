@@ -4,6 +4,7 @@
 package highlight
 
 import (
+	"bytes"
 	"embed"
 	"errors"
 	"fmt"
@@ -147,7 +148,76 @@ func (h *Highlighter) Highlight(src []byte) Spans {
 		return Spans{}
 	}
 	defer tree.Close()
+	return h.spans(tree, src)
+}
 
+// Session is a Highlighter for one document that changes: it keeps the
+// last syntax tree and reparses only what an edit touched.
+type Session struct {
+	h    *Highlighter
+	tree *sitter.Tree
+	src  []byte
+}
+
+// Session starts one for a document; Close it when done.
+func (h *Highlighter) Session() *Session { return &Session{h: h} }
+
+// Close frees the tree.
+func (s *Session) Close() {
+	if s.tree != nil {
+		s.tree.Close()
+		s.tree = nil
+	}
+}
+
+// Highlight is Highlighter.Highlight for the document's next text. What
+// differs from the last text is taken for one edit, from the first byte
+// that changed to the last: tree-sitter then reuses every subtree outside.
+func (s *Session) Highlight(src []byte) Spans {
+	if s.tree != nil {
+		s.tree.Edit(diff(s.src, src))
+	}
+	tree := s.h.parser.Parse(s.tree, src)
+	if tree == nil {
+		s.Close()
+		return Spans{}
+	}
+	if s.tree != nil {
+		s.tree.Close()
+	}
+	s.tree, s.src = tree, src
+	return s.h.spans(tree, src)
+}
+
+// diff is the one edit that turns old into next: what is left after
+// cutting the text they share at the start and at the end.
+func diff(old, next []byte) sitter.EditInput {
+	start := 0
+	for start < min(len(old), len(next)) && old[start] == next[start] {
+		start++
+	}
+	tail := 0
+	for tail < min(len(old), len(next))-start && old[len(old)-1-tail] == next[len(next)-1-tail] {
+		tail++
+	}
+	return sitter.EditInput{
+		StartIndex:  uint32(start),
+		OldEndIndex: uint32(len(old) - tail),
+		NewEndIndex: uint32(len(next) - tail),
+		StartPoint:  point(old, start),
+		OldEndPoint: point(old, len(old)-tail),
+		NewEndPoint: point(next, len(next)-tail),
+	}
+}
+
+// point is the row and the byte column of offset off in src.
+func point(src []byte, off int) sitter.Point {
+	row := bytes.Count(src[:off], []byte{'\n'})
+	return sitter.Point{Row: uint32(row), Column: uint32(off - (bytes.LastIndexByte(src[:off], '\n') + 1))}
+}
+
+// spans names the parts of the parsed src.
+func (h *Highlighter) spans(tree *sitter.Tree, src []byte) Spans {
 	qc := sitter.NewQueryCursor()
 	defer qc.Close()
 	qc.Exec(h.query, tree.RootNode())

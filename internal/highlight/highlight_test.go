@@ -140,3 +140,54 @@ func TestNasm(t *testing.T) {
 	require.Equal(t, "function", scopeOf(t, "nasm", src, "mov"))
 	require.Equal(t, "constant.builtin", scopeOf(t, "nasm", src, "rax"))
 }
+
+// A session reparses after an edit, reusing the old tree, and must give
+// exactly what a parse from scratch gives, whatever the edit was.
+func TestSessionMatchesFreshParse(t *testing.T) {
+	h, ok := New("go")
+	require.True(t, ok)
+	defer h.Close()
+	s := h.Session()
+	defer s.Close()
+
+	texts := []string{
+		"package p\n\nfunc f() int { return 1 }\n",
+		"package p\n\nfunc f() int { return 12 }\n",                 // insert in the middle
+		"package p\n\nfunc f() int { return 12 }\nvar s = \"é😀\"\n", // append, multibyte
+		"package p\n\nfunc f() int { return 12 }\nvar s = \"é\n",    // an unterminated string: errors
+		"package p\n\nfunc f() { return }\nvar s = \"é\"\n",         // replace a span, fix the string
+		"",                  // everything deleted
+		"package q\n",       // and typed again
+		"// c\npackage q\n", // prepend
+	}
+	for i, src := range texts {
+		got := s.Highlight([]byte(src))
+		want := h.Highlight([]byte(src))
+		require.Equal(t, want.Len(), got.Len(), "text %d", i)
+		for off := range want.Len() {
+			require.Equal(t, want.Scope(off), got.Scope(off), "text %d, byte %d", i, off)
+		}
+	}
+}
+
+// diff finds the one changed stretch: the shared start and end are cut
+// off, and the points are rows and byte columns.
+func TestDiff(t *testing.T) {
+	e := diff([]byte("ab\ncdef\ng"), []byte("ab\ncXYZef\ng"))
+	require.Equal(t, uint32(4), e.StartIndex)
+	require.Equal(t, uint32(5), e.OldEndIndex, "d is gone")
+	require.Equal(t, uint32(7), e.NewEndIndex, "XYZ came")
+	require.Equal(t, uint32(1), e.StartPoint.Row)
+	require.Equal(t, uint32(1), e.StartPoint.Column)
+	require.Equal(t, uint32(4), e.NewEndPoint.Column)
+
+	same := diff([]byte("abc"), []byte("abc"))
+	require.Equal(t, same.StartIndex, same.OldEndIndex)
+	require.Equal(t, same.StartIndex, same.NewEndIndex)
+
+	// "aa" -> "aaa": the shared start takes everything, nothing is left to remove
+	e = diff([]byte("aa"), []byte("aaa"))
+	require.Equal(t, uint32(2), e.StartIndex)
+	require.Equal(t, uint32(2), e.OldEndIndex)
+	require.Equal(t, uint32(3), e.NewEndIndex)
+}

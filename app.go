@@ -41,6 +41,7 @@ type App struct {
 	spansBuf  *text.Buffer
 	spansVer  int
 	spansLang string
+	session   *highlight.Session // the syntax tree of buf, reused between edits
 	// the current Insert session already has its undo point
 	insertSaved bool
 	top         int
@@ -361,9 +362,19 @@ func (a *App) refreshHighlight() {
 	if a.spansBuf == a.buf && a.spansVer == a.buf.Version() && a.spansLang == name {
 		return
 	}
+	// another file or language: the old tree is of no use
+	if a.spansBuf != a.buf || a.spansLang != name {
+		if a.session != nil {
+			a.session.Close()
+			a.session = nil
+		}
+		if h, ok := highlight.Cached(name); ok {
+			a.session = h.Session()
+		}
+	}
 	a.spansBuf, a.spansVer, a.spansLang = a.buf, a.buf.Version(), name
 	a.spans = highlight.Spans{}
-	if h, ok := highlight.Cached(name); ok {
-		a.spans = h.Highlight(a.buf.Bytes())
+	if a.session != nil {
+		a.spans = a.session.Highlight(a.buf.Bytes())
 	}
 }
