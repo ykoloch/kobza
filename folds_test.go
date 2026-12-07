@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/ykoloch/kobza/internal/highlight"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,4 +137,29 @@ func TestProjectRootIsTheGivenFolder(t *testing.T) {
 	require.Equal(t, sub, a.tree.Root)
 	require.True(t, a.treeShown && a.treeFocus, "the tree is up and has the focus")
 	require.Equal(t, sub, a.root())
+}
+
+// Folds come back when a file is reopened with the same content, and not
+// when it has changed.
+func TestFoldsPersist(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	file := filepath.Join(t.TempDir(), "a.go")
+	src := "func f() {\n\tx\n}\n"
+	require.NoError(t, os.WriteFile(file, []byte(src), 0o644))
+
+	a := &App{buf: text.New([]byte(src)), path: file}
+	a.docs = []*doc{{buf: a.buf, path: file}}
+	a.saved = a.buf.Version()
+	a.addFold(highlight.LineRange{Start: 0, End: 2})
+	a.saveAllFolds()
+
+	b := &App{buf: text.New([]byte(src)), path: file}
+	b.restoreFolds()
+	require.Equal(t, 1, b.folds.Len())
+	require.Equal(t, 2, b.folds.All()[0].End)
+
+	require.NoError(t, os.WriteFile(file, []byte("// new\n"+src), 0o644))
+	c := &App{buf: text.New([]byte("// new\n" + src)), path: file}
+	c.restoreFolds()
+	require.Zero(t, c.folds.Len(), "the file changed: no folds")
 }

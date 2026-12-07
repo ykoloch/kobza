@@ -117,6 +117,7 @@ func (a *App) closeDoc(force bool) {
 		return
 	}
 	a.stash()
+	rememberFolds(a.docs[a.cur])
 	if a.session != nil && len(a.docs) > 0 {
 		a.session.Close()
 	}

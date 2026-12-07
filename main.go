@@ -46,6 +46,8 @@ func main() {
 		app.projectRoot, _ = os.Getwd()
 		app.showTree()
 	}
+	app.restoreFolds()
+	defer app.saveAllFolds()
 	defer app.scr.Fini()
 	defer app.shutdownLSP()
 

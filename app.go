@@ -256,6 +256,7 @@ func (a *App) open(path string) {
 	}
 	b := text.New(content)
 	a.addDoc(&doc{buf: b, path: path, saved: b.Version(), sel: text.Single(text.Range{})})
+	a.restoreFolds()
 }
 
 // readFile reads path; a missing file is an empty new one, not an error.
