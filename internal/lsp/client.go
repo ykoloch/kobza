@@ -108,7 +108,7 @@ func StartWith(argv []string, root string, post func(func()), set Settings) (*Cl
 					"resolveSupport": map[string]any{"properties": []string{"edit"}},
 				},
 				"completion": map[string]any{"completionItem": map[string]any{
-					"snippetSupport": false, "documentationFormat": []string{"plaintext"},
+					"snippetSupport": true, "documentationFormat": []string{"plaintext"},
 				}},
 			},
 			"workspace": map[string]any{"workspaceFolders": true, "configuration": true, "applyEdit": true, "workspaceEdit": map[string]any{"documentChanges": true}},

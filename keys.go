@@ -49,6 +49,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.cancelCompletion()
 		a.dropCompletion(true)
 		a.sig = nil
+		a.snip = nil
 		a.mode = mode.Normal
 		a.count = 0
 		a.pending = 0
@@ -62,6 +63,9 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// cuts the rune before the cursor; any other key is ignored for now
 	if a.mode == mode.Insert {
 		if a.lc != nil && a.completionKey(ev) {
+			return false
+		}
+		if a.snippetKey(ev) {
 			return false
 		}
 		if ev.Key() == tcell.KeyCtrlX {

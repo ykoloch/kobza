@@ -250,7 +250,7 @@ func (a *App) previewCompletion(lc *lspCompletion, delta int) {
 
 // insertCandidate puts the candidate's text in place of what was typed
 // of it, the cursor after it; withExtra adds the server's side edits too.
-func (a *App) insertCandidate(c candidate, withExtra bool) {
+func (a *App) insertCandidate(c candidate, withExtra bool) (base int) {
 	cur := a.sel.Primary().Head
 	start := min(c.start, cur)
 	spans := []byteEdit{{start, cur, c.item.Text}}
@@ -267,6 +267,7 @@ func (a *App) insertCandidate(c candidate, withExtra bool) {
 	a.applySpans(spans)
 	at := start + len(c.item.Text) + shift
 	a.sel = text.Single(text.Range{Anchor: at, Head: at})
+	return start + shift
 }
 
 // acceptCompletion keeps the chosen candidate, side edits and all.
@@ -274,8 +275,10 @@ func (a *App) acceptCompletion() {
 	lc := a.lc
 	a.buf.Restore(lc.snap)
 	a.sel = lc.sel
-	a.insertCandidate(lc.shown[lc.idx], true)
+	c := lc.shown[lc.idx]
+	base := a.insertCandidate(c, true)
 	a.lc = nil
+	a.startSnippet(c.item.Stops, base)
 }
 
 // cancelCompletion closes the popup and takes a previewed text back out.

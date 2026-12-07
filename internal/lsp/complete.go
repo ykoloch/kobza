@@ -2,11 +2,13 @@ package lsp
 
 import (
 	"encoding/json"
+	"sort"
+	"strconv"
 	"strings"
 )
 
 // CompletionItem is a candidate of textDocument/completion, reduced to
-// what an editor without snippets needs.
+// what an editor needs.
 type CompletionItem struct {
 	Label      string
 	Kind       string // "function", "field"...; "" if unknown
@@ -19,6 +21,8 @@ type CompletionItem struct {
 	Text string
 	// Edit is the range the server wants Text to replace, if it said
 	Edit *Range
+	// Stops are the tabstops of a snippet's Text, in order
+	Stops []Stop
 	// Extra are the other edits that go with it (an import to add)
 	Extra []TextEdit
 }
@@ -94,7 +98,7 @@ func completionItems(raw json.RawMessage) []CompletionItem {
 			}
 		}
 		if w.Format == 2 {
-			it.Text = StripSnippet(it.Text)
+			it.Text, it.Stops = ParseSnippet(it.Text)
 		}
 		var doc string
 		if json.Unmarshal(w.Documentation, &doc) != nil {
@@ -110,13 +114,31 @@ func completionItems(raw json.RawMessage) []CompletionItem {
 	return out
 }
 
+// Stop is a tabstop of a snippet: bytes [Start, End) of its text, End
+// past Start when it has a default to overtype. Index is its number; 0 is
+// where the cursor ends up.
+type Stop struct {
+	Index      int
+	Start, End int
+}
+
 // StripSnippet turns an LSP snippet into plain text: $1, ${1}, $0 vanish,
 // ${1:name} becomes name, ${1|a,b|} its first choice, "\$" a dollar.
 func StripSnippet(s string) string {
+	text, _ := ParseSnippet(s)
+	return text
+}
+
+// ParseSnippet reads an LSP snippet: its plain text with placeholders at
+// their defaults, and the tabstops in the order Tab visits them (1, 2, ...,
+// then 0). A number used twice is one stop, the first place; variables
+// ($TM_FILENAME) give their default or nothing.
+func ParseSnippet(s string) (string, []Stop) {
 	var b strings.Builder
-	var walk func(s string) string
-	walk = func(s string) string {
-		var b strings.Builder
+	var stops []Stop
+	seen := map[int]bool{}
+	var walk func(s string)
+	walk = func(s string) {
 		for i := 0; i < len(s); i++ {
 			c := s[i]
 			switch {
@@ -124,7 +146,18 @@ func StripSnippet(s string) string {
 				i++
 				b.WriteByte(s[i])
 			case c == '$' && i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '9':
+				n := 0
 				for i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '9' {
+					i++
+					n = n*10 + int(s[i]-'0')
+				}
+				if !seen[n] {
+					seen[n] = true
+					stops = append(stops, Stop{n, b.Len(), b.Len()})
+				}
+			case c == '$' && i+1 < len(s) && (s[i+1] == '_' || s[i+1] >= 'A' && s[i+1] <= 'Z' || s[i+1] >= 'a' && s[i+1] <= 'z'):
+				// a variable without braces: unknown to us, so nothing
+				for i+1 < len(s) && (s[i+1] == '_' || s[i+1] >= '0' && s[i+1] <= '9' || s[i+1] >= 'A' && s[i+1] <= 'Z' || s[i+1] >= 'a' && s[i+1] <= 'z') {
 					i++
 				}
 			case c == '$' && i+1 < len(s) && s[i+1] == '{':
@@ -145,22 +178,41 @@ func StripSnippet(s string) string {
 					k++
 				}
 				rest := body[k:]
+				start := b.Len()
 				switch {
+				case k == 0:
+					// a variable: ${NAME} or ${NAME:default}
+					if _, def, ok := strings.Cut(body, ":"); ok {
+						walk(def)
+					}
 				case strings.HasPrefix(rest, ":"):
-					b.WriteString(walk(rest[1:]))
+					walk(rest[1:])
 				case strings.HasPrefix(rest, "|"):
 					first, _, _ := strings.Cut(strings.Trim(rest, "|"), ",")
 					b.WriteString(first)
+				}
+				if k > 0 {
+					n, _ := strconv.Atoi(body[:k])
+					if !seen[n] {
+						seen[n] = true
+						stops = append(stops, Stop{n, start, b.Len()})
+					}
 				}
 				i = j - 1
 			default:
 				b.WriteByte(c)
 			}
 		}
-		return b.String()
 	}
-	b.WriteString(walk(s))
-	return b.String()
+	walk(s)
+	sort.SliceStable(stops, func(x, y int) bool {
+		// 0 is last
+		if (stops[x].Index == 0) != (stops[y].Index == 0) {
+			return stops[y].Index == 0
+		}
+		return stops[x].Index < stops[y].Index
+	})
+	return b.String(), stops
 }
 
 // CanComplete reports whether the server completes.

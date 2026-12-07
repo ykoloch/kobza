@@ -50,7 +50,7 @@ func goApp2(t *testing.T) (*App, tcell.SimulationScreen, chan tcell.Event) {
 	if _, err := exec.LookPath("gopls"); err != nil {
 		t.Skip("gopls not installed")
 	}
-	src := "package p\n\ntype S struct{ Name string; Age int }\n\nfunc mk() S { return S{} }\n\nfunc g() {\n\ts := mk()\n\t\n}\n"
+	src := "package p\n\ntype S struct{ Name string; Age int }\n\nfunc mk() S { return S{} }\n\nfunc take(count int) {}\n\nfunc g() {\n\ts := mk()\n\t\n}\n"
 	a := bufDir(t, map[string]string{"go.mod": "module p\n\ngo 1.21\n", "p.go": src})
 	a.cfg = config.Default()
 	a.cfg.Editor.LSP.DisplayInlayHints = true
@@ -142,4 +142,22 @@ func TestInlayHintsWithGopls(t *testing.T) {
 		}
 	}
 	require.True(t, found, "the type of x: %v", a.inlay.hints)
+}
+
+// Accepting a function with parameters from gopls: its snippet puts the
+// cursor inside the parentheses, not after them.
+func TestCompletionSnippetWithGopls(t *testing.T) {
+	a, scr, ev := goApp2(t)
+	typeKeys(a, "tak")
+	pumpUntil(t, scr, ev, func() bool { return a.lc != nil && len(labels(a)) > 0 })
+	for {
+		key(a, tcell.KeyTab)
+		if a.lc.shown[a.lc.idx].item.Label == "take" {
+			break
+		}
+	}
+	key(a, tcell.KeyEnter)
+	require.Contains(t, a.buf.String(), "take(")
+	// either the default of the parameter is selected, or the cursor is inside
+	require.Equal(t, byte('('), a.buf.Bytes()[a.sel.Primary().From()-1], "the cursor sits just after the open paren")
 }

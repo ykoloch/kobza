@@ -49,3 +49,23 @@ func TestDiagnosticTags(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"message":"x declared and not used","tags":[1]}]`), &ds))
 	require.Equal(t, []int{1}, ds[0].Tags)
 }
+
+func TestParseSnippet(t *testing.T) {
+	text, stops := ParseSnippet("Println(${1:a ...any})$0")
+	require.Equal(t, "Println(a ...any)", text)
+	require.Equal(t, []Stop{{1, 8, 16}, {0, 17, 17}}, stops)
+
+	// the order is 1, 2, ..., then 0; a number twice is one stop
+	text, stops = ParseSnippet("for ${2:i} := range ${1:xs} { $0 } $1")
+	require.Equal(t, "for i := range xs {  } ", text)
+	require.Equal(t, []int{1, 2, 0}, []int{stops[0].Index, stops[1].Index, stops[2].Index})
+	require.Equal(t, "xs", text[stops[0].Start:stops[0].End])
+
+	// choices, nested placeholders, variables, escapes
+	text, _ = ParseSnippet(`${1|a,b|} ${2:x${3:y}} ${TM_FILENAME:f} $UNKNOWN \$ \}`)
+	require.Equal(t, "a xy f  $ }", text)
+
+	text, stops = ParseSnippet("plain")
+	require.Equal(t, "plain", text)
+	require.Empty(t, stops)
+}

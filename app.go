@@ -66,6 +66,8 @@ type App struct {
 	inlay        inlayState
 	occ          occurrenceState
 	sig          *lsp.Signature
+	snip         *snippetState
+	snipWatched  map[*text.Buffer]bool
 	objStack     []objSel // what A-o grew the selection from
 	surOld       rune
 	counted      bool
