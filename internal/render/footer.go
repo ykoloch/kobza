@@ -59,7 +59,10 @@ type Status struct {
 	Cmdline string // typed after ':'; shown in command mode only
 	Prompt  string // the label before it; empty means ":"
 	Message string // a command's result, shown outside command mode
-	IsError bool   // Message is an error: painted in the theme's error color
+	// the count and the keys of a command that is not finished, shown at
+	// the right of the bottom row outside command mode
+	Pending string
+	IsError bool // Message is an error: painted in the theme's error color
 
 	// overlays over the text area, nil when closed
 	Info   *Info
@@ -139,8 +142,23 @@ func drawCommandLine(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode) {
 	if st.IsError {
 		style = u.errMsg
 	}
-	setString(scr, 0, y, st.Message, style)
+	end := setString(scr, 0, y, st.Message, style)
+
+	// the keys typed so far, in a column of their own at the right, the
+	// last of them when there are more than fit; not over the message
+	width, _ := scr.Size()
+	keys := []rune(st.Pending)
+	if len(keys) > pendingWidth {
+		keys = keys[len(keys)-pendingWidth:]
+	}
+	if at := width - pendingWidth; len(keys) > 0 && at > end {
+		setString(scr, at, y, string(keys), u.base.Tcell())
+	}
 }
+
+// pendingWidth is the columns the pending keys get at the right of the
+// bottom row, as in Helix.
+const pendingWidth = 10
 
 // setString writes s on row y from column x, one cell per rune, and
 // returns the column right after it, where the next piece can start.

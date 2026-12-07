@@ -211,6 +211,7 @@ func (a *App) Run() {
 			Cmdline: a.cmdline,
 			Prompt:  a.prompt.label,
 			Message: a.msg.text,
+			Pending: a.pendingKeys(),
 			IsError: a.msg.err,
 			Picker:  a.picker,
 		}

@@ -110,3 +110,32 @@ func TestArea(t *testing.T) {
 	require.Equal(t, layout.Rect{X: 0, Y: 0, W: 60, H: 5}, Area(scr, true, false))
 	require.Equal(t, layout.Rect{X: 21, Y: 0, W: 39, H: 6}, Area(scr, false, true))
 }
+
+// The keys of a command that is not finished are shown at the right of the
+// bottom row, in a column of ten that starts at the same place every time.
+func TestDrawPendingKeys(t *testing.T) {
+	scr := newScreen(t, 30, 3) // 5 rows: the bottom one is 4
+	Draw(scr, text.New([]byte("abc")), 0, at(0), mode.Normal, ao, Status{Pending: "2mi"})
+	bottom := []rune(rowText(scr, 4))
+	require.Equal(t, "2mi", strings.TrimSpace(string(bottom[20:])))
+	require.Equal(t, "", strings.TrimSpace(string(bottom[:20])), "nothing else on the row")
+
+	Draw(scr, text.New([]byte("abc")), 0, at(0), mode.Normal, ao, Status{Pending: "g"})
+	bottom = []rune(rowText(scr, 4))
+	require.Equal(t, 'g', bottom[20], "the same column for any length")
+	require.Equal(t, "", strings.TrimSpace(string(bottom[21:])), "the 2mi from the frame before is gone")
+}
+
+// Too many keys show their last ten; a message in the way hides them; the
+// command line owns the row in command mode.
+func TestDrawPendingKeysFit(t *testing.T) {
+	scr := newScreen(t, 30, 3)
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Pending: "123456789012345"})
+	require.Equal(t, "6789012345", strings.TrimSpace(string([]rune(rowText(scr, 4))[20:])))
+
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Pending: "2g", Message: "a message that is rather long"})
+	require.NotContains(t, rowText(scr, 4), "2g")
+
+	Draw(scr, text.New(nil), 0, at(0), mode.Command, ao, Status{Pending: "2g"})
+	require.NotContains(t, rowText(scr, 4), "2g")
+}
