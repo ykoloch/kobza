@@ -41,3 +41,8 @@ func TestIcons(t *testing.T) {
 		require.NotZero(t, l.Icon, l.Name)
 	}
 }
+
+func TestDetectNasm(t *testing.T) {
+	require.Equal(t, "nasm", Detect("boot.asm").Name)
+	require.Equal(t, "nasm", Detect("x/prog.NASM").Name)
+}

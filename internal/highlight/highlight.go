@@ -27,6 +27,8 @@ import (
 	"github.com/smacker/go-tree-sitter/toml"
 	"github.com/smacker/go-tree-sitter/typescript/typescript"
 	"github.com/smacker/go-tree-sitter/yaml"
+
+	"github.com/ykoloch/kobza/internal/highlight/nasm"
 )
 
 // all: embeds the "_javascript" folders too
@@ -49,6 +51,7 @@ var grammars = map[string]func() *sitter.Language{
 	"lua":        lua.GetLanguage,
 	"toml":       toml.GetLanguage,
 	"yaml":       yaml.GetLanguage,
+	"nasm":       nasm.GetLanguage,
 }
 
 // Supported reports whether there is a grammar for language id lang.

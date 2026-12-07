@@ -35,6 +35,8 @@ var byExt = map[string]Lang{
 	".md":   {"markdown", ''},
 	".toml": {"toml", ''},
 	".json": {"json", ''},
+	".asm":  {"nasm", '\ue637'},
+	".nasm": {"nasm", '\ue637'},
 	".html": {"html", ''},
 	".css":  {"css", ''},
 }

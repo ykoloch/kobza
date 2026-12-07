@@ -131,3 +131,12 @@ func TestQuerySourceOrder(t *testing.T) {
 	_, err = querySource("nope", map[string]bool{})
 	require.Error(t, err)
 }
+
+// NASM has no grammar in the smacker bindings: it is ours, under nasm/.
+func TestNasm(t *testing.T) {
+	const src = "; note\nsection .text\n_start:\n    mov rax, 1\n"
+	require.Equal(t, "comment", scopeOf(t, "nasm", src, "; note"))
+	require.Equal(t, "keyword", scopeOf(t, "nasm", src, "section"))
+	require.Equal(t, "function", scopeOf(t, "nasm", src, "mov"))
+	require.Equal(t, "constant.builtin", scopeOf(t, "nasm", src, "rax"))
+}
