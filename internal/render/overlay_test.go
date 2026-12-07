@@ -1,10 +1,12 @@
 package render
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/ykoloch/kobza/internal/markdown"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/text"
 )
@@ -35,10 +37,23 @@ func TestSignGlyphs(t *testing.T) {
 	require.Equal(t, []rune{'●', '▲', '◆', '○'}, []rune{signGlyph(1), signGlyph(2), signGlyph(3), signGlyph(4)})
 }
 
-// A hover box is drawn under the cursor line with its text inside.
+// A hover box is drawn under the cursor line with its text inside, long
+// documentation scrolls and says there is more.
 func TestDrawHover(t *testing.T) {
-	scr := newScreen(t, 40, 10)
-	Draw(scr, text.New([]byte("abc\n")), 0, at(0), mode.Normal, ao, Status{Hover: []string{"func f()", "docs here"}})
+	scr := newScreen(t, 40, 24)
+	lines := []markdown.Line{{{Text: "func f()", Scope: "keyword"}}, {{Text: "docs here"}}}
+	Draw(scr, text.New([]byte("abc\n")), 0, at(0), mode.Normal, ao, Status{Hover: lines})
 	require.Contains(t, rowText(scr, 2), "func f()")
 	require.Contains(t, rowText(scr, 3), "docs here")
+
+	var long []markdown.Line
+	for i := range 30 {
+		long = append(long, markdown.Line{{Text: strings.Repeat("x", i%3+1)}})
+	}
+	scr = newScreen(t, 40, 24)
+	Draw(scr, text.New([]byte("abc\n")), 0, at(0), mode.Normal, ao, Status{Hover: long})
+	require.Contains(t, rowText(scr, 2+hoverRows), "↓")
+	scr = newScreen(t, 40, 24)
+	Draw(scr, text.New([]byte("abc\n")), 0, at(0), mode.Normal, ao, Status{Hover: long, HoverTop: 99})
+	require.NotContains(t, rowText(scr, 2+hoverRows), "↓", "scrolled to the end")
 }

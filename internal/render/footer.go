@@ -3,6 +3,7 @@ package render
 import (
 	"fmt"
 	"github.com/ykoloch/kobza/internal/highlight"
+	"github.com/ykoloch/kobza/internal/markdown"
 	"unicode/utf8"
 
 	tcell "github.com/gdamore/tcell/v2"
@@ -36,7 +37,9 @@ type Status struct {
 	// the function or type the cursor is in, for the statusline
 	Scope string
 	// documentation to show in a box at the cursor, one entry per line
-	Hover []string
+	Hover []markdown.Line
+	// the first line of Hover shown
+	HoverTop int
 	// the command line candidates above the statusline; nil for none
 	Complete *Complete
 	Tabs     []Tab  // the open buffers; the bufferline shows when there are two

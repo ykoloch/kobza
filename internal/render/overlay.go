@@ -4,6 +4,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"strings"
 
+	"github.com/ykoloch/kobza/internal/markdown"
 	"github.com/ykoloch/kobza/internal/view"
 )
 
@@ -80,32 +81,45 @@ func severityScope(sev int) string {
 	return [...]string{"warning", "error", "warning", "info", "hint"}[min(max(sev, 0), 4)]
 }
 
-// drawHover shows the documentation text in a box under the cursor's
-// line, or above it when there is no room below.
-func drawHover(scr tcell.Screen, u *ui, lines []string, cursorY, left, width, height int) {
-	inner := min(width-left-6, 80)
-	if inner < 10 {
+// hoverRows is how many lines of documentation the box shows at a time.
+const hoverRows = 14
+
+// drawHover shows the documentation in a bordered box under the cursor's
+// line, or above it when there is no room below; top is the first line
+// shown, and an arrow marks more below.
+func drawHover(scr tcell.Screen, u *ui, lines []markdown.Line, top, cursorY, left, width, height int) {
+	if left+8 >= width {
 		return
 	}
-	var body []string
-	for _, l := range lines {
-		body = append(body, wrap(l, inner)...)
-	}
-	if len(body) > 14 {
-		body = append(body[:13], "…")
-	}
+	top = min(max(top, 0), max(len(lines)-hoverRows, 0))
+	shown := lines[top:min(top+hoverRows, len(lines))]
 	w := 0
-	for _, l := range body {
-		w = max(w, width1(l))
+	for _, l := range shown {
+		w = max(w, l.Width())
 	}
-	box := rect{left + 1, cursorY + 1, w + 4, len(body) + 2}
+	w = min(w, width-left-6)
+	box := rect{left + 1, cursorY + 1, w + 4, len(shown) + 2}
 	if box.y+box.h > height {
 		box.y = max(cursorY-box.h, 0)
 	}
-	text := u.base.Tcell()
-	drawBox(scr, box, text, "")
-	for i, l := range body {
-		setString(scr, box.x+2, box.y+1+i, l, text)
+	popup := u.base.Patch(u.th.Get("ui.popup"))
+	fill(scr, box, popup.Tcell())
+	drawBox(scr, box, popup.Tcell(), "")
+	for i, l := range shown {
+		x := box.x + 2
+		for _, run := range l {
+			st := popup.Patch(u.scope(run.Scope)).Tcell()
+			for _, r := range run.Text {
+				if x >= box.x+box.w-2 {
+					break
+				}
+				scr.SetContent(x, box.y+1+i, r, nil, st)
+				x = view.RuneEnd(r, x)
+			}
+		}
+	}
+	if top+hoverRows < len(lines) {
+		scr.SetContent(box.x+box.w-2, box.y+box.h-1, '↓', nil, popup.Tcell())
 	}
 }
 

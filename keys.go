@@ -22,6 +22,15 @@ const maxCount = 100_000_000
 func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// a message lives until the next key
 	a.msg = message{}
+	// Ctrl+D and Ctrl+U scroll an open hover box; any other key closes it
+	if a.hoverLines != nil && (ev.Key() == tcell.KeyCtrlD || ev.Key() == tcell.KeyCtrlU) {
+		step := 7
+		if ev.Key() == tcell.KeyCtrlU {
+			step = -7
+		}
+		a.hoverTop = min(max(a.hoverTop+step, 0), max(len(a.hoverLines)-14, 0))
+		return false
+	}
 	a.hoverLines = nil
 
 	// an open picker takes every key, Esc included

@@ -121,11 +121,6 @@ func TestApplyEdits(t *testing.T) {
 	require.Equal(t, "foo foo", a.buf.String(), "one undo step")
 }
 
-func TestMarkdownLines(t *testing.T) {
-	got := markdownLines("```go\nfunc f() int\n```\n\n**f** returns `1`\n## Title\n")
-	require.Equal(t, []string{"func f() int", "", "f returns 1", "Title", ""}, got)
-}
-
 // ]d goes to the next diagnostic and selects it, [d to the one before,
 // both wrapping round.
 func TestGotoDiagnostic(t *testing.T) {

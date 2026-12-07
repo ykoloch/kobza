@@ -12,6 +12,7 @@ import (
 
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/lsp"
+	"github.com/ykoloch/kobza/internal/markdown"
 	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/text"
 )
@@ -192,7 +193,7 @@ func (a *App) hover() {
 		case s == "":
 			a.msg = message{text: "no hover information"}
 		default:
-			a.hoverLines = markdownLines(s)
+			a.hoverLines, a.hoverTop = markdown.Render(s, lang.Detect(a.path).Name, 76), 0
 		}
 	})
 }
@@ -338,23 +339,4 @@ func lineAt(content []byte, off int) string {
 		end = start + i
 	}
 	return string(content[start:end])
-}
-
-// markdownLines is hover text as plain lines: code fences are dropped,
-// their code kept, and bold, inline code and headings lose their marks.
-func markdownLines(md string) []string {
-	var out []string
-	for _, l := range strings.Split(md, "\n") {
-		t := strings.TrimSpace(l)
-		if strings.HasPrefix(t, "```") {
-			continue
-		}
-		l = strings.TrimLeft(l, "# ")
-		if t != "" && strings.HasPrefix(t, "#") {
-			l = strings.TrimLeft(t, "# ")
-		}
-		l = strings.NewReplacer("**", "", "`", "", "\\_", "_", "&nbsp;", " ").Replace(l)
-		out = append(out, strings.TrimRight(l, " "))
-	}
-	return out
 }

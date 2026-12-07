@@ -18,6 +18,7 @@ import (
 	"github.com/ykoloch/kobza/internal/highlight"
 	"github.com/ykoloch/kobza/internal/history"
 	"github.com/ykoloch/kobza/internal/lang"
+	"github.com/ykoloch/kobza/internal/markdown"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/motion"
 	"github.com/ykoloch/kobza/internal/picker"
@@ -53,7 +54,8 @@ type App struct {
 	autoSave     *time.Timer
 	autoSaveSeen int
 	// the documentation popup, closed by the next key
-	hoverLines []string
+	hoverLines []markdown.Line
+	hoverTop   int
 	// the last search, for n and N
 	searchRe *regexp.Regexp
 	// every open buffer; cur is the live one (see doc), prev the one before
@@ -167,7 +169,7 @@ func (a *App) Run() {
 		if a.mode == mode.Normal {
 			st.Scope = a.breadcrumb()
 		}
-		st.Hover = a.hoverLines
+		st.Hover, st.HoverTop = a.hoverLines, a.hoverTop
 		st.Complete = a.completionView()
 		if a.pending == ' ' {
 			st.Info = a.spaceMenu()

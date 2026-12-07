@@ -166,7 +166,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 	drawStatusline(scr, &u, height, st, m, fmt.Sprintf("%d:%d", cursorLineNumber+1, col))
 	drawCommandLine(scr, &u, height+1, st, m)
 	if len(st.Hover) > 0 {
-		drawHover(scr, &u, st.Hover, cursorY, left+signWidth+numLinesWidth, width, height)
+		drawHover(scr, &u, st.Hover, st.HoverTop, cursorY, left+signWidth+numLinesWidth, width, height)
 	}
 	if st.Complete != nil && m == mode.Command {
 		drawComplete(scr, &u, st.Complete, width, height)
