@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"unicode/utf8"
 
 	tcell "github.com/gdamore/tcell/v2"
@@ -35,6 +36,8 @@ type App struct {
 	hist  history.History
 	regs  register.Registers
 	lsp   lspState
+	// the last search, for n and N
+	searchRe *regexp.Regexp
 	// every open buffer; cur is the live one (see doc), prev the one before
 	docs      []*doc
 	cur, prev int

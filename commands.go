@@ -256,6 +256,12 @@ func init() {
 		{name: "replace_selections_with_clipboard", doc: "Replace the selections with the system clipboard", keys: "space R", run: func(a *App, _ int) {
 			a.replaceWithRegister(register.Clipboard, 1)
 		}},
+		{name: "search", doc: "Search for a regex", keys: "/", run: func(a *App, _ int) { a.openSearch(true) }},
+		{name: "rsearch", doc: "Search backwards for a regex", keys: "?", run: func(a *App, _ int) { a.openSearch(false) }},
+		{name: "search_next", doc: "Go to the next search match", keys: "n", run: func(a *App, _ int) { a.searchNext(true) }},
+		{name: "search_prev", doc: "Go to the previous search match", keys: "N", run: func(a *App, _ int) { a.searchNext(false) }},
+		{name: "search_selection", doc: "Search for the selection", keys: "*", run: func(a *App, _ int) { a.searchSelection() }},
+		{name: "global_search", doc: "Search the project", keys: "space /", run: func(a *App, _ int) { a.globalSearch() }},
 		{name: "goto_next_buffer", doc: "Go to the next buffer", keys: "g n", run: func(a *App, n int) { a.cycle(n) }},
 		{name: "goto_previous_buffer", doc: "Go to the previous buffer", keys: "g p", run: func(a *App, n int) { a.cycle(-n) }},
 		{name: "goto_last_accessed_file", doc: "Go to the last accessed buffer", keys: "g a", run: func(a *App, _ int) { a.switchTo(a.prev) }},
