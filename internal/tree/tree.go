@@ -99,6 +99,26 @@ func (t *Tree) Collapse() {
 	t.find(filepath.Dir(r.Path))
 }
 
+// CollapseAll closes every open folder; the cursor goes to the top-level
+// row that held the one it was on.
+func (t *Tree) CollapseAll() {
+	if t.filter.on {
+		return
+	}
+	cur, had := t.Selected()
+	t.open = map[string]bool{}
+	t.Refresh()
+	if !had {
+		return
+	}
+	// the ancestor of the old row that is a child of the root
+	top := cur.Path
+	for filepath.Dir(top) != t.Root && filepath.Dir(top) != top {
+		top = filepath.Dir(top)
+	}
+	t.find(top)
+}
+
 // Reveal opens every folder between the root and path and puts the cursor
 // on path; false if path isn't a row under the root.
 func (t *Tree) Reveal(path string) bool {

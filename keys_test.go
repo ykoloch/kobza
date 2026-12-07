@@ -662,3 +662,26 @@ func TestIndentKeys(t *testing.T) {
 	typeKeys(c, "2>")
 	require.Equal(t, "    y\n", c.buf.String())
 }
+
+// space c and Ctrl+C comment the line in the language's own style, in one
+// undo step; space C wraps in a block comment; a language with only block
+// comments wraps on space c.
+func TestCommentKeys(t *testing.T) {
+	a := &App{buf: text.New([]byte("x := 1\n")), path: "m.go"}
+	typeKeys(a, " c")
+	require.Equal(t, "// x := 1\n", a.buf.String())
+	pressKey(a, tcell.KeyCtrlC)
+	require.Equal(t, "x := 1\n", a.buf.String())
+	typeKeys(a, "u")
+	require.Equal(t, "// x := 1\n", a.buf.String())
+
+	p := &App{buf: text.New([]byte("x = 1\n")), path: "m.py"}
+	typeKeys(p, " c")
+	require.Equal(t, "# x = 1\n", p.buf.String())
+	typeKeys(p, " C")
+	require.True(t, p.msg.err, "python has no block comment")
+
+	h := &App{buf: text.New([]byte("<p>\n")), path: "i.html"}
+	typeKeys(h, " c")
+	require.Equal(t, "<!-- <p> -->\n", h.buf.String())
+}

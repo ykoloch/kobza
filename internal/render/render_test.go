@@ -1008,3 +1008,22 @@ func TestStatuslineScope(t *testing.T) {
 	}
 	require.Contains(t, row, "a.go  › T › F")
 }
+
+// A picker with a header shows it under the separator, the matches after.
+func TestPickerHeader(t *testing.T) {
+	scr := newScreen(t, 100, 20)
+	p := picker.NewList([]string{"function  main"})
+	p.Header = "kind      name"
+	Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Picker: p})
+	found := map[string]int{}
+	for y := range 20 {
+		row := rowText(scr, y)
+		if strings.Contains(row, "kind      name") {
+			found["header"] = y
+		}
+		if strings.Contains(row, "function  main") {
+			found["item"] = y
+		}
+	}
+	require.Equal(t, found["header"]+1, found["item"])
+}

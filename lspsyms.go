@@ -114,6 +114,11 @@ func (a *App) symbolPicker() {
 		walk = func(list []lsp.Symbol, d int) {
 			for _, s := range list {
 				flat, depths = append(flat, s), append(depths, d)
+				for i := range s.Children {
+					if s.Children[i].Container == "" {
+						s.Children[i].Container = s.Name
+					}
+				}
 				walk(s.Children, d+1)
 			}
 		}
@@ -149,14 +154,17 @@ func (a *App) workspaceSymbolPicker() {
 			if err != nil || a.picker != p || p.Query() != q {
 				return
 			}
-			byItem = map[string]lsp.Location{}
-			items := make([]string, 0, len(syms))
-			for _, s := range syms {
+			rows := make([][]string, len(syms))
+			for i, s := range syms {
 				path, _ := lsp.Path(s.URI)
-				item := fmt.Sprintf("%-12s %s  %s:%d", kindName(s.Kind), s.Name, displayPath(path, cwd, home), s.Range.Start.Line+1)
-				items = append(items, item)
-				byItem[item] = symbolPlace(s)
+				rows[i] = []string{kindName(s.Kind), s.Name, s.Container, fmt.Sprintf("%s:%d", displayPath(path, cwd, home), s.Range.Start.Line+1)}
 			}
+			head, items := picker.Table([]string{"kind", "name", "container", "path"}, rows)
+			byItem = map[string]lsp.Location{}
+			for i, s := range syms {
+				byItem[items[i]] = symbolPlace(s)
+			}
+			p.Header = head
 			p.SetItems(items)
 		})
 	}
@@ -168,28 +176,23 @@ func (a *App) workspaceSymbolPicker() {
 	query("")
 }
 
-// showSymbols is the picker over symbols; depths indent them, if given.
-func (a *App) showSymbols(enc lsp.Encoding, syms []lsp.Symbol, depths []int, inFile bool) {
+// showSymbols is the picker over a file's symbols: a table of kind, name
+// and container; inFile drops the path column nobody needs there.
+func (a *App) showSymbols(enc lsp.Encoding, syms []lsp.Symbol, _ []int, inFile bool) {
 	if len(syms) == 0 {
 		a.msg = message{text: "no symbols"}
 		return
 	}
-	cwd, _ := os.Getwd()
-	home, _ := os.UserHomeDir()
+	rows := make([][]string, len(syms))
+	for i, s := range syms {
+		rows[i] = []string{kindName(s.Kind), s.Name, s.Container}
+	}
+	head, items := picker.Table([]string{"kind", "name", "container"}, rows)
 	places := make([]place, len(syms))
 	for i, s := range syms {
-		indent := ""
-		if depths != nil {
-			indent = strings.Repeat("  ", depths[i])
-		}
-		label := fmt.Sprintf("%s%-12s %s", indent, kindName(s.Kind), s.Name)
-		if !inFile {
-			path, _ := lsp.Path(s.URI)
-			label += fmt.Sprintf("  %s:%d", displayPath(path, cwd, home), s.Range.Start.Line+1)
-		}
-		places[i] = place{label, symbolPlace(s)}
+		places[i] = place{items[i], symbolPlace(s)}
 	}
-	a.placePicker(enc, places)
+	a.placeTable(enc, head, places)
 }
 
 // workspaceDiagnostics lists every diagnostic the servers published,
@@ -224,15 +227,17 @@ func (a *App) workspaceDiagnostics() {
 	})
 	cwd, _ := os.Getwd()
 	home, _ := os.UserHomeDir()
-	places := make([]place, len(all))
+	rows := make([][]string, len(all))
 	for i, e := range all {
 		msg, _, _ := strings.Cut(e.d.Message, "\n")
-		places[i] = place{
-			fmt.Sprintf("%-7s %s:%d  %s", severityName(e.d.Severity), displayPath(e.path, cwd, home), e.d.Range.Start.Line+1, msg),
-			lsp.Location{URI: lsp.URI(e.path), Range: e.d.Range},
-		}
+		rows[i] = []string{severityName(e.d.Severity), e.d.Source, msg, fmt.Sprintf("%s:%d", displayPath(e.path, cwd, home), e.d.Range.Start.Line+1)}
 	}
-	a.placePicker(cl.Encoding(), places)
+	head, items := picker.Table([]string{"severity", "source", "message", "path"}, rows)
+	places := make([]place, len(all))
+	for i, e := range all {
+		places[i] = place{items[i], lsp.Location{URI: lsp.URI(e.path), Range: e.d.Range}}
+	}
+	a.placeTable(cl.Encoding(), head, places)
 }
 
 // wordAtCursor is the identifier under the primary cursor.

@@ -141,13 +141,19 @@ func drawMatches(scr tcell.Screen, u *ui, p *picker.Picker, box rect) {
 	// a page at a time, like Helix: the cursor's page starts at a
 	// multiple of the page height
 	rows := in.h - 2
+	top := in.y + 2
+	if p.Header != "" {
+		setStringN(scr, in.x+3, top, p.Header, in.w-3, u.inactive)
+		rows--
+		top++
+	}
 	if rows <= 0 {
 		return
 	}
 	matches := p.Matches()
 	first := p.Cursor() - p.Cursor()%rows
 	for i := first; i < min(first+rows, len(matches)); i++ {
-		y := in.y + 2 + i - first
+		y := top + i - first
 		style, hl := text, u.match
 		if picker.IsDir(matches[i].Text) {
 			style = u.directory

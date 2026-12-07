@@ -31,7 +31,10 @@ func selectedLines(buf *text.Buffer, sel text.Selection) []int {
 }
 
 // shift is a change at a position: delta bytes more (or fewer) from at on.
-type shift struct{ at, delta, removed int }
+type shift struct {
+	at, delta, removed int
+	text               string // what is put in at `at`, for an insertion
+}
 
 // remap carries an offset through shifts: text inserted at or before it
 // pushes it on, text removed before it pulls it back to the cut.
@@ -61,11 +64,9 @@ func Indent(buf *text.Buffer, sel text.Selection, unit string, n int) text.Selec
 		if len(buf.Line(l)) == 0 || string(buf.Line(l)) == "\n" {
 			continue
 		}
-		shifts = append(shifts, shift{at: start, delta: len(pad)})
+		shifts = append(shifts, shift{at: start, delta: len(pad), text: pad})
 	}
-	return apply(buf, sel, shifts, func(s shift) {
-		buf.Insert(s.at, []byte(pad))
-	})
+	return apply(buf, sel, shifts)
 }
 
 // Unindent takes up to n units of indentation off every line the
@@ -92,16 +93,20 @@ func Unindent(buf *text.Buffer, sel text.Selection, unit string, width, n int) t
 			shifts = append(shifts, shift{at: start, delta: -cut, removed: cut})
 		}
 	}
-	return apply(buf, sel, shifts, func(s shift) {
-		buf.Delete(s.at, s.at+s.removed)
-	})
+	return apply(buf, sel, shifts)
 }
 
 // apply makes the shifts last first, so none moves another, and carries
 // the selection through them.
-func apply(buf *text.Buffer, sel text.Selection, shifts []shift, do func(shift)) text.Selection {
+func apply(buf *text.Buffer, sel text.Selection, shifts []shift) text.Selection {
 	for i := len(shifts) - 1; i >= 0; i-- {
-		do(shifts[i])
+		s := shifts[i]
+		if s.removed > 0 {
+			buf.Delete(s.at, s.at+s.removed)
+		}
+		if s.text != "" {
+			buf.Insert(s.at, []byte(s.text))
+		}
 	}
 	return sel.Transform(func(r text.Range) text.Range {
 		r.Anchor, r.Head = remap(r.Anchor, shifts), remap(r.Head, shifts)

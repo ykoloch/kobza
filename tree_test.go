@@ -182,3 +182,23 @@ func TestTreeFilterSpaceIsText(t *testing.T) {
 	require.Nil(t, a.picker)
 	require.Zero(t, a.mode)
 }
+
+// Ctrl+N and Ctrl+P move like j and k; H closes every open folder and
+// leaves the cursor on the top-level row that held it.
+func TestTreeCtrlNPAndCollapseAll(t *testing.T) {
+	a := treeProject(t)
+	typeKeys(a, " e")
+	typeKeys(a, "l") // sub/ opens: sub, in.go, top.go
+	pressKey(a, tcell.KeyCtrlN)
+	r, _ := a.tree.Selected()
+	require.Equal(t, "in.go", r.Name)
+	pressKey(a, tcell.KeyCtrlP)
+	r, _ = a.tree.Selected()
+	require.Equal(t, "sub", r.Name)
+
+	pressKey(a, tcell.KeyCtrlN) // in.go, inside sub
+	typeKeys(a, "H")
+	require.Len(t, a.tree.Rows(), 2, "sub/ and top.go, closed")
+	r, _ = a.tree.Selected()
+	require.Equal(t, "sub", r.Name)
+}

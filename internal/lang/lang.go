@@ -72,3 +72,24 @@ func Indent(name string) (unit string, width int) {
 	}
 	return "\t", 4
 }
+
+// comments are the comment tokens of each language, as Helix has them.
+var comments = map[string]struct {
+	line        string
+	open, close string
+}{
+	"go": {"//", "/*", "*/"}, "c": {"//", "/*", "*/"}, "cpp": {"//", "/*", "*/"}, "rust": {"//", "/*", "*/"},
+	"javascript": {"//", "/*", "*/"}, "typescript": {"//", "/*", "*/"},
+	"python": {"#", "", ""}, "bash": {"#", "", ""}, "toml": {"#", "", ""}, "yaml": {"#", "", ""}, "make": {"#", "", ""},
+	"lua": {"--", "--[[", "]]"}, "nasm": {";", "", ""},
+	"html": {"", "<!--", "-->"}, "markdown": {"", "<!--", "-->"}, "css": {"", "/*", "*/"},
+}
+
+// Comment is the line comment token of the language, and its block
+// comment tokens; any may be empty. Unknown languages get "#".
+func Comment(name string) (line, open, close string) {
+	if c, ok := comments[name]; ok {
+		return c.line, c.open, c.close
+	}
+	return "#", "", ""
+}

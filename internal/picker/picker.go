@@ -49,6 +49,8 @@ type Picker struct {
 	// dynamic: the items come from outside for each query, not from
 	// filtering a fixed list
 	dynamic bool
+	// column titles above the matches; "" for none
+	Header string
 }
 
 // New opens a picker over items with an empty query: everything matches,
@@ -322,4 +324,33 @@ func Files(root string, limit int) []string {
 		return nil
 	})
 	return out
+}
+
+// Table lays rows out in aligned columns, two spaces between; the result
+// is the header line and one line per row, to give to a picker as items.
+func Table(header []string, rows [][]string) (head string, items []string) {
+	widths := make([]int, len(header))
+	for i, h := range header {
+		widths[i] = utf8.RuneCountInString(h)
+	}
+	for _, r := range rows {
+		for i, c := range r {
+			widths[i] = max(widths[i], utf8.RuneCountInString(c))
+		}
+	}
+	line := func(cells []string) string {
+		var b strings.Builder
+		for i, c := range cells {
+			b.WriteString(c)
+			// no trailing blanks after the last column
+			if i < len(cells)-1 {
+				b.WriteString(strings.Repeat(" ", widths[i]-utf8.RuneCountInString(c)+2))
+			}
+		}
+		return b.String()
+	}
+	for _, r := range rows {
+		items = append(items, line(r))
+	}
+	return line(header), items
 }

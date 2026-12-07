@@ -209,15 +209,17 @@ func (a *App) diagnosticsPicker() {
 		return
 	}
 	sort.SliceStable(ds, func(i, j int) bool { return ds[i].Severity < ds[j].Severity })
-	var places []place
-	for _, d := range ds {
+	rows := make([][]string, len(ds))
+	for i, d := range ds {
 		msg, _, _ := strings.Cut(d.Message, "\n")
-		places = append(places, place{
-			fmt.Sprintf("%-7s %d:%d  %s", severityName(d.Severity), d.Range.Start.Line+1, d.Range.Start.Character+1, msg),
-			lsp.Location{URI: lsp.URI(a.path), Range: d.Range},
-		})
+		rows[i] = []string{severityName(d.Severity), d.Source, msg, fmt.Sprintf("%d:%d", d.Range.Start.Line+1, d.Range.Start.Character+1)}
 	}
-	a.placePicker(cl.Encoding(), places)
+	head, items := picker.Table([]string{"severity", "source", "message", "line"}, rows)
+	places := make([]place, len(ds))
+	for i, d := range ds {
+		places[i] = place{items[i], lsp.Location{URI: lsp.URI(a.path), Range: d.Range}}
+	}
+	a.placeTable(cl.Encoding(), head, places)
 }
 
 func severityName(s lsp.Severity) string {
@@ -233,6 +235,11 @@ type place struct {
 // placePicker lists places in a picker with the file around the selected
 // one on the right; Enter goes there.
 func (a *App) placePicker(enc lsp.Encoding, places []place) {
+	a.placeTable(enc, "", places)
+}
+
+// placeTable is placePicker whose labels are table rows under a header.
+func (a *App) placeTable(enc lsp.Encoding, header string, places []place) {
 	byItem := map[string]lsp.Location{}
 	items := make([]string, 0, len(places))
 	for _, p := range places {
@@ -251,6 +258,7 @@ func (a *App) placePicker(enc lsp.Encoding, places []place) {
 		}
 		return picker.TextPreview(path, a.contentOf(path), l.Range.Start.Line)
 	})
+	a.picker.Header = header
 	a.onPick = func(item string) bool {
 		a.jumpTo(enc, byItem[item])
 		return false

@@ -465,3 +465,29 @@ func (a *App) indent(in bool, n int) {
 	}
 	a.leaveSelect()
 }
+
+// toggleComment comments or uncomments the selected lines with the
+// language's line comment; for a language that has only block comments,
+// it wraps the selections instead.
+func (a *App) toggleComment() {
+	line, open, close := lang.Comment(lang.Detect(a.path).Name)
+	a.checkpoint()
+	if line == "" {
+		a.sel = edit.ToggleBlockComment(a.buf, a.sel, open, close)
+	} else {
+		a.sel = edit.ToggleComment(a.buf, a.sel, line)
+	}
+	a.leaveSelect()
+}
+
+// toggleBlockComment wraps the selections in the language's block comment.
+func (a *App) toggleBlockComment() {
+	_, open, close := lang.Comment(lang.Detect(a.path).Name)
+	if open == "" {
+		a.msg = message{text: "no block comment for this language", err: true}
+		return
+	}
+	a.checkpoint()
+	a.sel = edit.ToggleBlockComment(a.buf, a.sel, open, close)
+	a.leaveSelect()
+}

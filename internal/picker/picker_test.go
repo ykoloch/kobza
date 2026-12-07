@@ -202,3 +202,15 @@ func TestDynamic(t *testing.T) {
 	_, ok := p.Selected()
 	require.False(t, ok)
 }
+
+// Table pads every column to its widest cell, two spaces apart, and
+// leaves the last column unpadded; widths count runes.
+func TestTable(t *testing.T) {
+	head, items := Table([]string{"kind", "name"}, [][]string{{"function", "main"}, {"struct", "Ünï"}})
+	require.Equal(t, "kind      name", head)
+	require.Equal(t, []string{"function  main", "struct    Ünï"}, items)
+
+	head, items = Table([]string{"a", "b", "c"}, nil)
+	require.Equal(t, "a  b  c", head)
+	require.Empty(t, items)
+}

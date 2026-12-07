@@ -264,6 +264,8 @@ func init() {
 		{name: "theme_picker", doc: "Choose a theme, shown as you move", keys: "", typed: "", run: func(a *App, _ int) { a.themePicker() }},
 		{name: "indent", doc: "Indent the selected lines", keys: ">", run: func(a *App, n int) { a.indent(true, n) }},
 		{name: "unindent", doc: "Unindent the selected lines", keys: "<", run: func(a *App, n int) { a.indent(false, n) }},
+		{name: "toggle_comments", doc: "Comment or uncomment the selected lines", keys: "space c", run: func(a *App, _ int) { a.toggleComment() }},
+		{name: "toggle_block_comments", doc: "Wrap the selections in a block comment, or unwrap them", keys: "space C", run: func(a *App, _ int) { a.toggleBlockComment() }},
 		{name: "search", doc: "Search for a regex", keys: "/", run: func(a *App, _ int) { a.openSearch(true) }},
 		{name: "rsearch", doc: "Search backwards for a regex", keys: "?", run: func(a *App, _ int) { a.openSearch(false) }},
 		{name: "search_next", doc: "Go to the next search match", keys: "n", run: func(a *App, _ int) { a.searchNext(true) }},

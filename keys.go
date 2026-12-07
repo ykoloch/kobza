@@ -98,6 +98,11 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// Ctrl+D and Ctrl+U scroll half the text area and take the cursor
 	// along; view.Scroll then restores the margins around it
 	switch ev.Key() {
+	// Ctrl+C comments, as in Helix
+	case tcell.KeyCtrlC:
+		a.count, a.pending = 0, 0
+		a.toggleComment()
+		return false
 	case tcell.KeyCtrlD, tcell.KeyCtrlU:
 		a.count, a.pending = 0, 0
 		a.halfPage(ev.Key() == tcell.KeyCtrlD)
@@ -242,9 +247,9 @@ func (a *App) treeKey(ev *tcell.EventKey) bool {
 			break
 		}
 		a.treeFocus = false
-	case tcell.KeyDown:
+	case tcell.KeyDown, tcell.KeyCtrlN:
 		a.tree.Move(1)
-	case tcell.KeyUp:
+	case tcell.KeyUp, tcell.KeyCtrlP:
 		a.tree.Move(-1)
 	case tcell.KeyLeft:
 		a.tree.Collapse()
@@ -262,6 +267,9 @@ func (a *App) treeKey(ev *tcell.EventKey) bool {
 			a.tree.Move(-1)
 		case 'h':
 			a.tree.Collapse()
+		// H closes every folder
+		case 'H':
+			a.tree.CollapseAll()
 		case 'l':
 			a.treeOpen(a.tree.Expand)
 		// / starts a fuzzy filter over every file, or goes back to typing
