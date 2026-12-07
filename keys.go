@@ -46,11 +46,9 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 
 	// Esc: one rule, back to a clean normal from anything
 	if ev.Key() == tcell.KeyEsc {
-		// an open completion popup is what Esc closes, in insert still
-		if a.lc != nil {
-			a.cancelCompletion()
-			return false
-		}
+		// Esc closes an open completion popup (a previewed candidate goes
+		// back out of the text) and leaves insert in the same press
+		a.cancelCompletion()
 		a.dropCompletion(true)
 		a.mode = mode.Normal
 		a.count = 0

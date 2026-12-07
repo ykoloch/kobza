@@ -47,7 +47,7 @@ func TestCompletionFilter(t *testing.T) {
 }
 
 // Tab shows the candidate in the text (a ghost), Esc takes it back out;
-// the popup closes but insert goes on
+// the popup closes and so does insert
 func TestCompletionPreviewAndEsc(t *testing.T) {
 	a := popupApp(t)
 	key(a, tcell.KeyTab)
@@ -62,7 +62,7 @@ func TestCompletionPreviewAndEsc(t *testing.T) {
 	require.Equal(t, "fmt.Pr", a.buf.String())
 	require.Equal(t, 6, a.sel.Primary().Head)
 	require.Nil(t, a.lc)
-	require.Equal(t, mode.Insert, a.mode, "still inserting")
+	require.Equal(t, mode.Normal, a.mode, "one Esc: popup closed and insert left")
 }
 
 // Enter keeps the chosen candidate with the server's side edits, the
