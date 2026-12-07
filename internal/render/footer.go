@@ -36,12 +36,14 @@ type Status struct {
 	// the function or type the cursor is in, for the statusline
 	Scope string
 	// documentation to show in a box at the cursor, one entry per line
-	Hover   []string
-	Tabs    []Tab  // the open buffers; the bufferline shows when there are two
-	Cmdline string // typed after ':'; shown in command mode only
-	Prompt  string // the label before it; empty means ":"
-	Message string // a command's result, shown outside command mode
-	IsError bool   // Message is an error: painted in the theme's error color
+	Hover []string
+	// the command line candidates above the statusline; nil for none
+	Complete *Complete
+	Tabs     []Tab  // the open buffers; the bufferline shows when there are two
+	Cmdline  string // typed after ':'; shown in command mode only
+	Prompt   string // the label before it; empty means ":"
+	Message  string // a command's result, shown outside command mode
+	IsError  bool   // Message is an error: painted in the theme's error color
 
 	// overlays over the text area, nil when closed
 	Info   *Info
@@ -136,3 +138,13 @@ func (st Status) diagScope(off int) string {
 	}
 	return [...]string{"", "diagnostic.error", "diagnostic.warning", "diagnostic.info", "diagnostic.hint"}[min(worst, 4)]
 }
+
+// Complete is the command line's completion popup: the candidates for the
+// word being typed, and the one chosen (-1 for none).
+type Complete struct {
+	Items []CompleteItem
+	Index int
+}
+
+// CompleteItem is a candidate with what it does, if known.
+type CompleteItem struct{ Text, Doc string }

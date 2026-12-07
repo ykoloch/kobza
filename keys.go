@@ -36,6 +36,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 
 	// Esc: one rule, back to a clean normal from anything
 	if ev.Key() == tcell.KeyEsc {
+		a.dropCompletion(true)
 		a.mode = mode.Normal
 		a.count = 0
 		a.pending = 0
@@ -69,6 +70,13 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// in the command line a rune is typed, Backspace cuts one rune (on an
 	// empty line it closes it, like Helix), Enter runs it; the rest is ignored
 	if a.mode == mode.Command {
+		if a.commandLineKey(ev) {
+			return false
+		}
+		// typing ends a completion: its list was for what was typed before
+		if k := ev.Key(); k == tcell.KeyRune || k == tcell.KeyBackspace || k == tcell.KeyBackspace2 {
+			a.comp = nil
+		}
 		switch ev.Key() {
 		case tcell.KeyRune:
 			a.cmdline += string(ev.Rune())

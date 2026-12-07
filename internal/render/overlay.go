@@ -108,3 +108,57 @@ func drawHover(scr tcell.Screen, u *ui, lines []string, cursorY, left, width, he
 		setString(scr, box.x+2, box.y+1+i, l, text)
 	}
 }
+
+// maxComplete is how many candidates the popup shows at a time.
+const maxComplete = 10
+
+// drawComplete paints the command line's candidates in a box that ends
+// right above the statusline, the chosen one in the menu's selected
+// style; a long list scrolls to keep the chosen one in view.
+func drawComplete(scr tcell.Screen, u *ui, c *Complete, width, statusY int) {
+	n := min(len(c.Items), maxComplete)
+	first := 0
+	if c.Index >= n {
+		first = c.Index - n + 1
+	}
+	nameW, docW := 0, 0
+	for _, it := range c.Items {
+		nameW = max(nameW, width1(it.Text))
+		docW = max(docW, width1(it.Doc))
+	}
+	w := min(nameW+docW+4, width)
+	y0 := statusY - n
+	if y0 < 0 {
+		return
+	}
+	menu := u.base.Patch(u.th.Get("ui.menu"))
+	selected := u.base.Patch(u.th.Get("ui.menu")).Patch(u.th.Get("ui.menu.selected"))
+	for i := range n {
+		it := c.Items[first+i]
+		st := menu.Tcell()
+		if first+i == c.Index {
+			st = selected.Tcell()
+		}
+		for x := range w {
+			scr.SetContent(x, y0+i, ' ', nil, st)
+		}
+		x := 1
+		for _, r := range it.Text {
+			if x < w {
+				scr.SetContent(x, y0+i, r, nil, st)
+			}
+			x = view.RuneEnd(r, x)
+		}
+		x = 1 + nameW + 2
+		doc := u.base.Patch(u.th.Get("ui.menu")).Patch(u.th.Get("ui.text.inactive")).Tcell()
+		if first+i == c.Index {
+			doc = st
+		}
+		for _, r := range it.Doc {
+			if x < w-1 {
+				scr.SetContent(x, y0+i, r, nil, doc)
+			}
+			x = view.RuneEnd(r, x)
+		}
+	}
+}

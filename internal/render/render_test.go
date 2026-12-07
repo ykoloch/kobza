@@ -1027,3 +1027,19 @@ func TestPickerHeader(t *testing.T) {
 	}
 	require.Equal(t, found["header"]+1, found["item"])
 }
+
+// The completion popup sits right above the statusline, one row per
+// candidate, the chosen one in the selected style.
+func TestDrawComplete(t *testing.T) {
+	scr := newScreen(t, 40, 12)
+	c := &Complete{Items: []CompleteItem{{"write", "Write it"}, {"quit", "Close"}}, Index: 1}
+	Draw(scr, text.New(nil), 0, at(0), mode.Command, ao, Status{Complete: c})
+	_, h := scr.Size()
+	status := h - 2
+	require.Contains(t, rowText(scr, status-2), "write")
+	require.Contains(t, rowText(scr, status-2), "Write it")
+	require.Contains(t, rowText(scr, status-1), "quit")
+	_, _, normal, _ := scr.GetContent(1, status-2)
+	_, _, chosen, _ := scr.GetContent(1, status-1)
+	require.NotEqual(t, normal, chosen)
+}

@@ -47,7 +47,7 @@ func (a *App) runCommand(line string) (quit bool) {
 		a.reload()
 	case "w", "write":
 		a.write(args)
-	case "wq", "x":
+	case "wq", "x", "write-quit":
 		if !a.write(args) {
 			return false
 		}

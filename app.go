@@ -46,6 +46,10 @@ type App struct {
 	onPickMove   func(item string)
 	onPickCancel func()
 	onPickQuery  func(query string) // a dynamic picker's query changed
+	// the ':' line's completion popup, and the theme to bring back if a
+	// previewed one isn't chosen
+	comp         *completion
+	themeBackup  *savedTheme
 	autoSave     *time.Timer
 	autoSaveSeen int
 	// the documentation popup, closed by the next key
@@ -164,6 +168,7 @@ func (a *App) Run() {
 			st.Scope = a.breadcrumb()
 		}
 		st.Hover = a.hoverLines
+		st.Complete = a.completionView()
 		if a.pending == ' ' {
 			st.Info = a.spaceMenu()
 		}

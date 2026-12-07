@@ -168,6 +168,9 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 	if len(st.Hover) > 0 {
 		drawHover(scr, &u, st.Hover, cursorY, left+signWidth+numLinesWidth, width, height)
 	}
+	if st.Complete != nil && m == mode.Command {
+		drawComplete(scr, &u, st.Complete, width, height)
+	}
 	if st.Picker != nil {
 		drawPicker(scr, &u, st.Picker, height)
 	}
