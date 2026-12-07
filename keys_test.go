@@ -87,7 +87,7 @@ func TestCountedMotions(t *testing.T) {
 		// the count is gone after one motion: the second w is a single step
 		{"count lives for one motion", "foo bar baz qux", 0, "2ww", sel(8, 12)},
 		// an unbound key eats the count too: w after it is a single step
-		{"unbound key drops the count", "foo bar baz qux", 0, "3xw", sel(0, 4)},
+		{"unbound key drops the count", "foo bar baz qux", 0, "3Zw", sel(0, 4)},
 	}
 
 	for _, c := range cases {

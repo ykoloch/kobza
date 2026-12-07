@@ -479,3 +479,24 @@ func TestLastLine(t *testing.T) {
 		})
 	}
 }
+
+// x selects the whole line with its '\n'; pressed again it takes the next
+// line too, a count takes that many at once, and the last line (no '\n')
+// stops at the end of the file.
+func TestLines(t *testing.T) {
+	buf := text.New([]byte("one\ntwo\nthree"))
+	at := func(off int) text.Range { return text.Range{Anchor: off, Head: off} }
+
+	r := Lines(buf, at(5), 1)
+	require.Equal(t, text.Range{Anchor: 4, Head: 8}, r, "the line under the cursor")
+	r = Lines(buf, r, 1)
+	require.Equal(t, text.Range{Anchor: 4, Head: 13}, r, "grown by the next line")
+	require.Equal(t, r, Lines(buf, r, 1), "nothing below: stays")
+
+	require.Equal(t, text.Range{Anchor: 0, Head: 8}, Lines(buf, at(1), 2), "2x from the first line")
+	require.Equal(t, text.Range{Anchor: 0, Head: 13}, Lines(buf, at(1), 9), "a big count stops at the end")
+
+	// a selection inside a line becomes the whole line; one across two, both
+	require.Equal(t, text.Range{Anchor: 0, Head: 4}, Lines(buf, text.Range{Anchor: 1, Head: 3}, 1))
+	require.Equal(t, text.Range{Anchor: 0, Head: 8}, Lines(buf, text.Range{Anchor: 1, Head: 6}, 1))
+}

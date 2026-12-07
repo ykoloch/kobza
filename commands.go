@@ -181,6 +181,9 @@ func init() {
 		}},
 		{name: "rotate_selections_backward", doc: "Make the previous selection primary", keys: "(", run: func(a *App, n int) { a.sel = a.sel.RotatePrimary(-n) }},
 		{name: "rotate_selections_forward", doc: "Make the next selection primary", keys: ")", run: func(a *App, n int) { a.sel = a.sel.RotatePrimary(n) }},
+		{name: "extend_line_below", doc: "Select the line, or add the next one", keys: "x", run: func(a *App, n int) {
+			a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Lines(a.buf, r, n) })
+		}},
 		{name: "select_all", doc: "Select the whole file", keys: "%", run: func(a *App, _ int) { a.sel = selection.SelectAll(a.buf) }},
 		{name: "select_regex", doc: "Select the matches of a regex inside the selections", keys: "s", run: func(a *App, _ int) {
 			a.openRegexPrompt("select:", func(re *regexp.Regexp) {

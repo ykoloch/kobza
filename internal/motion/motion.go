@@ -181,3 +181,51 @@ func LastLine(buf *text.Buffer, r text.Range) text.Range {
 	start := buf.Offset(last, 0)
 	return text.Range{Anchor: start, Head: start}
 }
+
+// Lines is Helix's x: select the line the range is on, whole, '\n'
+// included; on a range that already covers whole lines, grow it by count
+// lines below. count lines from the first one otherwise.
+func Lines(buf *text.Buffer, r text.Range, count int) text.Range {
+	count = max(count, 1)
+	from, to := r.From(), r.To()
+	first, _ := buf.LineOf(from)
+	start := buf.Offset(first, 0)
+	atLineStart := func(off int) bool {
+		l, lo := buf.LineOf(off)
+		_ = l
+		return lo == 0
+	}
+	whole := to > from && start == from && (atLineStart(to) || to == buf.Len())
+	var next int // the first line to take
+	if whole {
+		next, _ = buf.LineOf(to)
+		if to == buf.Len() && !atLineStart(to) {
+			return r // already at the end of the file
+		}
+	} else {
+		last, _ := buf.LineOf(max(to-1, from))
+		next = last + 1
+		count--
+	}
+	end := to
+	if !whole {
+		end = lineEndWithBreak(buf, next-1)
+	}
+	for i := 0; i < count && next < buf.LineCount(); i++ {
+		end = lineEndWithBreak(buf, next)
+		next++
+	}
+	if end <= from && !whole {
+		end = from
+	}
+	return text.Range{Anchor: start, Head: end}
+}
+
+// lineEndWithBreak is the offset just after a line's '\n', or the end of
+// the buffer for the last line.
+func lineEndWithBreak(buf *text.Buffer, line int) int {
+	if line+1 < buf.LineCount() {
+		return buf.Offset(line+1, 0)
+	}
+	return buf.Len()
+}
