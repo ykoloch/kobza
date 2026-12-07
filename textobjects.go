@@ -15,6 +15,10 @@ const (
 // cursor: w and W for words, m for the closest bracket pair, a pair's char
 // for that pair. A selection with no such object stays as it is.
 func (a *App) selectObject(ch rune, around bool, count int) {
+	// f, t, a, c, T, e: parts of the program, from the syntax tree
+	if a.selectSyntax(ch, around, count) {
+		return
+	}
 	found := false
 	a.sel = a.sel.Transform(func(r text.Range) text.Range {
 		var got text.Range

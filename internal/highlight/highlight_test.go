@@ -191,3 +191,38 @@ func TestDiff(t *testing.T) {
 	require.Equal(t, uint32(2), e.OldEndIndex)
 	require.Equal(t, uint32(3), e.NewEndIndex)
 }
+
+// The textobjects queries find a language's functions and types in the
+// parsed tree: around ones take the whole thing, inside ones its body.
+func TestObjects(t *testing.T) {
+	h, _ := New("go")
+	defer h.Close()
+	s := h.Session()
+	defer s.Close()
+	src := "package p\n\ntype T struct{ a int }\n\nfunc f(x int) {\n\treturn\n}\n\nfunc g() {}\n"
+	s.Highlight([]byte(src))
+
+	funcs := s.Objects("function", false)
+	require.Len(t, funcs, 2)
+	require.Equal(t, "func f(x int) {\n\treturn\n}", src[funcs[0].Start:funcs[0].End])
+	require.Equal(t, "func g() {}", src[funcs[1].Start:funcs[1].End])
+
+	body := s.Objects("function", true)
+	require.Equal(t, "{\n\treturn\n}", src[body[0].Start:body[0].End], "Helix's inside is the block")
+
+	types := s.Objects("class", false)
+	require.Len(t, types, 1)
+	require.Contains(t, src[types[0].Start:types[0].End], "struct")
+
+	params := s.Objects("parameter", true)
+	require.Equal(t, "x int", src[params[0].Start:params[0].End])
+
+	// a language with no textobjects, or no parse yet, has none
+	require.Empty(t, h.Session().Objects("function", false))
+	z, _ := New("toml")
+	defer z.Close()
+	zs := z.Session()
+	defer zs.Close()
+	zs.Highlight([]byte("a = 1\n"))
+	require.Empty(t, zs.Objects("function", false))
+}

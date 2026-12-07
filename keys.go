@@ -154,7 +154,9 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	if a.pending == pendingInner || a.pending == pendingAround {
 		around := a.pending == pendingAround
 		a.pending = 0
-		a.selectObject(key, around, a.objCount)
+		count := a.objCount
+		a.objCount = 0
+		a.selectObject(key, around, count)
 		return false
 	}
 
@@ -164,7 +166,11 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		prefix := prefixes[a.pending]
 		a.pending = 0
 		if cmd, ok := bindings[prefix+" "+keyName(key, alt)]; ok {
-			cmd.run(a, 1)
+			cmd.run(a, max(a.objCount, 1))
+		}
+		// mi and ma go on to wait for the object's char, which takes the count
+		if a.pending == 0 {
+			a.objCount = 0
 		}
 		return false
 	}

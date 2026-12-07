@@ -272,8 +272,8 @@ func init() {
 		{name: "search_prev", doc: "Go to the previous search match", keys: "N", run: func(a *App, _ int) { a.searchNext(false) }},
 		{name: "search_selection", doc: "Search for the selection", keys: "*", run: func(a *App, _ int) { a.searchSelection() }},
 		{name: "global_search", doc: "Search the project", keys: "space /", run: func(a *App, _ int) { a.globalSearch() }},
-		{name: "next_diag_prefix", keys: "]", prefix: true, run: func(a *App, _ int) { a.pending = ']' }},
-		{name: "prev_diag_prefix", keys: "[", prefix: true, run: func(a *App, _ int) { a.pending = '[' }},
+		{name: "next_diag_prefix", keys: "]", prefix: true, run: func(a *App, n int) { a.pending, a.objCount = ']', n }},
+		{name: "prev_diag_prefix", keys: "[", prefix: true, run: func(a *App, n int) { a.pending, a.objCount = '[', n }},
 		{name: "goto_next_diag", doc: "Go to the next diagnostic", keys: "] d", run: func(a *App, _ int) { a.gotoDiagnostic(true) }},
 		{name: "goto_prev_diag", doc: "Go to the previous diagnostic", keys: "[ d", run: func(a *App, _ int) { a.gotoDiagnostic(false) }},
 		{name: "goto_next_buffer", doc: "Go to the next buffer", keys: "g n", run: func(a *App, n int) { a.cycle(n) }},
@@ -306,6 +306,7 @@ func init() {
 			a.mode, a.cmdline = mode.Command, "open "
 		}},
 	}
+	commands = append(commands, syntaxMotions()...)
 	for i := range commands {
 		if k := commands[i].keys; k != "" {
 			bindings[k] = &commands[i]

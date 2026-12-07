@@ -68,6 +68,12 @@ type Highlighter struct {
 	query  *sitter.Query
 	preds  [][]predicate // per pattern, parsed once
 	regex  map[string]*regexp.Regexp
+	// the textobjects query, compiled on first use
+	lang        *sitter.Language
+	name        string
+	objects     *sitter.Query
+	objPreds    [][]predicate
+	objectsDone bool
 }
 
 // New builds a highlighter for language id lang; false when the language
@@ -88,7 +94,7 @@ func New(lang string) (*Highlighter, bool) {
 	}
 	p := sitter.NewParser()
 	p.SetLanguage(l)
-	h := &Highlighter{parser: p, query: q, regex: map[string]*regexp.Regexp{}}
+	h := &Highlighter{parser: p, query: q, regex: map[string]*regexp.Regexp{}, lang: l, name: lang}
 	for i := range q.PatternCount() {
 		h.preds = append(h.preds, parsePredicates(q, i))
 	}
@@ -113,6 +119,9 @@ func Cached(lang string) (*Highlighter, bool) {
 func (h *Highlighter) Close() {
 	h.parser.Close()
 	h.query.Close()
+	if h.objects != nil {
+		h.objects.Close()
+	}
 }
 
 // Spans is the scope of every byte of a text: Scope(i) is the capture
@@ -294,18 +303,23 @@ func parsePredicates(q *sitter.Query, pattern uint32) []predicate {
 // and any-of?; the ones that only steer Helix's other passes (set!,
 // is-not? local, ...) count as true.
 func (h *Highlighter) holds(m *sitter.QueryMatch, src []byte) bool {
-	for _, p := range h.preds[m.PatternIndex] {
+	return h.holdsIn(h.query, h.preds, m, src)
+}
+
+// holdsIn is holds for any of the highlighter's queries.
+func (h *Highlighter) holdsIn(q *sitter.Query, preds [][]predicate, m *sitter.QueryMatch, src []byte) bool {
+	for _, p := range preds[m.PatternIndex] {
 		if len(p.args) == 0 || !p.args[0].capture {
 			continue
 		}
-		texts := h.texts(m, p.args[0].value, src)
+		texts := h.texts(q, m, p.args[0].value, src)
 		switch p.op {
 		case "eq?", "not-eq?":
 			want := false
 			for _, t := range texts {
 				other := p.args[len(p.args)-1]
 				if other.capture {
-					want = want || slices.Contains(h.texts(m, other.value, src), t)
+					want = want || slices.Contains(h.texts(q, m, other.value, src), t)
 				} else {
 					want = want || t == other.value
 				}
@@ -338,10 +352,10 @@ func (h *Highlighter) holds(m *sitter.QueryMatch, src []byte) bool {
 }
 
 // texts is the source text of every node the match captured under name.
-func (h *Highlighter) texts(m *sitter.QueryMatch, name string, src []byte) []string {
+func (h *Highlighter) texts(q *sitter.Query, m *sitter.QueryMatch, name string, src []byte) []string {
 	var out []string
 	for _, c := range m.Captures {
-		if h.query.CaptureNameForId(c.Index) == name {
+		if q.CaptureNameForId(c.Index) == name {
 			out = append(out, string(src[c.Node.StartByte():c.Node.EndByte()]))
 		}
 	}
@@ -361,11 +375,16 @@ func (h *Highlighter) regexp(pattern string) *regexp.Regexp {
 // front: "; inherits: a,b" on a line of its own, parents first, so the
 // language's own patterns take precedence.
 func querySource(lang string, seen map[string]bool) (string, error) {
+	return querySourceFile(lang, "highlights.scm", seen)
+}
+
+// querySourceFile is querySource for any of a language's query files.
+func querySourceFile(lang, file string, seen map[string]bool) (string, error) {
 	if seen[lang] {
 		return "", nil
 	}
 	seen[lang] = true
-	data, err := queryFS.ReadFile("queries/" + lang + "/highlights.scm")
+	data, err := queryFS.ReadFile("queries/" + lang + "/" + file)
 	if err != nil {
 		return "", err
 	}
@@ -373,7 +392,7 @@ func querySource(lang string, seen map[string]bool) (string, error) {
 	for line := range strings.SplitSeq(string(data), "\n") {
 		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "; inherits:"); ok {
 			for _, parent := range strings.Split(rest, ",") {
-				src, err := querySource(strings.TrimSpace(parent), seen)
+				src, err := querySourceFile(strings.TrimSpace(parent), file, seen)
 				if err != nil {
 					return "", fmt.Errorf("%s inherits %s: %w", lang, parent, err)
 				}
@@ -527,4 +546,62 @@ func stripLocals(src string) string {
 		}
 	}
 	return string(text)
+}
+
+// Object is a part of the text a textobjects query names: its bytes
+// [Start, End).
+type Object struct{ Start, End int }
+
+// Objects are the "kind" objects of the document the session last parsed,
+// kind being function, class, parameter, comment, test or entry; the
+// around ones, or the inside ones. Sorted by start; none for a language
+// without textobjects queries.
+func (s *Session) Objects(kind string, inside bool) []Object {
+	h := s.h
+	if s.tree == nil {
+		return nil
+	}
+	if !h.objectsDone {
+		h.objectsDone = true
+		if src, err := querySourceFile(h.name, "textobjects.scm", map[string]bool{}); err == nil {
+			if q := compile(h.lang, stripLocals(src)); q != nil {
+				h.objects = q
+				for i := range q.PatternCount() {
+					h.objPreds = append(h.objPreds, parsePredicates(q, i))
+				}
+			}
+		}
+	}
+	if h.objects == nil {
+		return nil
+	}
+	want := kind + ".around"
+	if inside {
+		want = kind + ".inside"
+	}
+	qc := sitter.NewQueryCursor()
+	defer qc.Close()
+	qc.Exec(h.objects, s.tree.RootNode())
+	var out []Object
+	for {
+		m, ok := qc.NextMatch()
+		if !ok {
+			break
+		}
+		if !h.holdsIn(h.objects, h.objPreds, m, s.src) {
+			continue
+		}
+		for _, c := range m.Captures {
+			if h.objects.CaptureNameForId(c.Index) == want {
+				out = append(out, Object{int(c.Node.StartByte()), int(c.Node.EndByte())})
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Start != out[j].Start {
+			return out[i].Start < out[j].Start
+		}
+		return out[i].End > out[j].End
+	})
+	return slices.Compact(out)
 }
