@@ -748,3 +748,53 @@ func (s *Session) Sibling(from, to int, next bool) (int, int) {
 	}
 	return from, to
 }
+
+// scopeKinds are the node types that name a scope the cursor can be in:
+// functions, methods, classes, types and the like, across the grammars.
+var scopeKinds = map[string]bool{
+	"function_declaration": true, "method_declaration": true, "type_spec": true,
+	"function_definition": true, "class_definition": true, "function_item": true,
+	"impl_item": true, "struct_item": true, "enum_item": true, "trait_item": true,
+	"mod_item": true, "class_declaration": true, "method_definition": true,
+	"interface_declaration": true, "struct_specifier": true, "class_specifier": true,
+	"enum_specifier": true, "namespace_definition": true, "module": false,
+}
+
+// scopeName is the name of a scope node: its name field, the declarator
+// of a C function, or the type an impl is for; "" if it has none.
+func scopeName(n *sitter.Node, src []byte) string {
+	if c := n.ChildByFieldName("name"); c != nil {
+		return c.Content(src)
+	}
+	// C: function_definition > declarator > ... > identifier
+	isID := func(c *sitter.Node) bool { return c.Type() == "identifier" || c.Type() == "field_identifier" }
+	for c := n.ChildByFieldName("declarator"); c != nil; c = c.ChildByFieldName("declarator") {
+		if isID(c) {
+			return c.Content(src)
+		}
+		if c.ChildByFieldName("declarator") == nil && c.NamedChildCount() > 0 && isID(c.NamedChild(0)) {
+			return c.NamedChild(0).Content(src)
+		}
+	}
+	// Rust: impl S { .. }
+	if c := n.ChildByFieldName("type"); c != nil && n.Type() == "impl_item" {
+		return c.Content(src)
+	}
+	return ""
+}
+
+// Scopes are the names of the functions and types the byte off is in,
+// outermost first.
+func (s *Session) Scopes(off int) []string {
+	n := s.covering(off, off)
+	var names []string
+	for ; n != nil; n = n.Parent() {
+		if scopeKinds[n.Type()] {
+			if name := scopeName(n, s.src); name != "" {
+				names = append(names, name)
+			}
+		}
+	}
+	slices.Reverse(names)
+	return names
+}

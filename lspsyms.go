@@ -47,6 +47,10 @@ func (a *App) refreshSymbols() {
 func (a *App) breadcrumb() string {
 	cl := a.lsp.client
 	if cl == nil || a.lsp.symBuf != a.buf {
+		// no server (or no answer yet): the syntax tree knows the scopes too
+		if a.session != nil {
+			return strings.Join(a.session.Scopes(a.sel.Primary().Cursor(a.buf)), " › ")
+		}
 		return ""
 	}
 	pos := a.cursorPosition(cl)

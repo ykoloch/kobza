@@ -273,3 +273,33 @@ func TestTreeSelection(t *testing.T) {
 	from, to = s.Sibling(from, to, false)
 	require.Equal(t, "a int", src[from:to])
 }
+
+// The scopes around a byte: the types and functions it sits inside.
+func TestScopes(t *testing.T) {
+	cases := map[string]struct{ lang, src, at, want string }{
+		"go method":  {"go", "package p\n\ntype T struct{}\n\nfunc (T) Run() {\n\tx := 1\n}\n", "x :=", "Run"},
+		"go type":    {"go", "package p\n\ntype T struct {\n\tA int\n}\n", "A int", "T"},
+		"python":     {"python", "class C:\n    def m(self):\n        pass\n", "pass", "C,m"},
+		"rust impl":  {"rust", "struct S;\nimpl S {\n    fn go(&self) {\n        let x = 1;\n    }\n}\n", "let x", "S,go"},
+		"c function": {"c", "int main(void) {\n  return 0;\n}\n", "return", "main"},
+	}
+	for name, c := range cases {
+		h, ok := New(c.lang)
+		if !ok {
+			t.Skip(c.lang)
+		}
+		s := h.Session()
+		s.Highlight([]byte(c.src))
+		off := strings.Index(c.src, c.at)
+		require.Equal(t, c.want, strings.Join(s.Scopes(off), ","), name)
+		s.Close()
+		h.Close()
+	}
+	// outside any: nothing
+	h, _ := New("go")
+	defer h.Close()
+	s := h.Session()
+	defer s.Close()
+	s.Highlight([]byte("package p\n\nvar x = 1\n"))
+	require.Empty(t, s.Scopes(2))
+}
