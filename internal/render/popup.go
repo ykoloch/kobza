@@ -110,7 +110,7 @@ func drawPicker(scr tcell.Screen, u *ui, p *picker.Picker, textHeight int) {
 	}
 
 	list := area
-	if area.w > minPreviewWidth {
+	if p.HasPreview() && area.w > minPreviewWidth {
 		list.w = area.w / 2
 		preview := rect{area.x + list.w, area.y, area.w - list.w, area.h}
 		drawPreview(scr, u, p.Preview(), preview)

@@ -17,6 +17,7 @@ import (
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/motion"
 	"github.com/ykoloch/kobza/internal/picker"
+	"github.com/ykoloch/kobza/internal/register"
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/theme"
@@ -31,6 +32,7 @@ type App struct {
 	theme *theme.Theme
 	sel   text.Selection
 	hist  history.History
+	regs  register.Registers
 	// the current Insert session already has its undo point
 	insertSaved bool
 	top         int
@@ -38,6 +40,7 @@ type App struct {
 	path        string
 	saved       int // the buffer's Version as of the last load or write
 	mode        mode.Mode
+	objCount    int    // the count typed before m, kept until the object's char
 	pending     rune   // a prefix key waiting for its second key, like 'g'; 0 if none
 	height      int    // text rows on screen as of the last frame
 	cmdline     string // typed after ':', the colon not included
@@ -47,6 +50,9 @@ type App struct {
 	onPrompt func(line string)
 	msg      message        // the footer's bottom row until the next key
 	picker   *picker.Picker // open over the text; nil when closed
+	// what Enter does in a picker that is not the file picker: it gets the
+	// chosen line, and says whether the editor should quit
+	onPick func(line string) (quit bool)
 
 	// the file tree, kept while hidden so its open folders survive
 	tree      *tree.Tree
@@ -291,6 +297,12 @@ func (a *App) leaveSelect() {
 // added or cut before the verb sees it; the verbs themselves know nothing
 // about the other ranges.
 func (a *App) editRanges(verb func(*text.Buffer, text.Range) text.Range) {
+	a.editRangesAt(func(buf *text.Buffer, r text.Range, _ int) text.Range { return verb(buf, r) })
+}
+
+// editRangesAt is editRanges for verbs that need the range's number, like
+// paste: the i-th range gets the i-th yanked text.
+func (a *App) editRangesAt(verb func(buf *text.Buffer, r text.Range, i int) text.Range) {
 	in := a.sel.Ranges()
 	out := make([]text.Range, len(in))
 	shift := 0
@@ -298,7 +310,7 @@ func (a *App) editRanges(verb func(*text.Buffer, text.Range) text.Range) {
 		r.Anchor += shift
 		r.Head += shift
 		before := a.buf.Len()
-		out[i] = verb(a.buf, r)
+		out[i] = verb(a.buf, r, i)
 		shift += a.buf.Len() - before
 	}
 	a.sel = text.NewSelection(out, a.sel.PrimaryIndex())

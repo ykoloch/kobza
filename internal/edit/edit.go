@@ -92,3 +92,50 @@ func indent(line []byte) string {
 	}
 	return string(line[:n])
 }
+
+// Paste puts value next to the selection: after it or before it. Linewise
+// (the value ends with a line break) it goes before the selection's first
+// line or after its last one instead. The pasted text becomes the
+// selection, so a second p, or d, acts on it.
+func Paste(buf *text.Buffer, r text.Range, value string, after bool) text.Range {
+	w := r.MinWidth1(buf)
+	linewise := strings.HasSuffix(value, "\n")
+
+	var pos int
+	switch {
+	case linewise && !after:
+		line, _ := buf.LineOf(w.From())
+		pos = buf.Offset(line, 0)
+	case linewise:
+		// To is exclusive: the last selected rune is the one before it
+		line, _ := buf.LineOf(max(w.To()-1, w.From()))
+		pos = buf.Len()
+		if line+1 < buf.LineCount() {
+			pos = buf.Offset(line+1, 0)
+		}
+	case after:
+		pos = w.To()
+	default:
+		pos = w.From()
+	}
+	buf.Insert(pos, []byte(value))
+
+	end := pos + len(value)
+	if r.Anchor > r.Head {
+		return text.Range{Anchor: end, Head: pos}
+	}
+	return text.Range{Anchor: pos, Head: end}
+}
+
+// Overwrite swaps the selection (the rune under an empty one's cursor) for
+// value and selects what came in.
+func Overwrite(buf *text.Buffer, r text.Range, value string) text.Range {
+	w := r.MinWidth1(buf)
+	buf.Delete(w.From(), w.To())
+	buf.Insert(w.From(), []byte(value))
+	end := w.From() + len(value)
+	if r.Anchor > r.Head {
+		return text.Range{Anchor: end, Head: w.From()}
+	}
+	return text.Range{Anchor: w.From(), Head: end}
+}

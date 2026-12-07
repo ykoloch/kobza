@@ -117,3 +117,21 @@ func TestPreview(t *testing.T) {
 	p.Type('q')
 	require.Equal(t, Preview{}, p.Preview(), "no match, no preview")
 }
+
+// A list picker is plain lines: they match and rank like file paths, and
+// there is no file to preview.
+func TestNewList(t *testing.T) {
+	p := NewList([]string{"yank  y  Yank", "paste_after  p  Paste"})
+
+	require.False(t, p.HasPreview())
+	require.Equal(t, 2, p.Total())
+
+	p.Type('p')
+	p.Type('a')
+	p.Type('s')
+	sel, ok := p.Selected()
+	require.True(t, ok)
+	require.Equal(t, "paste_after  p  Paste", sel)
+
+	require.True(t, New("", nil).HasPreview(), "a file picker has one")
+}

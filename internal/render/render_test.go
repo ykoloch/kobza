@@ -913,3 +913,21 @@ func TestDrawPickerDirs(t *testing.T) {
 	require.Equal(t, dir, style(52, 1), "sub/ in the preview")
 	require.NotEqual(t, dir, style(52, 2), "f.go in the preview")
 }
+
+// A list picker (the palette) has no preview: its box takes the whole
+// popup, so the popup's middle on the top border is a plain border cell,
+// where a file picker has its preview box's corner.
+func TestDrawListPickerNoPreview(t *testing.T) {
+	topMiddle := func(pk *picker.Picker) rune {
+		scr := newScreen(t, 120, 30)
+		Draw(scr, text.New(nil), 0, at(0), mode.Normal, ao, Status{Picker: pk})
+		// the popup is 9/10 of 120 wide, centered; its top row is row 1
+		x := (120-120*9/10)/2 + 120*9/10/2
+		r, _, _, _ := scr.GetContent(x, 1)
+		return r
+	}
+	list := topMiddle(picker.NewList([]string{"yank  y  Yank"}))
+	files := topMiddle(picker.New("", []string{"a.go"}))
+
+	require.NotEqual(t, files, list)
+}

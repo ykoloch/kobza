@@ -222,3 +222,59 @@ func TestReplace(t *testing.T) {
 		})
 	}
 }
+
+// Paste: p goes after the selection, P before it; the new text is selected.
+func TestPaste(t *testing.T) {
+	sel := func(anchor, head int) text.Range { return text.Range{Anchor: anchor, Head: head} }
+
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		value   string
+		after   bool
+		want    string
+		wantSel text.Range
+	}{
+		{"after a selection", "foo bar", sel(0, 3), "XY", true, "fooXY bar", sel(3, 5)},
+		{"before a selection", "foo bar", sel(4, 7), "XY", false, "foo XYbar", sel(4, 6)},
+		// the bare cursor is the rune under it: p goes after that rune
+		{"after the rune under the cursor", "abc", sel(1, 1), "X", true, "abXc", sel(2, 3)},
+		{"before the cursor", "abc", sel(1, 1), "X", false, "aXbc", sel(1, 2)},
+		{"at EOF", "abc", sel(3, 3), "X", true, "abcX", sel(3, 4)},
+		{"backward selection keeps direction", "foo bar", sel(3, 0), "XY", true, "fooXY bar", sel(5, 3)},
+		// linewise: the value ends with a break, so it is lines, not a splice
+		{"line after", "ab\ncd", sel(0, 1), "xy\n", true, "ab\nxy\ncd", sel(3, 6)},
+		{"line before", "ab\ncd", sel(4, 4), "xy\n", false, "ab\nxy\ncd", sel(3, 6)},
+		// a selection ending right after its last '\n' doesn't reach into the next line
+		{"line after a selected line", "ab\ncd\nef", sel(0, 3), "xy\n", true, "ab\nxy\ncd\nef", sel(3, 6)},
+		{"line after the last line", "ab\ncd\n", sel(3, 4), "xy\n", true, "ab\ncd\nxy\n", sel(6, 9)},
+		{"cyrillic bytes", "привет", sel(0, 2), "я", true, "пяривет", sel(2, 4)},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			got := Paste(buf, c.r, c.value, c.after)
+			require.Equal(t, c.want, buf.String())
+			require.Equal(t, c.wantSel, got)
+		})
+	}
+}
+
+// Overwrite swaps the selection for the value and selects the value.
+func TestOverwrite(t *testing.T) {
+	sel := func(anchor, head int) text.Range { return text.Range{Anchor: anchor, Head: head} }
+
+	buf := text.New([]byte("foo bar"))
+	require.Equal(t, sel(0, 2), Overwrite(buf, sel(0, 3), "XY"))
+	require.Equal(t, "XY bar", buf.String())
+
+	// a bare cursor swaps the rune under it
+	buf = text.New([]byte("abc"))
+	require.Equal(t, sel(1, 3), Overwrite(buf, sel(1, 1), "XY"))
+	require.Equal(t, "aXYc", buf.String())
+
+	buf = text.New([]byte("foo bar"))
+	require.Equal(t, sel(2, 0), Overwrite(buf, sel(3, 0), "XY"))
+}

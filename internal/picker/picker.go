@@ -30,9 +30,10 @@ type Item struct {
 }
 
 // Picker holds a fuzzy search over a fixed list of candidates: file
-// paths relative to Root.
+// paths relative to Root, or any lines (see NewList).
 type Picker struct {
 	Root    string
+	list    bool // plain lines, not files: no preview
 	all     []string
 	query   string
 	matches []Item
@@ -49,6 +50,17 @@ func New(root string, items []string) *Picker {
 	p.filter(items)
 	return p
 }
+
+// NewList opens a picker over plain lines, the command palette's: no file
+// behind them, so no preview.
+func NewList(items []string) *Picker {
+	p := &Picker{all: items, list: true}
+	p.filter(items)
+	return p
+}
+
+// HasPreview reports whether the picker shows a preview of its selection.
+func (p *Picker) HasPreview() bool { return !p.list }
 
 // Query is what has been typed.
 func (p *Picker) Query() string { return p.query }

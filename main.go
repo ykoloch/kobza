@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 
+	"github.com/ykoloch/kobza/internal/clipboard"
 	"github.com/ykoloch/kobza/internal/text"
 )
 
@@ -22,6 +23,10 @@ func main() {
 	app := new(App)
 	app.buf = text.New(content)
 	app.path = path
+	// a nil *System in the interface would not be nil: set it only if found
+	if sys := clipboard.Detect(); sys != nil {
+		app.regs.Sys = sys
+	}
 	app.Init()
 	defer app.scr.Fini()
 

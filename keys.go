@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
@@ -24,8 +25,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 
 	// an open picker takes every key, Esc included
 	if a.picker != nil {
-		a.pickerKey(ev)
-		return false
+		return a.pickerKey(ev)
 	}
 
 	// the focused tree takes its own keys; space and ':' go on as usual
@@ -99,15 +99,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	switch ev.Key() {
 	case tcell.KeyCtrlD, tcell.KeyCtrlU:
 		a.count, a.pending = 0, 0
-		half := max(a.height/2, 1)
-		if ev.Key() == tcell.KeyCtrlD {
-			// no further than the last line at the bottom of the screen
-			a.top = min(a.top+half, max(a.buf.LineCount()-a.height, 0))
-			a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(motion.Down, a.buf, r, half) })
-		} else {
-			a.top = max(a.top-half, 0)
-			a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(motion.Up, a.buf, r, half) })
-		}
+		a.halfPage(ev.Key() == tcell.KeyCtrlD)
 		return false
 	}
 
@@ -132,37 +124,30 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.pending = 0
 		return false
 	}
+	key := ev.Rune()
+	alt := ev.Modifiers()&tcell.ModAlt != 0
+
+	// mi and ma wait for the object's char: mi( , ma' , miw
+	if a.pending == pendingInner || a.pending == pendingAround {
+		around := a.pending == pendingAround
+		a.pending = 0
+		a.selectObject(key, around, a.objCount)
+		return false
+	}
 
 	// the key after a prefix is read in the prefix's own table; an unknown
 	// one cancels, never falling through to a plain command or the count
-	if a.pending == ' ' {
-		a.pending = 0
-		a.spaceKey(ev.Rune())
-		return false
-	}
 	if a.pending != 0 {
+		prefix := prefixes[a.pending]
 		a.pending = 0
-		switch ev.Rune() {
-		// gl, gh and gs select along the line: to its end, its start, its
-		// first non-blank
-		case 'l':
-			a.sel = a.jump(motion.LineEnd)
-		case 'h':
-			a.sel = a.jump(motion.LineStart)
-		case 's':
-			a.sel = a.jump(motion.FirstNonBlank)
-		// gg and ge jump to the first and the last line
-		case 'g':
-			a.sel = a.jump(motion.FileStart)
-		case 'e':
-			a.sel = a.jump(motion.LastLine)
+		if cmd, ok := bindings[prefix+" "+keyName(key, alt)]; ok {
+			cmd.run(a, 1)
 		}
 		return false
 	}
 
 	// a digit starts or continues the count; a lone '0' doesn't start one
-	key := ev.Rune()
-	if key >= '0' && key <= '9' && (key != '0' || a.count != 0) {
+	if key >= '0' && key <= '9' && !alt && (key != '0' || a.count != 0) {
 		next := a.count*10 + int(key-'0')
 		if next > maxCount {
 			return false
@@ -175,109 +160,36 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	n := max(a.count, 1)
 	a.count = 0
 
-	// Alt chords are their own table: Alt-C copies a cursor up
-	if ev.Modifiers()&tcell.ModAlt != 0 {
-		a.altKey(key, n)
-		return false
-	}
-
-	switch key {
-	// navigation repeats; word objects span the whole way (3w = 3 words)
-	case 'h':
-		a.sel = a.step(motion.Left, n)
-	case 'l':
-		a.sel = a.step(motion.Right, n)
-	case 'j':
-		a.sel = a.step(motion.Down, n)
-	case 'k':
-		a.sel = a.step(motion.Up, n)
-	case 'w':
-		a.sel = a.span(motion.NextWordStart, n)
-	case 'b':
-		a.sel = a.span(motion.PrevWordStart, n)
-	case 'e':
-		a.sel = a.span(motion.NextWordEnd, n)
-	case ';':
-		a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Deselect(a.buf, r) })
-	// verbs act on the selection: 3wd deletes the three words 3w made
-	case 'd':
-		a.checkpoint()
-		a.editRanges(edit.Delete)
-		a.leaveSelect()
-	// v toggles Select mode: motions extend the selection, not move it
-	case 'v':
-		a.toggleSelect()
-	// r replaces every rune of the selection with the next key
-	case 'r':
-		a.pending = 'r'
-	// c replaces the selection: cut it, then type; the cut and the typing
-	// are one undo step
-	case 'c':
-		a.checkpointInsert()
-		a.editRanges(edit.Delete)
-		a.mode = mode.Insert
-	// u steps back in history, U forward
-	case 'u':
-		a.undo()
-	case 'U':
-		a.redo()
-	// i inserts before the selection: it collapses to its start
-	case 'i':
-		a.mode = mode.Insert
-		a.sel = a.sel.Transform(func(r text.Range) text.Range {
-			return text.Range{Anchor: r.From(), Head: r.From()}
-		})
-	// a inserts after the selection: it collapses to its end; an empty
-	// cursor steps past its rune, but not past '\n' onto the next line
-	case 'a':
-		a.mode = mode.Insert
-		a.sel = a.sel.Transform(func(r text.Range) text.Range {
-			end := r.MinWidth1(a.buf).To()
-			if c, _ := a.buf.RuneAt(r.Head); r.Anchor == r.Head && c == '\n' {
-				end = r.Head
-			}
-			return text.Range{Anchor: end, Head: end}
-		})
-	// A and I insert at the line's end and first non-blank: gl then a,
-	// gs then i, each collapsing the path its motion selected
-	case 'A':
-		a.mode = mode.Insert
-		a.sel = a.sel.Transform(func(r text.Range) text.Range {
-			end := motion.LineEnd(a.buf, r).To()
-			return text.Range{Anchor: end, Head: end}
-		})
-	case 'I':
-		a.mode = mode.Insert
-		a.sel = a.sel.Transform(func(r text.Range) text.Range {
-			target := motion.FirstNonBlank(a.buf, r).From()
-			return text.Range{Anchor: target, Head: target}
-		})
-	// o and O open a line below or above, indented like this one
-	case 'o':
-		a.mode = mode.Insert
-		a.checkpointInsert()
-		a.editRanges(edit.OpenBelow)
-	case 'O':
-		a.mode = mode.Insert
-		a.checkpointInsert()
-		a.editRanges(edit.OpenAbove)
-	// g waits for a second key: gl, gh, gs, gg, ge
-	case 'g':
-		a.pending = 'g'
-	// space opens the menu of pickers: space f
-	case ' ':
-		a.pending = ' '
-	// : opens the command line in the footer's bottom row
-	case ':':
-		a.mode = mode.Command
-	default:
-		a.selectionKey(key, n)
+	// an unbound key does nothing
+	if cmd, ok := bindings[keyName(key, alt)]; ok {
+		cmd.run(a, n)
 	}
 	return false
 }
 
-// spaceMenu is what the hint box shows while space waits for its key;
-// e's row says what e will do to the tree right now.
+// halfPage scrolls half the text area and takes the cursor along; no
+// further than the last line at the bottom of the screen.
+func (a *App) halfPage(down bool) {
+	half := max(a.height/2, 1)
+	if down {
+		a.top = min(a.top+half, max(a.buf.LineCount()-a.height, 0))
+		a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(motion.Down, a.buf, r, half) })
+		return
+	}
+	a.top = max(a.top-half, 0)
+	a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(motion.Up, a.buf, r, half) })
+}
+
+// change cuts the selections and starts typing in their place; the cut
+// and the typing are one undo step.
+func (a *App) change() {
+	a.checkpointInsert()
+	a.editRanges(edit.Delete)
+	a.mode = mode.Insert
+}
+
+// spaceMenu is what the hint box shows while space waits for its key,
+// read from the key table; e's row says what e will do to the tree now.
 func (a *App) spaceMenu() *render.Info {
 	e := "Open file tree"
 	switch {
@@ -286,42 +198,19 @@ func (a *App) spaceMenu() *render.Info {
 	case a.treeShown:
 		e = "Focus file tree"
 	}
-	return &render.Info{
-		Title: "Space",
-		Rows: [][2]string{
-			{"f", "Open file picker"},
-			{"F", "Open file picker at current working directory"},
-			{"e", e},
-			{"E", "Reveal current file in file tree"},
-		},
+	info := &render.Info{Title: "Space"}
+	for _, c := range commands {
+		key, ok := strings.CutPrefix(c.keys, "space ")
+		if !ok {
+			continue
+		}
+		doc := c.doc
+		if key == "e" {
+			doc = e
+		}
+		info.Rows = append(info.Rows, [2]string{key, doc})
 	}
-}
-
-// spaceKey runs the key after space: the file pickers and the tree.
-func (a *App) spaceKey(key rune) {
-	switch key {
-	case 'f':
-		root := picker.Workspace(".")
-		a.picker = picker.New(root, picker.Files(root, picker.MaxFiles))
-	case 'F':
-		a.picker = picker.New(".", picker.Files(".", picker.MaxFiles))
-	// e: hidden -> shown and focused -> back to the text -> hidden
-	case 'e':
-		if a.treeFocus {
-			a.treeShown, a.treeFocus = false, false
-			return
-		}
-		a.showTree()
-	case 'E':
-		a.showTree()
-		if a.path == "" {
-			a.msg = message{text: "scratch buffer: no file to reveal", err: true}
-			return
-		}
-		if !a.tree.Reveal(a.path) {
-			a.msg = message{text: "not in the file tree: " + a.path, err: true}
-		}
-	}
+	return info
 }
 
 // showTree shows the tree, rereading the disk, and gives it focus; the
@@ -390,16 +279,21 @@ func (a *App) treeOpen(onDir func()) {
 
 // pickerKey handles a key while the picker is open: typing filters,
 // arrows, Tab and Ctrl+N/P move, Enter opens the file, Esc closes.
-func (a *App) pickerKey(ev *tcell.EventKey) {
+func (a *App) pickerKey(ev *tcell.EventKey) (quit bool) {
 	switch ev.Key() {
 	case tcell.KeyEsc, tcell.KeyCtrlC:
-		a.picker = nil
+		a.picker, a.onPick = nil, nil
 	case tcell.KeyEnter:
 		sel, ok := a.picker.Selected()
 		root := a.picker.Root
-		a.picker = nil
+		onPick := a.onPick
+		a.picker, a.onPick = nil, nil
 		if !ok {
-			return
+			return false
+		}
+		// a palette hands the line to its command, a file picker opens it
+		if onPick != nil {
+			return onPick(sel)
 		}
 		a.open(cwdRelative(filepath.Join(root, sel)))
 	case tcell.KeyDown, tcell.KeyCtrlN, tcell.KeyTab:
@@ -411,4 +305,5 @@ func (a *App) pickerKey(ev *tcell.EventKey) {
 	case tcell.KeyRune:
 		a.picker.Type(ev.Rune())
 	}
+	return false
 }
