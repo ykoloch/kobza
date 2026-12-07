@@ -99,9 +99,15 @@ func Up(buf *text.Buffer, r text.Range) text.Range {
 // keeps that column as the goal of the returned range. If the target
 // line is outside the buffer, it stays put and keeps r's goal as is.
 func vertical(buf *text.Buffer, r text.Range, delta int) text.Range {
+	lineNum, _ := buf.LineOf(r.Cursor(buf))
+	return VerticalTo(buf, r, lineNum+delta)
+}
+
+// VerticalTo is vertical to a given line: for movement that skips lines,
+// like folded ones.
+func VerticalTo(buf *text.Buffer, r text.Range, target int) text.Range {
 	curs := r.Cursor(buf)
 	lineNum, lineOff := buf.LineOf(curs)
-	target := lineNum + delta
 	if target < 0 || target >= buf.LineCount() {
 		return text.Range{Anchor: curs, Head: curs, GoalCol: r.GoalCol, HasGoal: r.HasGoal}
 	}

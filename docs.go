@@ -11,6 +11,7 @@ import (
 	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
+	"github.com/ykoloch/kobza/internal/view"
 )
 
 // doc is an open buffer's own state. The App's fields of the same names
@@ -23,6 +24,7 @@ type doc struct {
 	path        string
 	saved       int
 	top         int
+	folds       view.Folds
 	insertSaved bool
 
 	spans     highlight.Spans
@@ -44,7 +46,7 @@ func (a *App) ensureDocs() {
 func (a *App) stash() {
 	a.ensureDocs()
 	*a.docs[a.cur] = doc{
-		buf: a.buf, sel: a.sel, hist: a.hist, path: a.path, saved: a.saved, top: a.top,
+		buf: a.buf, sel: a.sel, hist: a.hist, path: a.path, saved: a.saved, top: a.top, folds: a.folds,
 		insertSaved: a.insertSaved,
 		spans:       a.spans, spansBuf: a.spansBuf, spansVer: a.spansVer, spansLang: a.spansLang, session: a.session,
 	}
@@ -53,6 +55,7 @@ func (a *App) stash() {
 // load makes d the live state.
 func (a *App) load(d *doc) {
 	a.buf, a.sel, a.hist, a.path, a.saved, a.top = d.buf, d.sel, d.hist, d.path, d.saved, d.top
+	a.folds = d.folds
 	a.insertSaved = d.insertSaved
 	a.spans, a.spansBuf, a.spansVer, a.spansLang, a.session = d.spans, d.spansBuf, d.spansVer, d.spansLang, d.session
 	a.count, a.pending = 0, 0

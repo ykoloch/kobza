@@ -12,6 +12,7 @@ import (
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/tree"
+	"github.com/ykoloch/kobza/internal/view"
 )
 
 // branchIcon is the Nerd Font git-branch glyph: it needs a Nerd Font in
@@ -43,7 +44,9 @@ type Status struct {
 	// the command line candidates above the statusline; nil for none
 	Complete *Complete
 	// Menu is the language server's popup under the cursor in insert mode
-	Menu    *Complete
+	Menu *Complete
+	// Folds are the folded lines: hidden, with a note on the line above
+	Folds   *view.Folds
 	Tabs    []Tab  // the open buffers; the bufferline shows when there are two
 	Cmdline string // typed after ':'; shown in command mode only
 	Prompt  string // the label before it; empty means ":"

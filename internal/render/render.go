@@ -111,12 +111,13 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 	textLeft := left + signWidth + numLinesWidth + 1
 
 	row, cursorY, cursorX := 0, 0, 0
-	for n, line := range buf.Lines(top) {
-		y := n - top
+	for vr := range view.Rows(buf, st.Folds, top) {
+		y := row
 		if y >= height {
 			break
 		}
-		row = y + 1
+		n, line, lineStart := vr.Line, vr.Content, vr.Start
+		row++
 
 		// the cursor's line gets a solid gutter (sign, number, separator)
 		// and a band across the text area up to the right edge
@@ -142,23 +143,22 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 			scr.SetContent(left+signWidth+i, y, c, nil, gutterStyle)
 		}
 
-		// each line starts at 0
 		x := 0
-
-		lineStart := buf.Offset(n, 0)
-
-		for lineOff, r := range string(line) {
-			style := cellStyle(lineStart+lineOff, cells, lineBase.Patch(u.scope(st.Spans.Scope(lineStart+lineOff))).Patch(u.scope(st.diagScope(lineStart+lineOff))), &u)
-			end := view.RuneEnd(r, x)
-			if r == '\t' {
+		for c := range view.Cells(line) {
+			off := lineStart + c.Off
+			if off == cursor {
+				cursorX = c.X
+			}
+			style := cellStyle(off, cells, lineBase.Patch(u.scope(st.Spans.Scope(off))).Patch(u.scope(st.diagScope(off))), &u)
+			if c.Rune == '\t' {
 				// a tab is layout, not a glyph: spaces across its whole span
-				for cx := x; cx < end; cx++ {
+				for cx := c.X; cx < c.End; cx++ {
 					scr.SetContent(cx+textLeft, y, ' ', nil, style)
 				}
 			} else {
-				scr.SetContent(x+textLeft, y, r, nil, style)
+				scr.SetContent(c.X+textLeft, y, c.Rune, nil, style)
 			}
-			x = end
+			x = c.End
 		}
 
 		// '\n' or the end of the buffer: no rune there, but its cell right
@@ -167,6 +167,18 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 			cursorX = x
 		}
 		scr.SetContent(x+textLeft, y, ' ', nil, cellStyle(lineStart+len(line), cells, lineBase, &u))
+
+		// a folded line says how much is behind it
+		if vr.Folded > 0 {
+			label := fmt.Sprintf(" ⋯ %d lines ", vr.Folded+1)
+			fx := x + 2
+			for _, r := range label {
+				if fx+textLeft < width {
+					scr.SetContent(fx+textLeft, y, r, nil, u.inactive)
+				}
+				fx++
+			}
+		}
 	}
 	drawDiagnostics(scr, &u, st, cursor, width, height)
 	if row < height {

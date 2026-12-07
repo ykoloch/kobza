@@ -236,12 +236,13 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 func (a *App) halfPage(down bool) {
 	half := max(a.height/2, 1)
 	if down {
-		a.top = min(a.top+half, max(a.buf.LineCount()-a.height, 0))
-		a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(motion.Down, a.buf, r, half) })
+		rows := a.folds.Visible(a.buf.LineCount()-1) + 1 // lines on the screen
+		a.top = a.folds.LineAt(min(a.folds.Visible(a.top)+half, max(rows-a.height, 0)))
+		a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(a.vertical(1), a.buf, r, half) })
 		return
 	}
-	a.top = max(a.top-half, 0)
-	a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(motion.Up, a.buf, r, half) })
+	a.top = a.folds.LineAt(max(a.folds.Visible(a.top)-half, 0))
+	a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(a.vertical(-1), a.buf, r, half) })
 }
 
 // change cuts the selections and starts typing in their place; the cut

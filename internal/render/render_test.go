@@ -15,6 +15,7 @@ import (
 	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/theme"
+	"github.com/ykoloch/kobza/internal/view"
 )
 
 // Tests draw with the bundled ao theme and compare cells to its styles.
@@ -1095,4 +1096,20 @@ func TestDrawMenu(t *testing.T) {
 	r0, _, _, _ := scr.GetContent(textCol+4, 0)
 	r1, _, _, _ := scr.GetContent(textCol+4, 1)
 	require.Equal(t, r0, r1, "menu text lines up with the word")
+}
+
+// A folded stretch shows as its first line with a note; the lines below
+// it move up, and line numbers keep counting buffer lines.
+func TestDrawFolds(t *testing.T) {
+	scr := newScreen(t, 30, 8)
+	f := &view.Folds{}
+	f.Add(view.Fold{Start: 1, End: 3})
+	buf := text.New([]byte("zero\none\ntwo\nthree\nfour\n"))
+	Draw(scr, buf, 0, text.Single(text.Range{}), mode.Normal, ao, Status{Folds: f})
+	require.Contains(t, rowText(scr, 0), "zero")
+	require.Contains(t, rowText(scr, 1), "one")
+	require.Contains(t, rowText(scr, 1), "3 lines")
+	require.NotContains(t, rowText(scr, 2), "two")
+	require.Contains(t, rowText(scr, 2), "four")
+	require.Contains(t, rowText(scr, 2), "5", "its number is the buffer's")
 }

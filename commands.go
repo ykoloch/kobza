@@ -72,8 +72,8 @@ func init() {
 		// motions: word objects span the whole way, 3w is three words
 		{name: "move_char_left", doc: "Move left", keys: "h", run: step(motion.Left)},
 		{name: "move_char_right", doc: "Move right", keys: "l", run: step(motion.Right)},
-		{name: "move_line_down", doc: "Move down", keys: "j", run: step(motion.Down)},
-		{name: "move_line_up", doc: "Move up", keys: "k", run: step(motion.Up)},
+		{name: "move_line_down", doc: "Move down", keys: "j", run: func(a *App, n int) { a.sel = a.step(a.vertical(1), n) }},
+		{name: "move_line_up", doc: "Move up", keys: "k", run: func(a *App, n int) { a.sel = a.step(a.vertical(-1), n) }},
 		{name: "move_next_word_start", doc: "Select to the next word start", keys: "w", run: span(motion.NextWordStart)},
 		{name: "move_prev_word_start", doc: "Select to the previous word start", keys: "b", run: span(motion.PrevWordStart)},
 		{name: "move_next_word_end", doc: "Select to the next word end", keys: "e", run: span(motion.NextWordEnd)},

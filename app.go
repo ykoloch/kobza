@@ -53,7 +53,9 @@ type App struct {
 	themeBackup *savedTheme
 	// the language server's completion popup in insert mode, and the
 	// number of the last request, to drop answers that came late
-	lc           *lspCompletion
+	lc *lspCompletion
+	// folded lines of the current buffer
+	folds        view.Folds
 	lcReq        int
 	lcShown      int // the last request whose answer was shown
 	autoSave     *time.Timer
@@ -154,7 +156,11 @@ func (a *App) Run() {
 			a.height-- // the bufferline
 		}
 		cursorLine, _ := a.buf.LineOf(a.sel.Primary().Cursor(a.buf))
-		a.top = view.Scroll(a.top, a.height, cursorLine)
+		// the cursor never sits in a fold: it opens
+		for a.folds.Hidden(cursorLine) {
+			a.folds.Remove(cursorLine)
+		}
+		a.top = view.ScrollFolded(a.top, a.height, cursorLine, &a.folds)
 		a.refreshHighlight()
 		a.syncLSP()
 		a.refreshSymbols()
@@ -188,6 +194,7 @@ func (a *App) Run() {
 			a.tree.Scroll(a.height)
 			st.Tree, st.TreeFocus = a.tree, a.treeFocus
 		}
+		st.Folds = &a.folds
 		render.Draw(a.scr, a.buf, a.top, a.sel, a.mode, a.theme, st)
 		a.scr.Show()
 
@@ -507,4 +514,17 @@ func (a *App) toggleBlockComment() {
 	a.checkpoint()
 	a.sel = edit.ToggleBlockComment(a.buf, a.sel, open, close)
 	a.leaveSelect()
+}
+
+// vertical is the motion for j and k: a line down or up on the screen,
+// folded lines counting as one.
+func (a *App) vertical(dir int) motion.Motion {
+	return func(buf *text.Buffer, r text.Range) text.Range {
+		line, _ := buf.LineOf(r.Cursor(buf))
+		target := a.folds.Prev(line)
+		if dir > 0 {
+			target = a.folds.Next(line)
+		}
+		return motion.VerticalTo(buf, r, target)
+	}
 }
