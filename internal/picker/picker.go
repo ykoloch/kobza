@@ -11,6 +11,9 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/ykoloch/kobza/internal/highlight"
+	"github.com/ykoloch/kobza/internal/lang"
 )
 
 // MaxFiles caps the walk: a picker opened in / must not eat the disk.
@@ -141,6 +144,10 @@ type Preview struct {
 	Lines []string
 	Note  string
 	Dir   bool
+	// the syntax scopes of the text the lines were cut from, and the
+	// offset in it where each line starts; the zero Spans for none
+	Spans  highlight.Spans
+	Starts []int
 }
 
 // Preview reads the selected file's head, once per selection.
@@ -189,10 +196,23 @@ func readPreview(path string) Preview {
 		return Preview{Note: "<binary file>"}
 	}
 	lines := strings.Split(string(data), "\n")
+	starts := make([]int, len(lines))
 	for i, l := range lines {
-		lines[i] = strings.TrimSuffix(l, "\r") // CRLF files
+		if i > 0 {
+			// the previous line's length as it was, \r and all
+			starts[i] = starts[i-1] + len(lines[i-1]) + 1
+		}
+		lines[i] = l
+		if i > 0 {
+			lines[i-1] = strings.TrimSuffix(lines[i-1], "\r")
+		}
 	}
-	return Preview{Lines: lines}
+	lines[len(lines)-1] = strings.TrimSuffix(lines[len(lines)-1], "\r") // CRLF files
+	pv := Preview{Lines: lines, Starts: starts}
+	if h, ok := highlight.Cached(lang.Detect(path).Name); ok {
+		pv.Spans = h.Highlight(data)
+	}
+	return pv
 }
 
 // Files walks root and returns its files' paths relative to it, at most

@@ -9,6 +9,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ykoloch/kobza/internal/highlight"
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/picker"
@@ -930,4 +931,25 @@ func TestDrawListPickerNoPreview(t *testing.T) {
 	files := topMiddle(picker.New("", []string{"a.go"}))
 
 	require.NotEqual(t, files, list)
+}
+
+// Syntax scopes paint the text: the style of a keyword's cell is the
+// theme's style for its scope over the base, and plain text stays plain.
+func TestDrawSyntax(t *testing.T) {
+	h, ok := highlight.New("go")
+	require.True(t, ok)
+	defer h.Close()
+	src := []byte("package p\n")
+	spans := h.Highlight(src)
+	scope := spans.Scope(0)
+	require.NotEmpty(t, scope)
+
+	scr := newScreen(t, 20, 3)
+	Draw(scr, text.New(src), 0, at(10), mode.Normal, ao, Status{Spans: spans}) // cursor off line 0: no band
+
+	u := newUI(ao)
+	style := func(x int) any { _, _, s, _ := scr.GetContent(x, 0); return s }
+	// the gutter is a sign, a digit and a blank: text starts at column 3
+	require.Equal(t, u.base.Patch(ao.Get(scope)).Tcell(), style(3), "'p' of package")
+	require.NotEqual(t, u.base.Tcell(), style(3))
 }

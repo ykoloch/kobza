@@ -1,0 +1,457 @@
+// Package highlight turns source text into scopes with tree-sitter: a
+// grammar parses it, Helix's highlight queries name the parts, and the
+// result is a scope per byte for the renderer to look up in a theme.
+package highlight
+
+import (
+	"embed"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+
+	sitter "github.com/smacker/go-tree-sitter"
+	"github.com/smacker/go-tree-sitter/bash"
+	"github.com/smacker/go-tree-sitter/c"
+	"github.com/smacker/go-tree-sitter/cpp"
+	"github.com/smacker/go-tree-sitter/css"
+	"github.com/smacker/go-tree-sitter/golang"
+	"github.com/smacker/go-tree-sitter/html"
+	"github.com/smacker/go-tree-sitter/javascript"
+	"github.com/smacker/go-tree-sitter/lua"
+	"github.com/smacker/go-tree-sitter/python"
+	"github.com/smacker/go-tree-sitter/rust"
+	"github.com/smacker/go-tree-sitter/toml"
+	"github.com/smacker/go-tree-sitter/typescript/typescript"
+	"github.com/smacker/go-tree-sitter/yaml"
+)
+
+// all: embeds the "_javascript" folders too
+//
+//go:embed all:queries
+var queryFS embed.FS
+
+// grammars by the language id lang.Detect gives, which is Helix's.
+var grammars = map[string]func() *sitter.Language{
+	"go":         golang.GetLanguage,
+	"c":          c.GetLanguage,
+	"cpp":        cpp.GetLanguage,
+	"python":     python.GetLanguage,
+	"javascript": javascript.GetLanguage,
+	"typescript": typescript.GetLanguage,
+	"html":       html.GetLanguage,
+	"css":        css.GetLanguage,
+	"bash":       bash.GetLanguage,
+	"rust":       rust.GetLanguage,
+	"lua":        lua.GetLanguage,
+	"toml":       toml.GetLanguage,
+	"yaml":       yaml.GetLanguage,
+}
+
+// Supported reports whether there is a grammar for language id lang.
+func Supported(lang string) bool {
+	_, ok := grammars[lang]
+	return ok
+}
+
+// Highlighter parses text of one language and names its parts. Not safe
+// for concurrent use: it owns a parser.
+type Highlighter struct {
+	parser *sitter.Parser
+	query  *sitter.Query
+	preds  [][]predicate // per pattern, parsed once
+	regex  map[string]*regexp.Regexp
+}
+
+// New builds a highlighter for language id lang; false when the language
+// has no grammar, or its queries can't be used at all.
+func New(lang string) (*Highlighter, bool) {
+	get, ok := grammars[lang]
+	if !ok {
+		return nil, false
+	}
+	l := get()
+	src, err := querySource(lang, map[string]bool{})
+	if err != nil {
+		return nil, false
+	}
+	q := compile(l, stripLocals(src))
+	if q == nil {
+		return nil, false
+	}
+	p := sitter.NewParser()
+	p.SetLanguage(l)
+	h := &Highlighter{parser: p, query: q, regex: map[string]*regexp.Regexp{}}
+	for i := range q.PatternCount() {
+		h.preds = append(h.preds, parsePredicates(q, i))
+	}
+	return h, true
+}
+
+var cache = map[string]*Highlighter{}
+
+// Cached is New, once per language: building one compiles the queries, so
+// the editor and the picker's preview share the highlighters. Single
+// threaded, like the UI; callers must not Close what they get.
+func Cached(lang string) (*Highlighter, bool) {
+	if h, ok := cache[lang]; ok {
+		return h, h != nil
+	}
+	h, _ := New(lang)
+	cache[lang] = h
+	return h, h != nil
+}
+
+// Close frees the parser and the query, which live outside Go's memory.
+func (h *Highlighter) Close() {
+	h.parser.Close()
+	h.query.Close()
+}
+
+// Spans is the scope of every byte of a text: Scope(i) is the capture
+// name, like "keyword.control" or "string", or "" for plain text.
+type Spans struct {
+	names []string
+	ids   []uint16 // per byte: 0 is none, else index+1 into names
+}
+
+// Scope is the scope of the byte at off, "" outside the text or where
+// nothing was captured.
+func (s Spans) Scope(off int) string {
+	if off < 0 || off >= len(s.ids) || s.ids[off] == 0 {
+		return ""
+	}
+	return s.names[s.ids[off]-1]
+}
+
+// Len is the length of the text the spans are for.
+func (s Spans) Len() int { return len(s.ids) }
+
+type capture struct {
+	pattern    uint16
+	start, end int
+	name       uint16
+}
+
+// Highlight parses src and names its parts. Where captures overlap, the
+// one from the later pattern in the query wins, as in Helix.
+func (h *Highlighter) Highlight(src []byte) Spans {
+	tree := h.parser.Parse(nil, src)
+	if tree == nil {
+		return Spans{}
+	}
+	defer tree.Close()
+
+	qc := sitter.NewQueryCursor()
+	defer qc.Close()
+	qc.Exec(h.query, tree.RootNode())
+
+	var names []string
+	nameID := map[string]uint16{}
+	var caps []capture
+	for {
+		m, ok := qc.NextMatch()
+		if !ok {
+			break
+		}
+		if !h.holds(m, src) {
+			continue
+		}
+		for _, c := range m.Captures {
+			name := h.query.CaptureNameForId(c.Index)
+			// a capture that isn't a scope: Helix's helpers like @local.*
+			if strings.HasPrefix(name, "_") || strings.HasPrefix(name, "local.") {
+				continue
+			}
+			id, seen := nameID[name]
+			if !seen {
+				names = append(names, name)
+				id = uint16(len(names))
+				nameID[name] = id
+			}
+			caps = append(caps, capture{m.PatternIndex, int(c.Node.StartByte()), int(c.Node.EndByte()), id})
+		}
+	}
+	sort.SliceStable(caps, func(i, j int) bool { return caps[i].pattern < caps[j].pattern })
+
+	ids := make([]uint16, len(src))
+	for _, c := range caps {
+		for i := c.start; i < min(c.end, len(ids)); i++ {
+			ids[i] = c.name
+		}
+	}
+	return Spans{names: names, ids: ids}
+}
+
+// predicate is one (#op? args...) of a pattern; an arg is a capture name or a string.
+type predicate struct {
+	op   string
+	args []arg
+}
+
+type arg struct {
+	capture bool
+	value   string
+}
+
+func parsePredicates(q *sitter.Query, pattern uint32) []predicate {
+	var out []predicate
+	for _, steps := range q.PredicatesForPattern(pattern) {
+		if len(steps) == 0 {
+			continue
+		}
+		p := predicate{op: q.StringValueForId(steps[0].ValueId)}
+		for _, s := range steps[1:] {
+			switch s.Type {
+			case sitter.QueryPredicateStepTypeCapture:
+				p.args = append(p.args, arg{true, q.CaptureNameForId(s.ValueId)})
+			case sitter.QueryPredicateStepTypeString:
+				p.args = append(p.args, arg{false, q.StringValueForId(s.ValueId)})
+			}
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// holds checks the match's predicates: eq?, not-eq?, match?, not-match?
+// and any-of?; the ones that only steer Helix's other passes (set!,
+// is-not? local, ...) count as true.
+func (h *Highlighter) holds(m *sitter.QueryMatch, src []byte) bool {
+	for _, p := range h.preds[m.PatternIndex] {
+		if len(p.args) == 0 || !p.args[0].capture {
+			continue
+		}
+		texts := h.texts(m, p.args[0].value, src)
+		switch p.op {
+		case "eq?", "not-eq?":
+			want := false
+			for _, t := range texts {
+				other := p.args[len(p.args)-1]
+				if other.capture {
+					want = want || slices.Contains(h.texts(m, other.value, src), t)
+				} else {
+					want = want || t == other.value
+				}
+			}
+			if want != (p.op == "eq?") {
+				return false
+			}
+		case "match?", "not-match?":
+			re := h.regexp(p.args[len(p.args)-1].value)
+			ok := false
+			for _, t := range texts {
+				ok = ok || (re != nil && re.MatchString(t))
+			}
+			if ok != (p.op == "match?") {
+				return false
+			}
+		case "any-of?":
+			ok := false
+			for _, t := range texts {
+				for _, a := range p.args[1:] {
+					ok = ok || t == a.value
+				}
+			}
+			if !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// texts is the source text of every node the match captured under name.
+func (h *Highlighter) texts(m *sitter.QueryMatch, name string, src []byte) []string {
+	var out []string
+	for _, c := range m.Captures {
+		if h.query.CaptureNameForId(c.Index) == name {
+			out = append(out, string(src[c.Node.StartByte():c.Node.EndByte()]))
+		}
+	}
+	return out
+}
+
+func (h *Highlighter) regexp(pattern string) *regexp.Regexp {
+	re, seen := h.regex[pattern]
+	if !seen {
+		re, _ = regexp.Compile(pattern) // nil if it isn't RE2: never matches
+		h.regex[pattern] = re
+	}
+	return re
+}
+
+// querySource is lang's highlights.scm with the queries it inherits in
+// front: "; inherits: a,b" on a line of its own, parents first, so the
+// language's own patterns take precedence.
+func querySource(lang string, seen map[string]bool) (string, error) {
+	if seen[lang] {
+		return "", nil
+	}
+	seen[lang] = true
+	data, err := queryFS.ReadFile("queries/" + lang + "/highlights.scm")
+	if err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "; inherits:"); ok {
+			for _, parent := range strings.Split(rest, ",") {
+				src, err := querySource(strings.TrimSpace(parent), seen)
+				if err != nil {
+					return "", fmt.Errorf("%s inherits %s: %w", lang, parent, err)
+				}
+				out.WriteString(src)
+				out.WriteByte('\n')
+			}
+		}
+	}
+	out.Write(data)
+	return out.String(), nil
+}
+
+// compile builds the query; Helix's queries are for newer grammars than
+// the ones we link, so a pattern naming a node type that doesn't exist
+// here is cut out, and the rest is kept. nil if nothing is left.
+func compile(lang *sitter.Language, src string) *sitter.Query {
+	text := []byte(src)
+	for range 500 {
+		q, err := sitter.NewQuery(text, lang)
+		if err == nil {
+			return q
+		}
+		off, ok := errorOffset(err, text)
+		if !ok || !blank(text, off) {
+			return nil
+		}
+	}
+	return nil
+}
+
+var atLine = regexp.MustCompile(`at line (\d+)`)
+
+// errorOffset is where in text the query error is: the offset it carries,
+// or else the start of the line its message names.
+func errorOffset(err error, text []byte) (int, bool) {
+	var qe *sitter.QueryError
+	if errors.As(err, &qe) {
+		return int(qe.Offset), true
+	}
+	m := atLine.FindStringSubmatch(err.Error())
+	if m == nil {
+		return 0, false
+	}
+	line, _ := strconv.Atoi(m[1])
+	off := 0
+	for ; line > 1 && off < len(text); off++ {
+		if text[off] == '\n' {
+			line--
+		}
+	}
+	// the first non-blank of the line, which is inside the pattern
+	for off < len(text) && (text[off] == ' ' || text[off] == '\t') {
+		off++
+	}
+	return off, true
+}
+
+// blank wipes the top-level pattern around offset from text, with spaces,
+// so every other offset stays where it is; false if none is around it.
+func blank(text []byte, offset int) bool {
+	for _, s := range patterns(text) {
+		if offset >= s[0] && offset < s[1] {
+			for i := s[0]; i < s[1]; i++ {
+				if text[i] != '\n' {
+					text[i] = ' '
+				}
+			}
+			return true
+		}
+	}
+	return false
+}
+
+// patterns are the byte spans of the query's top-level patterns: a group
+// in () or [], with the @captures and quantifiers that follow it.
+func patterns(text []byte) [][2]int {
+	var out [][2]int
+	depth, start := 0, 0
+	for i := 0; i < len(text); i++ {
+		switch ch := text[i]; ch {
+		case ';':
+			for i < len(text) && text[i] != '\n' {
+				i++
+			}
+		case '"':
+			from := i
+			for i++; i < len(text) && text[i] != '"'; i++ {
+				if text[i] == '\\' {
+					i++
+				}
+			}
+			// a string alone at the top level is a pattern: "using" @keyword
+			if depth == 0 {
+				end := i + 1
+				for end < len(text) && text[end] != '\n' && text[end] != ';' {
+					end++
+				}
+				out = append(out, [2]int{from, end})
+				i = end - 1
+			}
+		case '(', '[':
+			if depth == 0 {
+				start = i
+			}
+			depth++
+		case ')', ']':
+			depth--
+			if depth == 0 {
+				end := i + 1
+				// what trails the group on its line belongs to it
+				for end < len(text) && text[end] != '\n' && text[end] != ';' && text[end] != '(' && text[end] != '[' {
+					end++
+				}
+				out = append(out, [2]int{start, end})
+				i = end - 1
+			}
+		}
+	}
+	return out
+}
+
+// stripLocals wipes the (#is? ...) and (#is-not? ...) predicates: they ask
+// Helix's locals pass about a variable's scope, which we don't run, and
+// our tree-sitter binding rejects them.
+func stripLocals(src string) string {
+	text := []byte(src)
+	for _, op := range []string{"(#is-not?", "(#is?"} {
+		for from := 0; ; {
+			i := strings.Index(string(text[from:]), op)
+			if i < 0 {
+				break
+			}
+			start := from + i
+			depth, end := 0, start
+			for ; end < len(text); end++ {
+				if text[end] == '(' {
+					depth++
+				} else if text[end] == ')' {
+					if depth--; depth == 0 {
+						end++
+						break
+					}
+				}
+			}
+			for k := start; k < end; k++ {
+				if text[k] != '\n' {
+					text[k] = ' '
+				}
+			}
+			from = end
+		}
+	}
+	return string(text)
+}

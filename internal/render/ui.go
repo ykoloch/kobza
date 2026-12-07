@@ -9,11 +9,13 @@ import (
 // ui holds what Draw paints with, resolved from the theme once per frame.
 // Text-area entries are layers, patched per cell; gutter ones are final.
 type ui struct {
-	base         theme.Style // background + text
-	cursorline   theme.Style // base + the cursor line's band
-	selection    theme.Style // layer over the line
-	cursor       theme.Style // layer over everything, in normal mode
-	cursorInsert theme.Style // the same layer in insert mode
+	th           *theme.Theme
+	scopes       map[string]theme.Style // th.Get by scope, for this frame
+	base         theme.Style            // background + text
+	cursorline   theme.Style            // base + the cursor line's band
+	selection    theme.Style            // layer over the line
+	cursor       theme.Style            // layer over everything, in normal mode
+	cursorInsert theme.Style            // the same layer in insert mode
 	// the other ranges of a multiple selection: not the primary one
 	selection2    theme.Style
 	cursor2       theme.Style
@@ -49,6 +51,8 @@ func newUI(th *theme.Theme) ui {
 	// a matched rune: the theme's "special", bold, like Helix
 	special := th.Get("special").Patch(theme.Style{Attrs: tcell.AttrBold})
 	return ui{
+		th:               th,
+		scopes:           map[string]theme.Style{},
 		base:             base,
 		cursorline:       base.Patch(th.Get("ui.cursorline.primary")),
 		selection:        th.Get("ui.selection.primary"),
@@ -79,4 +83,18 @@ func newUI(th *theme.Theme) ui {
 		treeFocus: th.Get("ui.cursorline.primary").Patch(th.Get("ui.text.focus")),
 		window:    base.Patch(th.Get("ui.window")).Tcell(),
 	}
+}
+
+// scope is the theme's style for a highlight scope like "keyword.control";
+// the zero Style for "" (plain text), which patches nothing.
+func (u *ui) scope(name string) theme.Style {
+	if name == "" {
+		return theme.Style{}
+	}
+	s, ok := u.scopes[name]
+	if !ok {
+		s = u.th.Get(name)
+		u.scopes[name] = s
+	}
+	return s
 }

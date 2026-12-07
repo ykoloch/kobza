@@ -2,6 +2,7 @@ package render
 
 import (
 	"fmt"
+	"github.com/ykoloch/kobza/internal/highlight"
 	"unicode/utf8"
 
 	tcell "github.com/gdamore/tcell/v2"
@@ -26,10 +27,11 @@ type Status struct {
 	// unsaved changes: "[+]" after the path
 	Modified bool
 
-	Cmdline string // typed after ':'; shown in command mode only
-	Prompt  string // the label before it; empty means ":"
-	Message string // a command's result, shown outside command mode
-	IsError bool   // Message is an error: painted in the theme's error color
+	Spans   highlight.Spans // the text's syntax scopes; zero for none
+	Cmdline string          // typed after ':'; shown in command mode only
+	Prompt  string          // the label before it; empty means ":"
+	Message string          // a command's result, shown outside command mode
+	IsError bool            // Message is an error: painted in the theme's error color
 
 	// overlays over the text area, nil when closed
 	Info   *Info

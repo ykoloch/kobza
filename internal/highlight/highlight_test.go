@@ -1,0 +1,133 @@
+package highlight
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// scopeOf is the scope at the first occurrence of word in src.
+func scopeOf(t *testing.T, lang, src, word string) string {
+	t.Helper()
+	h, ok := New(lang)
+	require.True(t, ok, lang)
+	defer h.Close()
+	i := strings.Index(src, word)
+	require.GreaterOrEqual(t, i, 0, word)
+	return h.Highlight([]byte(src)).Scope(i)
+}
+
+// Every language we have a grammar for gets a working query, even though
+// Helix's queries are for newer grammars: unusable patterns are cut out.
+func TestEveryGrammarLoads(t *testing.T) {
+	for lang := range grammars {
+		h, ok := New(lang)
+		require.True(t, ok, lang)
+		h.Close()
+	}
+	require.True(t, Supported("go"))
+	require.False(t, Supported("racket"))
+	_, ok := New("racket")
+	require.False(t, ok)
+}
+
+// Go: keywords, strings, comments and the name of a function each get a
+// scope of their own family, which a theme maps to colors.
+func TestGoScopes(t *testing.T) {
+	const src = "package main\n\n// note\nfunc main() {\n\tx := \"hi\"\n\tappend(nil, 1)\n}\n"
+
+	require.True(t, strings.HasPrefix(scopeOf(t, "go", src, "func"), "keyword"))
+	require.True(t, strings.HasPrefix(scopeOf(t, "go", src, "\"hi\""), "string"))
+	require.True(t, strings.HasPrefix(scopeOf(t, "go", src, "// note"), "comment"))
+	require.True(t, strings.HasPrefix(scopeOf(t, "go", src, "main()"), "function"))
+	// the identifier x, a plain variable
+	require.True(t, strings.HasPrefix(scopeOf(t, "go", src, "x :="), "variable"))
+}
+
+// A predicate decides which identifiers a pattern takes: append is a
+// builtin function by #match?/#any-of?, any other call is a plain one.
+func TestPredicates(t *testing.T) {
+	const src = "package p\nfunc f() { append(a, b); other(a) }\n"
+	require.Equal(t, "function.builtin", scopeOf(t, "go", src, "append"))
+	require.Equal(t, "function", scopeOf(t, "go", src, "other"))
+}
+
+// Python and C: the same pipeline, other grammars and queries.
+func TestOtherLanguages(t *testing.T) {
+	require.True(t, strings.HasPrefix(scopeOf(t, "python", "def f():\n    return 'x'\n", "return"), "keyword"))
+	require.True(t, strings.HasPrefix(scopeOf(t, "python", "def f():\n    return 'x'\n", "'x'"), "string"))
+	require.True(t, strings.HasPrefix(scopeOf(t, "c", "int main(void) { return 0; }\n", "return"), "keyword"))
+}
+
+// JavaScript's query is the ecma ones first and its own after; an
+// inherited pattern works, and so does one of its own.
+func TestInheritance(t *testing.T) {
+	const src = "const x = `a`; // c\n"
+	require.True(t, strings.HasPrefix(scopeOf(t, "javascript", src, "const"), "keyword"))
+	require.True(t, strings.HasPrefix(scopeOf(t, "javascript", src, "// c"), "comment"))
+	require.True(t, strings.HasPrefix(scopeOf(t, "typescript", "let n: number = 1\n", "let"), "keyword"))
+}
+
+// Where patterns overlap, the later one in the query wins.
+func TestLaterPatternWins(t *testing.T) {
+	// "true" is a plain identifier-ish node first and a builtin constant
+	// by a later pattern
+	require.True(t, strings.HasPrefix(scopeOf(t, "go", "package p\nvar a = true\n", "true"), "constant"))
+}
+
+// Scope outside the text, and where nothing was captured, is "".
+func TestScopeBounds(t *testing.T) {
+	h, _ := New("go")
+	defer h.Close()
+	sp := h.Highlight([]byte("package p\n"))
+	require.Equal(t, 10, sp.Len())
+	require.Equal(t, "", sp.Scope(-1))
+	require.Equal(t, "", sp.Scope(100))
+	require.Equal(t, "", sp.Scope(9), "the newline")
+
+	empty := h.Highlight(nil)
+	require.Equal(t, 0, empty.Len())
+}
+
+// patterns finds each top-level pattern with what trails it on its line:
+// groups, alternations and bare strings.
+func TestPatterns(t *testing.T) {
+	src := "; c (not a pattern)\n(a (b)) @x\n\"s\" @y\n[ \"c\" \"d\" ] @z ; t\n"
+	var got []string
+	for _, s := range patterns([]byte(src)) {
+		got = append(got, strings.TrimSpace(src[s[0]:s[1]]))
+	}
+	require.Equal(t, []string{"(a (b)) @x", "\"s\" @y", "[ \"c\" \"d\" ] @z"}, got)
+}
+
+// A pattern the grammar can't take is cut out and the rest stays.
+func TestCompileCutsBadPatterns(t *testing.T) {
+	get := grammars["go"]
+	q := compile(get(), "(no_such_node) @x\n(identifier) @variable\n\"nope-token-xyz\" @y\n")
+	require.NotNil(t, q)
+	defer q.Close()
+	require.Equal(t, uint32(1), q.PatternCount())
+}
+
+// Locals predicates are wiped without moving anything else.
+func TestStripLocals(t *testing.T) {
+	src := "((identifier) @a (#is-not? local)) @b\n((x) @c (#is? local))\n"
+	got := stripLocals(src)
+	require.Len(t, got, len(src))
+	require.NotContains(t, got, "#is")
+	require.Contains(t, got, "@a")
+}
+
+// The query source is the parents' first, so a language's own patterns
+// are later and take precedence.
+func TestQuerySourceOrder(t *testing.T) {
+	src, err := querySource("javascript", map[string]bool{})
+	require.NoError(t, err)
+	own, _ := queryFS.ReadFile("queries/javascript/highlights.scm")
+	require.True(t, strings.HasSuffix(src, string(own)))
+	require.Greater(t, len(src), len(own), "the ecma queries come first")
+
+	_, err = querySource("nope", map[string]bool{})
+	require.Error(t, err)
+}

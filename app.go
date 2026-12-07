@@ -12,6 +12,7 @@ import (
 	tcell "github.com/gdamore/tcell/v2"
 
 	"github.com/ykoloch/kobza/internal/edit"
+	"github.com/ykoloch/kobza/internal/highlight"
 	"github.com/ykoloch/kobza/internal/history"
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
@@ -33,6 +34,12 @@ type App struct {
 	sel   text.Selection
 	hist  history.History
 	regs  register.Registers
+	// the syntax scopes of buf, for the version of it and the language
+	// they were made for
+	spans     highlight.Spans
+	spansBuf  *text.Buffer
+	spansVer  int
+	spansLang string
 	// the current Insert session already has its undo point
 	insertSaved bool
 	top         int
@@ -88,12 +95,14 @@ func (a *App) Run() {
 		a.height = render.TextHeight(a.scr)
 		cursorLine, _ := a.buf.LineOf(a.sel.Primary().Cursor(a.buf))
 		a.top = view.Scroll(a.top, a.height, cursorLine)
+		a.refreshHighlight()
 		// read every frame: a checkout in another pane shows on the next key
 		st := render.Status{
 			Path:     a.path,
 			Branch:   vcs.Branch(filepath.Dir(a.path)),
 			Lang:     lang.Detect(a.path),
 			Modified: a.modified(),
+			Spans:    a.spans,
 
 			Cmdline: a.cmdline,
 			Prompt:  a.prompt,
@@ -330,4 +339,18 @@ func (a *App) anythingToEdit() bool {
 		}
 	}
 	return false
+}
+
+// refreshHighlight reparses the buffer when it, or the file's language,
+// changed since the spans were made: the whole text on every edit for now.
+func (a *App) refreshHighlight() {
+	name := lang.Detect(a.path).Name
+	if a.spansBuf == a.buf && a.spansVer == a.buf.Version() && a.spansLang == name {
+		return
+	}
+	a.spansBuf, a.spansVer, a.spansLang = a.buf, a.buf.Version(), name
+	a.spans = highlight.Spans{}
+	if h, ok := highlight.Cached(name); ok {
+		a.spans = h.Highlight(a.buf.Bytes())
+	}
 }

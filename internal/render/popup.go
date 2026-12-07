@@ -202,13 +202,17 @@ func drawPreview(scr tcell.Screen, u *ui, pv picker.Preview, box rect) {
 			style = u.directory
 		}
 		x := 0
-		for _, r := range line {
+		for off, r := range line {
 			end := view.RuneEnd(r, x)
 			if end > in.w-1 {
 				break
 			}
 			if r != '\t' {
-				scr.SetContent(in.x+1+x, in.y+i, r, nil, style)
+				st := style
+				if i < len(pv.Starts) {
+					st = u.base.Patch(u.scope(pv.Spans.Scope(pv.Starts[i] + off))).Tcell()
+				}
+				scr.SetContent(in.x+1+x, in.y+i, r, nil, st)
 			}
 			x = end
 		}

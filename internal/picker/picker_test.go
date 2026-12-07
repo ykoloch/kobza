@@ -99,7 +99,8 @@ func TestPreview(t *testing.T) {
 	write("empty", "")
 
 	p := New(root, []string{"a.txt", "bin", "empty", "gone"})
-	require.Equal(t, Preview{Lines: []string{"one", "two", ""}}, p.Preview())
+	// "one\r\n" is 5 bytes: the starts are offsets in the text as it is
+	require.Equal(t, Preview{Lines: []string{"one", "two", ""}, Starts: []int{0, 5, 9}}, p.Preview())
 
 	// cached: a change on disk shows only after the selection moves
 	write("a.txt", "changed")
@@ -112,7 +113,7 @@ func TestPreview(t *testing.T) {
 	p.Move(1)
 	require.Equal(t, Preview{Note: "<cannot read file>"}, p.Preview())
 	p.Move(1)
-	require.Equal(t, Preview{Lines: []string{"changed"}}, p.Preview(), "re-read after moving away")
+	require.Equal(t, Preview{Lines: []string{"changed"}, Starts: []int{0}}, p.Preview(), "re-read after moving away")
 
 	p.Type('q')
 	require.Equal(t, Preview{}, p.Preview(), "no match, no preview")
@@ -134,4 +135,21 @@ func TestNewList(t *testing.T) {
 	require.Equal(t, "paste_after  p  Paste", sel)
 
 	require.True(t, New("", nil).HasPreview(), "a file picker has one")
+}
+
+// A Go file's preview carries syntax scopes and where each line starts in
+// the text they were made for; a file with no grammar carries none.
+func TestPreviewHighlights(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a.go"), []byte("package p\n\nfunc f() {}\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "b.zzz"), []byte("package p\n"), 0o644))
+
+	p := New(root, []string{"a.go", "b.zzz"})
+	pv := p.Preview()
+	require.Equal(t, []int{0, 10, 11, 23}, pv.Starts)
+	require.NotEmpty(t, pv.Spans.Scope(0), "package")
+	require.NotEmpty(t, pv.Spans.Scope(pv.Starts[2]), "func")
+
+	p.Move(1)
+	require.Equal(t, 0, p.Preview().Spans.Len())
 }
