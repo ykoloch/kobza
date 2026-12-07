@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/ykoloch/kobza/internal/lang"
 )
 
 // runCommand runs a line typed after ':': its first word names the
@@ -35,6 +37,8 @@ func (a *App) runCommand(line string) (quit bool) {
 		}
 		a.open(args[0])
 	// reload discards the buffer's changes for the file on disk, like Helix
+	case "format", "fmt":
+		a.format()
 	case "theme":
 		if len(args) == 0 {
 			a.themePicker()
@@ -89,6 +93,13 @@ func (a *App) write(args []string) bool {
 		return false
 	}
 
+	// format first, as Helix does; a formatter that fails doesn't stop the
+	// write, the file is saved as it is
+	var formatErr error
+	if a.cfg.AutoFormat(lang.Detect(a.path).Name) {
+		a.syncLSP()
+		_, formatErr = a.formatBuffer()
+	}
 	content := a.buf.Bytes()
 	// perm applies to a new file only: an existing one keeps its mode
 	if err := os.WriteFile(a.path, content, 0o644); err != nil {
@@ -104,6 +115,9 @@ func (a *App) write(args []string) bool {
 	lines := bytes.Count(content, []byte{'\n'})
 	a.msg = message{text: fmt.Sprintf("'%s' written, %dL %s",
 		displayPath(a.path, cwd, home), lines, humanSize(len(content)))}
+	if formatErr != nil {
+		a.msg = message{text: a.msg.text + " (not formatted: " + formatErr.Error() + ")", err: true}
+	}
 	return true
 }
 

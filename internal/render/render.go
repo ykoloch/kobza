@@ -41,11 +41,17 @@ func cellStyle(off int, c cells, line theme.Style, u *ui) tcell.Style {
 	s := line
 	for i, r := range c.ranges {
 		if off >= r.From() && off < r.To() {
+			sel := u.selection2
 			if i == c.primary {
-				s = s.Patch(u.selection)
-			} else {
-				s = s.Patch(u.selection2)
+				sel = u.selection
 			}
+			shown := s.Patch(sel)
+			// a theme whose selection is nearly the background's own (or
+			// styles nothing here) would hide it: show it reversed
+			if close(shown.Bg, s.Bg) && close(shown.Fg, s.Fg) && shown.Attrs == s.Attrs && shown.Underline == s.Underline {
+				shown.Attrs ^= tcell.AttrReverse
+			}
+			s = shown
 		}
 	}
 	for i, cur := range c.cursors {
@@ -70,6 +76,10 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 		u.statusline = u.statuslineInsert
 		u.modeNormal = u.statuslineInsert
 		u.branch = u.statuslineInsert
+	}
+	if m == mode.Select {
+		u.cursor = u.cursorSelect
+		u.cursor2 = u.cursor2Select
 	}
 	// the bufferline takes the top row: all the rest is drawn one row down
 	if len(st.Tabs) > 1 {
@@ -193,4 +203,25 @@ func TextHeight(scr tcell.Screen) int {
 // triangle for a warning, a diamond for info, a ring for a hint.
 func signGlyph(sev int) rune {
 	return [...]rune{'●', '●', '▲', '◆', '○'}[min(max(sev, 0), 4)]
+}
+
+// close reports whether two colors can't be told apart on a screen: equal,
+// or true colors a few shades apart. Palette colors are only equal or not.
+func close(a, b tcell.Color) bool {
+	if a == b {
+		return true
+	}
+	if !a.IsRGB() || !b.IsRGB() {
+		return false
+	}
+	r1, g1, b1 := a.RGB()
+	r2, g2, b2 := b.RGB()
+	return abs(r1-r2)+abs(g1-g2)+abs(b1-b2) < 30
+}
+
+func abs(n int32) int32 {
+	if n < 0 {
+		return -n
+	}
+	return n
 }

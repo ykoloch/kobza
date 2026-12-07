@@ -488,7 +488,7 @@ func TestDrawLayers(t *testing.T) {
 "ui.background" = { bg = "#000001" }
 "ui.text" = "#000002"
 "ui.cursorline.primary" = { fg = "#000003", bg = "#000004" }
-"ui.selection.primary" = { bg = "#000005" }
+"ui.selection.primary" = { bg = "#505005" }
 "ui.cursor.primary" = { modifiers = ["reversed"] }
 `))
 	require.NoError(t, err)
@@ -504,9 +504,9 @@ func TestDrawLayers(t *testing.T) {
 	require.Equal(t, plain, style(textCol, 0), "line 0: background + text")
 	require.Equal(t, band, style(textCol+5, 1), "band past the text")
 	// selection's bg over the band's fg
-	require.Equal(t, band.Background(hex(5)), style(textCol, 1), "selected 'c'")
+	require.Equal(t, band.Background(hex(0x505005)), style(textCol, 1), "selected 'c'")
 	// the cursor only adds reversed: everything under it stays
-	require.Equal(t, band.Background(hex(5)).Reverse(true), style(textCol+1, 1), "cursor on 'd'")
+	require.Equal(t, band.Background(hex(0x505005)).Reverse(true), style(textCol+1, 1), "cursor on 'd'")
 }
 
 // TextHeight is the screen minus the footer's rows, never negative: on a
@@ -1042,4 +1042,40 @@ func TestDrawComplete(t *testing.T) {
 	_, _, normal, _ := scr.GetContent(1, status-2)
 	_, _, chosen, _ := scr.GetContent(1, status-1)
 	require.NotEqual(t, normal, chosen)
+}
+
+// Every bundled theme gives the cursor block a style that shows: one that
+// styles no cursor at all (Helix leaves that to the terminal's cursor) gets
+// reversed colors, so the block differs from the text beside it.
+func TestEveryThemeShowsCursor(t *testing.T) {
+	for _, name := range theme.Names() {
+		th, err := theme.Load(name)
+		require.NoError(t, err, name)
+		scr := newScreen(t, 20, 6)
+		// the cursor on the 'b' of the second line; the first has the cursor line's band
+		Draw(scr, text.New([]byte("abc\nabc\n")), 0, text.Single(text.Range{Anchor: 5, Head: 5}), mode.Normal, th, Status{})
+		_, _, cur, _ := scr.GetContent(4, 1)
+		_, _, beside, _ := scr.GetContent(5, 1)
+		require.NotEqual(t, beside, cur, "cursor is visible in %s", name)
+	}
+}
+
+// A theme whose selection color is the cursor line's own would hide it:
+// the cell is shown reversed instead. A clearly different one is as it is.
+func TestSelectionNeverInvisible(t *testing.T) {
+	line := theme.Style{Fg: tcell.NewRGBColor(200, 200, 200), Bg: tcell.NewRGBColor(40, 40, 40)}
+	u := ui{
+		selection:  theme.Style{Bg: tcell.NewRGBColor(45, 45, 45)},
+		selection2: theme.Style{Bg: tcell.NewRGBColor(120, 40, 40)},
+	}
+	one := cells{ranges: []text.Range{{Anchor: 0, Head: 2}}, cursors: []int{1}, primary: 0}
+	got := cellStyle(0, one, line, &u)
+	_, _, attrs := got.Decompose()
+	require.NotZero(t, attrs&tcell.AttrReverse, "nearly the line's color: reversed")
+
+	two := cells{ranges: []text.Range{{Anchor: 0, Head: 2}, {Anchor: 5, Head: 7}}, cursors: []int{1, 6}, primary: 0}
+	got = cellStyle(5, two, line, &u)
+	_, bg, attrs := got.Decompose()
+	require.Equal(t, tcell.NewRGBColor(120, 40, 40), bg)
+	require.Zero(t, attrs&tcell.AttrReverse)
 }

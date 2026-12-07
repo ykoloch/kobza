@@ -16,10 +16,12 @@ type ui struct {
 	selection    theme.Style            // layer over the line
 	cursor       theme.Style            // layer over everything, in normal mode
 	cursorInsert theme.Style            // the same layer in insert mode
+	cursorSelect theme.Style            // and in select mode
 	// the other ranges of a multiple selection: not the primary one
 	selection2    theme.Style
 	cursor2       theme.Style
 	cursor2Insert theme.Style
+	cursor2Select theme.Style
 	linenr        tcell.Style
 	linenrSel     tcell.Style // the cursor line's gutter
 	statusline    tcell.Style
@@ -55,12 +57,14 @@ func newUI(th *theme.Theme) ui {
 		scopes:           map[string]theme.Style{},
 		base:             base,
 		cursorline:       base.Patch(th.Get("ui.cursorline.primary")),
-		selection:        th.Get("ui.selection.primary"),
-		cursor:           th.Get("ui.cursor.primary.normal"),
-		cursorInsert:     th.Get("ui.cursor.primary.insert"),
+		selection:        th.Get("ui.selection").Patch(th.Get("ui.selection.primary")),
+		cursor:           modeCursorStyle(th, "normal", true),
+		cursorInsert:     modeCursorStyle(th, "insert", true),
+		cursorSelect:     modeCursorStyle(th, "select", true),
 		selection2:       th.Get("ui.selection"),
-		cursor2:          th.Get("ui.cursor.normal"),
-		cursor2Insert:    th.Get("ui.cursor.insert"),
+		cursor2:          modeCursorStyle(th, "normal", false),
+		cursor2Insert:    modeCursorStyle(th, "insert", false),
+		cursor2Select:    modeCursorStyle(th, "select", false),
 		linenr:           base.Patch(th.Get("ui.gutter")).Patch(th.Get("ui.linenr")).Tcell(),
 		linenrSel:        base.Patch(th.Get("ui.gutter.selected")).Patch(th.Get("ui.linenr.selected")).Tcell(),
 		statusline:       base.Patch(th.Get("ui.statusline")).Tcell(),
@@ -105,4 +109,20 @@ func (u *ui) sign(severity int, gutter tcell.Style) tcell.Style {
 	name := [...]string{"error", "error", "warning", "info", "hint"}[min(max(severity, 0), 4)]
 	fg := u.th.Get(name).Fg
 	return gutter.Foreground(fg)
+}
+
+// modeCursorStyle is the cursor block's style in a mode, built as Helix does:
+// the theme's "ui.cursor" with the mode's, the primary cursor's and the
+// primary cursor's in that mode laid over it. A theme that styles none
+// of them leaves the terminal's own cursor to show it in Helix; we draw
+// the block ourselves, so it gets reversed colors.
+func modeCursorStyle(th *theme.Theme, mode string, primary bool) theme.Style {
+	s := th.Get("ui.cursor").Patch(th.Get("ui.cursor." + mode))
+	if primary {
+		s = s.Patch(th.Get("ui.cursor.primary")).Patch(th.Get("ui.cursor.primary." + mode))
+	}
+	if s == (theme.Style{}) {
+		s = theme.Style{Attrs: tcell.AttrReverse}
+	}
+	return s
 }

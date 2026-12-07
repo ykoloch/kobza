@@ -33,7 +33,7 @@ type Client struct {
 	docs  map[string]int // open documents' versions, by URI
 	caps  struct {
 		Hover, Definition, References, Declaration, TypeDefinition, Implementation bool
-		DocumentSymbol, WorkspaceSymbol, Rename                                    bool
+		DocumentSymbol, WorkspaceSymbol, Rename, Formatting                        bool
 	}
 }
 
@@ -77,6 +77,7 @@ func Start(argv []string, root string, post func(func())) (*Client, error) {
 				"references":         map[string]any{},
 				"documentSymbol":     map[string]any{"hierarchicalDocumentSymbolSupport": true},
 				"rename":             map[string]any{},
+				"formatting":         map[string]any{},
 			},
 			"workspace": map[string]any{"workspaceFolders": true, "configuration": true},
 		},
@@ -114,6 +115,7 @@ func (c *Client) initialized(raw json.RawMessage, err error) {
 	c.caps.DocumentSymbol = on("documentSymbolProvider")
 	c.caps.WorkspaceSymbol = on("workspaceSymbolProvider")
 	c.caps.Rename = on("renameProvider")
+	c.caps.Formatting = on("documentFormattingProvider")
 	c.ready = true
 	queue := c.queue
 	c.queue = nil
@@ -314,6 +316,44 @@ func (c *Client) Rename(path string, pos Position, name string, done func(map[st
 			e, _ := v.(map[string][]TextEdit)
 			done(e, err)
 		})
+}
+
+// CanFormat reports whether the server formats whole documents.
+func (c *Client) CanFormat() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ready && c.caps.Formatting
+}
+
+// Format asks the server how to format a document and waits for the
+// answer, up to timeout: it is for writing a file, which must not go on
+// before the text is final. Not from the goroutine that runs post'ed
+// functions' consumers waiting on it, since the reply is read elsewhere.
+func (c *Client) Format(path string, tabSize int, insertSpaces bool, timeout time.Duration) ([]TextEdit, error) {
+	if !c.CanFormat() {
+		return nil, ErrStarting
+	}
+	type result struct {
+		edits []TextEdit
+		err   error
+	}
+	done := make(chan result, 1)
+	c.conn.Call("textDocument/formatting", map[string]any{
+		"textDocument": map[string]string{"uri": URI(path)},
+		"options":      map[string]any{"tabSize": tabSize, "insertSpaces": insertSpaces},
+	}, func(raw json.RawMessage, err error) {
+		var edits []TextEdit
+		if err == nil && len(raw) > 0 && string(raw) != "null" {
+			err = json.Unmarshal(raw, &edits)
+		}
+		done <- result{edits, err}
+	})
+	select {
+	case r := <-done:
+		return r.edits, r.err
+	case <-time.After(timeout):
+		return nil, errors.New("the language server didn't format in time")
+	}
 }
 
 // Shutdown asks the server to stop, and kills it if it doesn't within a

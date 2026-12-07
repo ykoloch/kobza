@@ -323,13 +323,7 @@ func (a *App) applyEdits(enc lsp.Encoding, edits map[string][]lsp.TextEdit) {
 		if i := a.docIndex(path); i >= 0 {
 			a.switchTo(i)
 			a.checkpoint()
-			for _, s := range spans {
-				a.buf.Delete(s.start, s.end)
-				a.buf.Insert(s.start, []byte(s.text))
-			}
-			a.sel = a.sel.Transform(func(r text.Range) text.Range {
-				return text.Range{Anchor: a.clampToRune(r.Anchor), Head: a.clampToRune(r.Head)}
-			})
+			a.applySpans(spans)
 		} else {
 			content, err := os.ReadFile(path)
 			if err != nil {
@@ -387,4 +381,16 @@ func symbolPlace(s lsp.Symbol) lsp.Location {
 		return lsp.Location{URI: s.URI, Range: s.Selection}
 	}
 	return lsp.Location{URI: s.URI, Range: s.Range}
+}
+
+// applySpans makes byte edits, last first, in the current buffer and
+// keeps the selection inside the text.
+func (a *App) applySpans(spans []byteEdit) {
+	for _, s := range spans {
+		a.buf.Delete(s.start, s.end)
+		a.buf.Insert(s.start, []byte(s.text))
+	}
+	a.sel = a.sel.Transform(func(r text.Range) text.Range {
+		return text.Range{Anchor: a.clampToRune(r.Anchor), Head: a.clampToRune(r.Head)}
+	})
 }

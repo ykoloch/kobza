@@ -19,6 +19,47 @@ const DefaultTheme = "catppuccin_mocha"
 type Config struct {
 	Theme  string `toml:"theme"`
 	Editor Editor `toml:"editor"`
+	// [[language]] tables, as in Helix's languages.toml: per-language
+	// settings over the editor's
+	Languages []Language `toml:"language"`
+}
+
+// Language is one [[language]] table: the settings of a language by the
+// name Kobza knows it as ("go", "python").
+type Language struct {
+	Name       string `toml:"name"`
+	AutoFormat *bool  `toml:"auto-format"`
+	Formatter  struct {
+		Command string   `toml:"command"`
+		Args    []string `toml:"args"`
+	} `toml:"formatter"`
+}
+
+// Language is the [[language]] table for a language, if the config has one.
+func (c Config) Language(name string) (Language, bool) {
+	for _, l := range c.Languages {
+		if l.Name == name {
+			return l, true
+		}
+	}
+	return Language{}, false
+}
+
+// AutoFormat says whether files of a language are formatted when written:
+// the language's own setting, else the editor's.
+func (c Config) AutoFormat(name string) bool {
+	if l, ok := c.Language(name); ok && l.AutoFormat != nil {
+		return *l.AutoFormat
+	}
+	return c.Editor.AutoFormat
+}
+
+// Formatter is the command line the config sets for a language, if any.
+func (c Config) Formatter(name string) ([]string, bool) {
+	if l, ok := c.Language(name); ok && l.Formatter.Command != "" {
+		return append([]string{l.Formatter.Command}, l.Formatter.Args...), true
+	}
+	return nil, false
 }
 
 // Editor is the [editor] table.
@@ -30,6 +71,9 @@ type Editor struct {
 	// read for Helix compatibility; used once completion exists
 	AutoCompletion       bool `toml:"auto-completion"`
 	CompletionTriggerLen int  `toml:"completion-trigger-len"`
+	// format when writing a file, through the language server or a
+	// formatter; Helix's default is on
+	AutoFormat bool `toml:"auto-format"`
 	// bool, or { focus-lost = true, after-delay = { enable = true, timeout = 3000 } }
 	AutoSaveRaw any `toml:"auto-save"`
 	LSP         LSP `toml:"lsp"`
@@ -72,7 +116,7 @@ func (e Editor) AutoSave() AutoSave {
 func Default() Config {
 	return Config{
 		Theme:  DefaultTheme,
-		Editor: Editor{Scrolloff: 5, AutoCompletion: true, CompletionTriggerLen: 2},
+		Editor: Editor{Scrolloff: 5, AutoFormat: true, AutoCompletion: true, CompletionTriggerLen: 2},
 	}
 }
 

@@ -71,3 +71,32 @@ func TestBroken(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, Default(), cfg)
 }
+
+// Formatting on write is on by default, can be turned off for all or for
+// one language, and a language can name its own formatter.
+func TestAutoFormat(t *testing.T) {
+	cfg, _ := Load("")
+	require.True(t, cfg.AutoFormat("go"))
+
+	cfg, err := Load(write(t, `
+[editor]
+auto-format = false
+
+[[language]]
+name = "go"
+auto-format = true
+formatter = { command = "gofumpt", args = ["-extra"] }
+
+[[language]]
+name = "python"
+`))
+	require.NoError(t, err)
+	require.True(t, cfg.AutoFormat("go"), "the language wins")
+	require.False(t, cfg.AutoFormat("python"), "no setting there: the editor's")
+	require.False(t, cfg.AutoFormat("c"))
+	argv, ok := cfg.Formatter("go")
+	require.True(t, ok)
+	require.Equal(t, []string{"gofumpt", "-extra"}, argv)
+	_, ok = cfg.Formatter("python")
+	require.False(t, ok)
+}

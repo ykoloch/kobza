@@ -82,6 +82,15 @@ func TestGopls(t *testing.T) {
 	require.Equal(t, "f", syms[0].Name)
 	require.Equal(t, KindFunction, syms[0].Kind)
 
+	// formatting a badly spaced file gives edits (blocks, so not on the pump)
+	fileBad := filepath.Join(root, "bad.go")
+	badSrc := "package p\nfunc  g( ){}\n"
+	require.NoError(t, os.WriteFile(fileBad, []byte(badSrc), 0o644))
+	cl.Open(fileBad, "go", []byte(badSrc))
+	fmtEdits, err := cl.Format(fileBad, 4, false, 30*time.Second)
+	require.NoError(t, err)
+	require.NotEmpty(t, fmtEdits)
+
 	// renaming f touches its definition and its use
 	var edits map[string][]TextEdit
 	done = false
