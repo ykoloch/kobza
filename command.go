@@ -34,6 +34,9 @@ func (a *App) runCommand(line string) (quit bool) {
 			break
 		}
 		a.open(args[0])
+	// reload discards the buffer's changes for the file on disk, like Helix
+	case "reload", "rl":
+		a.reload()
 	case "w", "write":
 		a.write(args)
 	case "wq", "x":

@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 
 	tcell "github.com/gdamore/tcell/v2"
 
@@ -185,4 +188,35 @@ func (a *App) replace(with string) {
 	}
 	a.checkpoint()
 	a.sel = edit.Replace(a.buf, a.sel, with)
+}
+
+// reload swaps the buffer's content for the file on disk, like Helix's
+// :reload: unsaved changes go without asking. It is an edit, so u brings
+// them back, and the result counts as saved. No path: nothing to do.
+func (a *App) reload() {
+	if a.path == "" {
+		return
+	}
+	content, err := os.ReadFile(a.path)
+	if err != nil {
+		a.msg = message{text: fmt.Sprintf("can't reload %s: %v", a.path, err), err: true}
+		return
+	}
+	if !bytes.Equal(a.buf.Bytes(), content) {
+		a.checkpoint()
+		a.buf.Delete(0, a.buf.Len())
+		a.buf.Insert(0, content)
+	}
+	a.saved = a.buf.Version()
+	a.sel = text.Range{Anchor: a.clampToRune(a.sel.Anchor), Head: a.clampToRune(a.sel.Head)}
+}
+
+// clampToRune pulls off back inside the buffer and onto the start of a
+// rune: after a reload the old offset may be past the end or mid-rune.
+func (a *App) clampToRune(off int) int {
+	off = min(off, a.buf.Len())
+	for off > 0 && off < a.buf.Len() && !utf8.RuneStart(a.buf.Slice(off, off+1)[0]) {
+		off--
+	}
+	return off
 }
