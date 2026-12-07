@@ -99,6 +99,18 @@ func (p *Picker) SetItems(items []string) {
 	p.cursor, p.previewOf = 0, ""
 }
 
+// AddItems appends candidates to a list picker, keeping the query and the
+// selected one: for a list that fills while it is open.
+func (p *Picker) AddItems(items []string) {
+	sel, had := p.Selected()
+	p.all = append(p.all, items...)
+	p.filter(p.all)
+	if had {
+		p.SetCursor(sel)
+	}
+	p.previewOf = ""
+}
+
 // HasPreview reports whether the picker shows a preview of its selection.
 func (p *Picker) HasPreview() bool { return !p.list || p.previewFn != nil }
 

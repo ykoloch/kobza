@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -95,24 +96,64 @@ func isWord(s string) bool {
 }
 
 // globalSearch reads a regex and lists its matches in the project's
-// files; Enter opens the file at the match.
+// files as they are found, with a preview of the place; Enter opens the
+// file at the match. Closing the list stops the search.
 func (a *App) globalSearch() {
 	a.openPromptWith("global search:", search.Compile, func(re *regexp.Regexp) {
 		root := a.root()
-		hits := search.Project(root, picker.Files(root, picker.MaxFiles), re)
-		if len(hits) == 0 {
-			a.msg = message{text: "no matches: " + re.String(), err: true}
-			return
-		}
-		byItem := map[string]search.Hit{}
-		items := make([]string, len(hits))
-		for i, h := range hits {
-			items[i] = fmt.Sprintf("%s:%d:%d  %s", h.Path, h.Line+1, h.Col+1, strings.TrimSpace(h.Text))
-			byItem[items[i]] = h
-		}
 		a.searchRe = re
-		a.picker = picker.NewList(items)
+		byItem := map[string]search.Hit{}
+		a.picker = picker.NewListPreview(nil, func(item string) picker.Preview {
+			h, ok := byItem[item]
+			if !ok {
+				return picker.Preview{}
+			}
+			full := filepath.Join(root, h.Path)
+			return picker.TextPreview(full, a.contentOf(full), h.Line)
+		})
+		mine := a.picker
+		a.msg = message{text: "searching: " + re.String()}
+		ctx, cancel := context.WithCancel(context.Background())
+		total := 0
+		// the picker is the search's lifetime: once it is gone, so is the work
+		stop := func() bool {
+			if a.picker != mine {
+				cancel()
+				return true
+			}
+			return false
+		}
+		go func() {
+			defer cancel()
+			paths := picker.Files(root, picker.MaxFiles)
+			search.Stream(ctx, root, paths, re, func(hits []search.Hit) {
+				a.post(func() {
+					if stop() {
+						return
+					}
+					items := make([]string, len(hits))
+					for i, h := range hits {
+						items[i] = fmt.Sprintf("%s:%d:%d  %s", h.Path, h.Line+1, h.Col+1, strings.TrimSpace(h.Text))
+						byItem[items[i]] = h
+					}
+					total += len(hits)
+					mine.AddItems(items)
+				})
+			})
+			a.post(func() {
+				if stop() {
+					return
+				}
+				if total == 0 {
+					a.closePicker()
+					a.msg = message{text: "no matches: " + re.String(), err: true}
+					return
+				}
+				a.msg = message{text: fmt.Sprintf("%d matches", total)}
+			})
+		}()
 		a.onPick = func(item string) bool {
+			cancel()
 			h := byItem[item]
 			a.open(cwdRelative(filepath.Join(root, h.Path)))
 			if a.msg.err {

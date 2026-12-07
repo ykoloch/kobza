@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/ykoloch/kobza/internal/config"
+	"strings"
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
@@ -76,4 +78,46 @@ func TestSearchExtends(t *testing.T) {
 	typeKeys(a, "v/thr")
 	pressKey(a, tcell.KeyEnter)
 	require.Equal(t, text.Range{Anchor: 0, Head: 11}, a.sel.Primary())
+}
+
+// A project search fills its list as files are read, and Enter opens the
+// match; a search with no hits closes the list with a message.
+func TestGlobalSearchStreams(t *testing.T) {
+	a := bufDir(t, map[string]string{"a.txt": "one needle\n", "b.txt": "none\n", "c.txt": "two\nneedle again\n"})
+	a.cfg = config.Default()
+	scr := tcell.NewSimulationScreen("")
+	require.NoError(t, scr.Init())
+	scr.SetSize(80, 24)
+	a.scr = scr
+	events := make(chan tcell.Event, 100)
+	go func() {
+		for {
+			ev := scr.PollEvent()
+			if ev == nil {
+				return
+			}
+			events <- ev
+		}
+	}()
+	t.Cleanup(scr.Fini)
+
+	a.globalSearch()
+	typeKeys(a, "needle")
+	pressKey(a, tcell.KeyEnter)
+	require.NotNil(t, a.picker, "the list is open at once")
+	pumpUntil(t, scr, events, func() bool { return a.picker.Total() == 2 })
+	sel, ok := a.picker.Selected()
+	require.True(t, ok)
+	require.Contains(t, sel, "a.txt:1:5")
+	require.True(t, a.picker.HasPreview())
+	require.Equal(t, "one needle", strings.Join(a.picker.Preview().Lines, "")[:10])
+
+	pressKey(a, tcell.KeyEnter)
+	require.Equal(t, 4, a.sel.Primary().Anchor)
+
+	a.globalSearch()
+	typeKeys(a, "zzzz")
+	pressKey(a, tcell.KeyEnter)
+	pumpUntil(t, scr, events, func() bool { return a.picker == nil })
+	require.True(t, a.msg.err)
 }

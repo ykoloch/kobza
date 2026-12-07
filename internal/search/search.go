@@ -5,6 +5,7 @@ package search
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -94,8 +95,19 @@ const (
 // Project searches the files in paths (relative to root) line by line;
 // binary and huge files are skipped. At most MaxHits come back.
 func Project(root string, paths []string, re *regexp.Regexp) []Hit {
-	var hits []Hit
+	var all []Hit
+	Stream(context.Background(), root, paths, re, func(h []Hit) { all = append(all, h...) })
+	return all
+}
+
+// Stream is Project that hands the hits over file by file as they are
+// found, and stops when ctx is done or MaxHits have been sent.
+func Stream(ctx context.Context, root string, paths []string, re *regexp.Regexp, emit func([]Hit)) {
+	sent := 0
 	for _, p := range paths {
+		if ctx.Err() != nil {
+			return
+		}
 		full := filepath.Join(root, p)
 		if info, err := os.Stat(full); err != nil || info.Size() > maxFileSize {
 			continue
@@ -104,16 +116,21 @@ func Project(root string, paths []string, re *regexp.Regexp) []Hit {
 		if err != nil || bytes.IndexByte(data[:min(len(data), 8192)], 0) >= 0 {
 			continue
 		}
+		var hits []Hit
 		for n, line := range bytes.Split(data, []byte{'\n'}) {
 			loc := re.FindIndex(line)
 			if loc == nil || loc[1] == loc[0] {
 				continue
 			}
 			hits = append(hits, Hit{Path: p, Line: n, Col: loc[0], Text: string(bytes.TrimSuffix(line, []byte{'\r'}))})
-			if len(hits) >= MaxHits {
-				return hits
+			if sent+len(hits) >= MaxHits {
+				emit(hits)
+				return
 			}
 		}
+		if len(hits) > 0 {
+			sent += len(hits)
+			emit(hits)
+		}
 	}
-	return hits
 }
