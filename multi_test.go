@@ -127,13 +127,13 @@ func TestSelectRegex(t *testing.T) {
 	a := &App{buf: text.New([]byte("a1 b22 c3"))}
 	typeKeys(a, "%s")
 	require.Equal(t, mode.Command, a.mode)
-	require.Equal(t, "select:", a.prompt)
+	require.Equal(t, "select:", a.prompt.label)
 
 	typeKeys(a, `\d+`)
 	pressKey(a, tcell.KeyEnter)
 
 	require.Equal(t, mode.Normal, a.mode)
-	require.Empty(t, a.prompt, "back to plain ':' commands")
+	require.Empty(t, a.prompt.label, "back to plain ':' commands")
 	require.Equal(t, []text.Range{{Anchor: 1, Head: 2}, {Anchor: 4, Head: 6}, {Anchor: 8, Head: 9}}, a.sel.Ranges())
 
 	typeKeys(a, "d")
@@ -159,11 +159,11 @@ func TestPromptEsc(t *testing.T) {
 	typeKeys(a, "sab")
 	pressKey(a, tcell.KeyEsc)
 	require.Equal(t, mode.Normal, a.mode)
-	require.Empty(t, a.prompt)
+	require.Empty(t, a.prompt.label)
 	require.Empty(t, a.cmdline)
 
 	typeKeys(a, ":")
-	require.Empty(t, a.prompt)
+	require.Empty(t, a.prompt.label)
 }
 
 // S splits at the regex; c on the pieces replaces each of them.

@@ -85,7 +85,7 @@ func (a *App) codeActions() {
 				titles[i] = act.Title
 			}
 			a.picker = picker.NewList(titles)
-			a.onPick = func(title string) bool {
+			a.hooks.onPick = func(title string) bool {
 				if i := slices.Index(titles, title); i >= 0 {
 					a.runAction(cl, acts[i])
 				}

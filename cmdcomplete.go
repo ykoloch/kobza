@@ -219,7 +219,7 @@ func (a *App) dropCompletion(restore bool) {
 
 // completionView is what the footer shows above the statusline.
 func (a *App) completionView() *render.Complete {
-	if a.mode != mode.Command || a.prompt != "" {
+	if a.mode != mode.Command || a.prompt.label != "" {
 		return nil
 	}
 	c := a.comp
@@ -240,7 +240,7 @@ func (a *App) completionView() *render.Complete {
 // commandLineKey handles the keys of ':' that are about completion;
 // false leaves the key to the usual typing.
 func (a *App) commandLineKey(ev *tcell.EventKey) bool {
-	if a.prompt != "" {
+	if a.prompt.label != "" {
 		return false
 	}
 	switch ev.Key() {

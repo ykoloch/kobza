@@ -228,7 +228,7 @@ func (a *App) jumpPicker() {
 		return picker.TextPreview(abs, append([]byte(nil), j.buf.Bytes()...), line)
 	})
 	a.picker.Header = head
-	a.onPick = func(item string) bool {
+	a.hooks.onPick = func(item string) bool {
 		if j, ok := byItem[item]; ok {
 			a.pushJump()
 			a.goToJump(j, true)

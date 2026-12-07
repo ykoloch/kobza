@@ -35,6 +35,10 @@ type lspState struct {
 	symBuf     *text.Buffer
 	symVer     int
 	symWaiting bool
+
+	// completion requests: the number of the last, and of the last whose
+	// answer was shown, to drop answers that came late
+	complReq, complShown int
 }
 
 // post runs f on the UI goroutine: the server's answers arrive on others.
@@ -261,7 +265,7 @@ func (a *App) placeTable(enc lsp.Encoding, header string, places []place) {
 		return picker.TextPreview(path, a.contentOf(path), l.Range.Start.Line)
 	})
 	a.picker.Header = header
-	a.onPick = func(item string) bool {
+	a.hooks.onPick = func(item string) bool {
 		a.jumpTo(enc, byItem[item])
 		return false
 	}

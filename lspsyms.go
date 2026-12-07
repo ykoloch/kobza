@@ -48,8 +48,8 @@ func (a *App) breadcrumb() string {
 	cl := a.lsp.client
 	if cl == nil || a.lsp.symBuf != a.buf {
 		// no server (or no answer yet): the syntax tree knows the scopes too
-		if a.session != nil {
-			return strings.Join(a.session.Scopes(a.sel.Primary().Cursor(a.buf)), " › ")
+		if a.syn.session != nil {
+			return strings.Join(a.syn.session.Scopes(a.sel.Primary().Cursor(a.buf)), " › ")
 		}
 		return ""
 	}
@@ -172,8 +172,8 @@ func (a *App) workspaceSymbolPicker() {
 			p.SetItems(items)
 		})
 	}
-	a.onPickQuery = query
-	a.onPick = func(item string) bool {
+	a.hooks.onQuery = query
+	a.hooks.onPick = func(item string) bool {
 		a.jumpTo(enc, byItem[item])
 		return false
 	}

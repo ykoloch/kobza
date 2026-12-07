@@ -48,7 +48,7 @@ func (a *App) stash() {
 	*a.docs[a.cur] = doc{
 		buf: a.buf, sel: a.sel, hist: a.hist, path: a.path, saved: a.saved, top: a.top, folds: a.folds,
 		insertSaved: a.insertSaved,
-		spans:       a.spans, spansBuf: a.spansBuf, spansVer: a.spansVer, spansLang: a.spansLang, session: a.session,
+		spans:       a.syn.spans, spansBuf: a.syn.buf, spansVer: a.syn.ver, spansLang: a.syn.lang, session: a.syn.session,
 	}
 }
 
@@ -57,7 +57,7 @@ func (a *App) load(d *doc) {
 	a.buf, a.sel, a.hist, a.path, a.saved, a.top = d.buf, d.sel, d.hist, d.path, d.saved, d.top
 	a.folds = d.folds
 	a.insertSaved = d.insertSaved
-	a.spans, a.spansBuf, a.spansVer, a.spansLang, a.session = d.spans, d.spansBuf, d.spansVer, d.spansLang, d.session
+	a.syn.spans, a.syn.buf, a.syn.ver, a.syn.lang, a.syn.session = d.spans, d.spansBuf, d.spansVer, d.spansLang, d.session
 	a.count, a.pending = 0, 0
 }
 
@@ -118,8 +118,8 @@ func (a *App) closeDoc(force bool) {
 	}
 	a.stash()
 	rememberFolds(a.docs[a.cur])
-	if a.session != nil && len(a.docs) > 0 {
-		a.session.Close()
+	if a.syn.session != nil && len(a.docs) > 0 {
+		a.syn.session.Close()
 	}
 	closing := a.cur
 	if len(a.docs) == 1 {
@@ -233,7 +233,7 @@ func (a *App) bufferPicker() {
 		byItem[item] = i
 	}
 	a.picker = picker.NewList(items)
-	a.onPick = func(item string) bool {
+	a.hooks.onPick = func(item string) bool {
 		a.switchTo(byItem[item])
 		return false
 	}

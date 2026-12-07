@@ -23,10 +23,10 @@ func (a *App) selectObject(ch rune, around bool, count int) {
 	a.sel = a.sel.Transform(func(r text.Range) text.Range {
 		var got text.Range
 		var ok bool
-		switch {
-		case ch == 'w' || ch == 'W':
+		switch ch {
+		case 'w', 'W':
 			got, ok = textobject.Word(a.buf, r, around, ch == 'W'), true
-		case ch == 'm':
+		case 'm':
 			got, ok = textobject.Closest(a.buf, r, around, count)
 		default:
 			got, ok = textobject.Pair(a.buf, r, ch, around, count)

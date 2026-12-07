@@ -181,8 +181,8 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			line := a.cmdline
 			a.cmdline = ""
 			a.mode = mode.Normal
-			if a.onPrompt != nil {
-				run := a.onPrompt
+			if a.prompt.onEnter != nil {
+				run := a.prompt.onEnter
 				a.cancelPrompt() // the preview off: run starts from the real selection
 				run(line)
 				return false
@@ -489,7 +489,7 @@ func (a *App) treeOpen(onDir func()) {
 func (a *App) pickerKey(ev *tcell.EventKey) (quit bool) {
 	switch ev.Key() {
 	case tcell.KeyEsc, tcell.KeyCtrlC:
-		cancel := a.onPickCancel
+		cancel := a.hooks.onCancel
 		a.closePicker()
 		if cancel != nil {
 			cancel()
@@ -497,7 +497,7 @@ func (a *App) pickerKey(ev *tcell.EventKey) (quit bool) {
 	case tcell.KeyEnter:
 		sel, ok := a.picker.Selected()
 		root := a.picker.Root
-		onPick := a.onPick
+		onPick := a.hooks.onPick
 		a.closePicker()
 		if !ok {
 			return false
@@ -517,12 +517,12 @@ func (a *App) pickerKey(ev *tcell.EventKey) (quit bool) {
 	case tcell.KeyRune:
 		a.picker.Type(ev.Rune())
 	}
-	if a.picker != nil && a.picker.Dynamic() && a.onPickQuery != nil && (ev.Key() == tcell.KeyRune || ev.Key() == tcell.KeyBackspace || ev.Key() == tcell.KeyBackspace2) {
-		a.onPickQuery(a.picker.Query())
+	if a.picker != nil && a.picker.Dynamic() && a.hooks.onQuery != nil && (ev.Key() == tcell.KeyRune || ev.Key() == tcell.KeyBackspace || ev.Key() == tcell.KeyBackspace2) {
+		a.hooks.onQuery(a.picker.Query())
 	}
-	if a.picker != nil && a.onPickMove != nil {
+	if a.picker != nil && a.hooks.onMove != nil {
 		if sel, ok := a.picker.Selected(); ok {
-			a.onPickMove(sel)
+			a.hooks.onMove(sel)
 		}
 	}
 	return false
@@ -530,7 +530,7 @@ func (a *App) pickerKey(ev *tcell.EventKey) (quit bool) {
 
 // closePicker closes the picker and drops what was set up for it.
 func (a *App) closePicker() {
-	a.picker, a.onPick, a.onPickMove, a.onPickCancel, a.onPickQuery = nil, nil, nil, nil, nil
+	a.picker, a.hooks.onPick, a.hooks.onMove, a.hooks.onCancel, a.hooks.onQuery = nil, nil, nil, nil, nil
 }
 
 // arrowKeys are the keys that do what a letter does in normal mode.

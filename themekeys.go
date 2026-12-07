@@ -13,17 +13,17 @@ func (a *App) themePicker() {
 
 	a.picker = picker.NewList(theme.Names())
 	a.picker.SetCursor(a.themeName)
-	a.onPick = func(name string) bool {
+	a.hooks.onPick = func(name string) bool {
 		if err := a.setTheme(name); err != nil {
 			restore()
 			a.msg = message{text: err.Error(), err: true}
 		}
 		return false
 	}
-	a.onPickMove = func(name string) {
+	a.hooks.onMove = func(name string) {
 		if a.setTheme(name) != nil {
 			restore()
 		}
 	}
-	a.onPickCancel = restore
+	a.hooks.onCancel = restore
 }

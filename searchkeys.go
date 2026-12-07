@@ -88,7 +88,7 @@ func isWord(s string) bool {
 		return false
 	}
 	for _, r := range s {
-		if !(r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r > 127) {
+		if r != '_' && (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && r <= 127 {
 			return false
 		}
 	}
@@ -152,7 +152,7 @@ func (a *App) globalSearch() {
 				a.msg = message{text: fmt.Sprintf("%d matches", total)}
 			})
 		}()
-		a.onPick = func(item string) bool {
+		a.hooks.onPick = func(item string) bool {
 			cancel()
 			h := byItem[item]
 			a.open(cwdRelative(filepath.Join(root, h.Path)))

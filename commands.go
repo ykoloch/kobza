@@ -353,7 +353,7 @@ func (a *App) openPalette() {
 		items = append(items, line)
 	}
 	a.picker = picker.NewList(items)
-	a.onPick = func(line string) (quit bool) {
+	a.hooks.onPick = func(line string) (quit bool) {
 		c, ok := byText[line]
 		if !ok {
 			return false

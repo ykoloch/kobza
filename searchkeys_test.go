@@ -59,7 +59,7 @@ func TestSearchBadRegex(t *testing.T) {
 	require.True(t, a.msg.err)
 	typeKeys(a, "/x")
 	pressKey(a, tcell.KeyEsc)
-	require.Equal(t, "", a.prompt)
+	require.Equal(t, "", a.prompt.label)
 }
 
 // * searches for the selected word (whole words only); n finds the next.

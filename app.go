@@ -43,17 +43,12 @@ type App struct {
 	cfg       config.Config
 	cfgErr    error
 	themeName string
-	// what to do as the picker's selection moves, and if it is cancelled;
-	// the theme picker shows a theme as you go
-	onPickMove   func(item string)
-	onPickCancel func()
-	onPickQuery  func(query string) // a dynamic picker's query changed
+	hooks     pickerHooks
 	// the ':' line's completion popup, and the theme to bring back if a
 	// previewed one isn't chosen
 	comp        *completion
 	themeBackup *savedTheme
-	// the language server's completion popup in insert mode, and the
-	// number of the last request, to drop answers that came late
+	// the language server's completion popup in insert mode
 	lc *lspCompletion
 	// folded lines of the current buffer
 	folds view.Folds
@@ -71,8 +66,6 @@ type App struct {
 	objStack     []objSel // what A-o grew the selection from
 	surOld       rune
 	counted      bool
-	lcReq        int
-	lcShown      int // the last request whose answer was shown
 	autoSave     *time.Timer
 	autoSaveSeen int
 	// the documentation popup, closed by the next key
@@ -83,13 +76,7 @@ type App struct {
 	// every open buffer; cur is the live one (see doc), prev the one before
 	docs      []*doc
 	cur, prev int
-	// the syntax scopes of buf, for the version of it and the language
-	// they were made for
-	spans     highlight.Spans
-	spansBuf  *text.Buffer
-	spansVer  int
-	spansLang string
-	session   *highlight.Session // the syntax tree of buf, reused between edits
+	syn       syntaxCache
 	// the current Insert session already has its undo point
 	insertSaved bool
 	top         int
@@ -101,24 +88,45 @@ type App struct {
 	pending     rune   // a prefix key waiting for its second key, like 'g'; 0 if none
 	height      int    // text rows on screen as of the last frame
 	cmdline     string // typed after ':', the colon not included
-	// a prompt other than ':', like Helix's select: it labels the line and
-	// takes the typed text in place of a command
-	prompt   string
-	onPrompt func(line string)
-	// a selection prompt previews as it is typed; promptBase is the
-	// selection to give back on Esc
-	onPromptLive func(line string)
-	promptBase   *text.Selection
-	msg          message        // the footer's bottom row until the next key
-	picker       *picker.Picker // open over the text; nil when closed
-	// what Enter does in a picker that is not the file picker: it gets the
-	// chosen line, and says whether the editor should quit
-	onPick func(line string) (quit bool)
+	prompt      promptState
+	msg         message        // the footer's bottom row until the next key
+	picker      *picker.Picker // open over the text; nil when closed
 
 	// the file tree, kept while hidden so its open folders survive
 	tree      *tree.Tree
 	treeShown bool
 	treeFocus bool // keys go to the tree, not the text
+}
+
+// pickerHooks is what the open picker does besides listing: Enter, a
+// moving selection, a changed query, Esc.
+type pickerHooks struct {
+	// what Enter does in a picker that is not the file picker: it gets the
+	// chosen line, and says whether the editor should quit
+	onPick func(line string) (quit bool)
+	// the theme picker shows a theme as you go; onCancel puts it back
+	onMove   func(item string)
+	onCancel func()
+	onQuery  func(query string) // a dynamic picker's query changed
+}
+
+// promptState is a prompt other than ':', like Helix's select: it labels
+// the line and takes the typed text in place of a command.
+type promptState struct {
+	label   string
+	onEnter func(line string)
+	onLive  func(line string) // a selection prompt previews as it is typed
+	base    *text.Selection   // the selection to give back on Esc
+}
+
+// syntaxCache is the syntax scopes of the buffer, for the version of it
+// and the language they were made for.
+type syntaxCache struct {
+	spans   highlight.Spans
+	buf     *text.Buffer
+	ver     int
+	lang    string
+	session *highlight.Session // the syntax tree of buf, reused between edits
 }
 
 // message is a line for the footer's bottom row: a result or an error.
@@ -188,13 +196,13 @@ func (a *App) Run() {
 			Branch:   vcs.Branch(filepath.Dir(a.path)),
 			Lang:     lang.Detect(a.path),
 			Modified: a.modified(),
-			Spans:    a.spans,
+			Spans:    a.syn.spans,
 			Signs:    a.signs(),
 			Tabs:     a.tabs(),
 			Diags:    a.diagSpans(),
 
 			Cmdline: a.cmdline,
-			Prompt:  a.prompt,
+			Prompt:  a.prompt.label,
 			Message: a.msg.text,
 			IsError: a.msg.err,
 			Picker:  a.picker,
@@ -449,23 +457,23 @@ func (a *App) anythingToEdit() bool {
 // changed since the spans were made: the whole text on every edit for now.
 func (a *App) refreshHighlight() {
 	name := lang.Detect(a.path).Name
-	if a.spansBuf == a.buf && a.spansVer == a.buf.Version() && a.spansLang == name {
+	if a.syn.buf == a.buf && a.syn.ver == a.buf.Version() && a.syn.lang == name {
 		return
 	}
 	// another file or language: the old tree is of no use
-	if a.spansBuf != a.buf || a.spansLang != name {
-		if a.session != nil {
-			a.session.Close()
-			a.session = nil
+	if a.syn.buf != a.buf || a.syn.lang != name {
+		if a.syn.session != nil {
+			a.syn.session.Close()
+			a.syn.session = nil
 		}
 		if h, ok := highlight.Cached(name); ok {
-			a.session = h.Session()
+			a.syn.session = h.Session()
 		}
 	}
-	a.spansBuf, a.spansVer, a.spansLang = a.buf, a.buf.Version(), name
-	a.spans = highlight.Spans{}
-	if a.session != nil {
-		a.spans = a.session.Highlight(a.buf.Bytes())
+	a.syn.buf, a.syn.ver, a.syn.lang = a.buf, a.buf.Version(), name
+	a.syn.spans = highlight.Spans{}
+	if a.syn.session != nil {
+		a.syn.spans = a.syn.session.Highlight(a.buf.Bytes())
 	}
 }
 

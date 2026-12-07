@@ -12,8 +12,8 @@ import (
 // openTextPrompt reads a line under label and hands it to run on Enter.
 func (a *App) openTextPrompt(label string, run func(string)) {
 	a.mode = mode.Command
-	a.prompt = label
-	a.onPrompt = run
+	a.prompt.label = label
+	a.prompt.onEnter = run
 }
 
 // selectedText is what each selection holds, a bare cursor its rune.

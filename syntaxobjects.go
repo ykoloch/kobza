@@ -41,11 +41,11 @@ func syntaxMotions() []command {
 // with the reason shown, when the file has no syntax tree.
 func (a *App) syntaxObjects(kind string, inside bool) ([]highlight.Object, bool) {
 	a.refreshHighlight()
-	if a.session == nil {
+	if a.syn.session == nil {
 		a.msg = message{text: "no syntax tree for this file", err: true}
 		return nil, false
 	}
-	objs := a.session.Objects(kind, inside)
+	objs := a.syn.session.Objects(kind, inside)
 	if len(objs) == 0 {
 		a.msg = message{text: "no " + kind + " found", err: true}
 		return nil, false

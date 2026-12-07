@@ -100,8 +100,8 @@ func (a *App) completionClient() *lsp.Client {
 // with the answer, if the text is still as it was. manual says the user
 // asked: an empty answer is then told.
 func (a *App) requestCompletion(cl *lsp.Client, trigger string, manual bool) {
-	a.lcReq++
-	id := a.lcReq
+	a.lsp.complReq++
+	id := a.lsp.complReq
 	enc := cl.Encoding()
 	// the line up to the cursor as it was asked about: the answer is still
 	// good if the user has only typed more word characters since
@@ -112,7 +112,7 @@ func (a *App) requestCompletion(cl *lsp.Client, trigger string, manual bool) {
 	cl.Complete(a.path, a.cursorPosition(cl), trigger, func(items []lsp.CompletionItem, err error) {
 		// an answer older than one already shown is of no use; a newer
 		// request doesn't void it, the text typed since is filtered locally
-		if id < a.lcShown || a.mode != mode.Insert || a.sel.Len() != 1 || !a.stillAt(line, before, asked) {
+		if id < a.lsp.complShown || a.mode != mode.Insert || a.sel.Len() != 1 || !a.stillAt(line, before, asked) {
 			return
 		}
 		if err != nil {
@@ -121,7 +121,7 @@ func (a *App) requestCompletion(cl *lsp.Client, trigger string, manual bool) {
 			}
 			return
 		}
-		a.lcShown = id
+		a.lsp.complShown = id
 		content := a.buf.Bytes()
 		cur := a.sel.Primary().Head
 		lc := &lspCompletion{idx: -1}

@@ -15,7 +15,7 @@ type objSel struct {
 // the file has no syntax tree.
 func (a *App) treeSelection(step func(from, to int) (int, int)) (text.Selection, bool) {
 	a.refreshHighlight()
-	if a.session == nil {
+	if a.syn.session == nil {
 		a.msg = message{text: "no syntax tree for this file", err: true}
 		return a.sel, false
 	}
@@ -32,7 +32,7 @@ func (a *App) treeSelection(step func(from, to int) (int, int)) (text.Selection,
 // expandSelection is A-o: each selection grows to the syntax node around
 // it. The selection it grew from is kept for shrinkSelection.
 func (a *App) expandSelection() {
-	next, ok := a.treeSelection(func(f, t int) (int, int) { return a.session.Expand(f, t) })
+	next, ok := a.treeSelection(func(f, t int) (int, int) { return a.syn.session.Expand(f, t) })
 	if !ok {
 		return
 	}
@@ -54,14 +54,14 @@ func (a *App) shrinkSelection() {
 		}
 		a.objStack = nil // stale: they can't be shrunk to
 	}
-	if next, ok := a.treeSelection(func(f, t int) (int, int) { return a.session.Shrink(f, t) }); ok {
+	if next, ok := a.treeSelection(func(f, t int) (int, int) { return a.syn.session.Shrink(f, t) }); ok {
 		a.sel = next
 	}
 }
 
 // siblingSelection is A-n and A-p.
 func (a *App) siblingSelection(next bool) {
-	step := func(from, to int) (int, int) { return a.session.Sibling(from, to, next) }
+	step := func(from, to int) (int, int) { return a.syn.session.Sibling(from, to, next) }
 	if sel, ok := a.treeSelection(step); ok {
 		a.sel = sel
 	}

@@ -129,7 +129,7 @@ func TestPaletteEsc(t *testing.T) {
 	typeKeys(a, " ?select_all")
 	pressKey(a, tcell.KeyEsc)
 	require.Nil(t, a.picker)
-	require.Nil(t, a.onPick)
+	require.Nil(t, a.hooks.onPick)
 	require.Equal(t, text.Range{}, a.sel.Primary())
 }
 
