@@ -186,3 +186,39 @@ func TestOpenAbove(t *testing.T) {
 		})
 	}
 }
+
+// Replace swaps each rune of [From, To) for the given text: the selection
+// keeps its rune count (not its byte count) and its direction.
+func TestReplace(t *testing.T) {
+	sel := func(anchor, head int) text.Range { return text.Range{Anchor: anchor, Head: head} }
+
+	cases := []struct {
+		name    string
+		content string
+		r       text.Range
+		with    string
+		want    string
+		wantSel text.Range
+	}{
+		{"word", "foo bar", sel(0, 3), "x", "xxx bar", sel(0, 3)},
+		{"backward keeps direction", "foo bar", sel(3, 0), "x", "xxx bar", sel(3, 0)},
+		// 2 runes of 2 bytes each become 2 runes of 1 byte: Head moves 4 -> 2
+		{"cyrillic to ascii shrinks", "привет", sel(0, 4), "x", "xxивет", sel(0, 2)},
+		// 2 one-byte runes become 2 two-byte ones: Head moves 2 -> 4
+		{"ascii to cyrillic grows", "ab", sel(0, 2), "я", "яя", sel(0, 4)},
+		{"cursor takes the rune under it", "abc", sel(1, 1), "X", "aXc", sel(1, 1)},
+		{"cursor on cyrillic takes both bytes", "привет", sel(0, 0), "x", "xривет", sel(0, 0)},
+		// Enter: every selected rune becomes a line break
+		{"newline", "ab", sel(0, 2), "\n", "\n\n", sel(0, 2)},
+		{"nothing under the cursor at EOF", "abc", sel(3, 3), "X", "abc", sel(3, 3)},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := text.New([]byte(c.content))
+			got := Replace(buf, c.r, c.with)
+			require.Equal(t, c.want, buf.String())
+			require.Equal(t, c.wantSel, got)
+		})
+	}
+}

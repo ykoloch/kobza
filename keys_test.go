@@ -484,3 +484,74 @@ func TestUndoThenEditDropsRedo(t *testing.T) {
 	typeKeys(a, "U")
 	require.Equal(t, "yab", a.buf.String())
 }
+
+// c cuts the selection and starts typing in its place; 2w selects two
+// words, so c replaces both.
+func TestChange(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar baz"))}
+	typeKeys(a, "2wcX")
+	require.Equal(t, mode.Insert, a.mode)
+	require.Equal(t, "Xbaz", a.buf.String())
+}
+
+// With nothing selected c replaces the rune under the cursor, like d.
+func TestChangeUnderCursor(t *testing.T) {
+	a := &App{buf: text.New([]byte("abc"))}
+	typeKeys(a, "cX")
+	require.Equal(t, "Xbc", a.buf.String())
+}
+
+// The cut and what was typed after it undo together, in one step.
+func TestChangeIsOneUndoStep(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "wcXY")
+	pressKey(a, tcell.KeyEsc)
+	require.Equal(t, "XYbar", a.buf.String())
+
+	typeKeys(a, "u")
+	require.Equal(t, "foo bar", a.buf.String())
+	// the selection c cut comes back with the text
+	require.Equal(t, text.Range{Anchor: 0, Head: 4}, a.sel)
+}
+
+// r waits for one key and swaps the whole selection for it; the mode and
+// the selection stay.
+func TestReplaceKey(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "wrX")
+	require.Equal(t, "XXXXbar", a.buf.String())
+	require.Equal(t, mode.Normal, a.mode)
+	require.Equal(t, text.Range{Anchor: 0, Head: 4}, a.sel)
+}
+
+// Enter and Tab are valid replacements; Esc cancels and the pending 'r'
+// doesn't leak into the next key.
+func TestReplaceSpecialKeys(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab"))}
+	typeKeys(a, "r")
+	pressKey(a, tcell.KeyTab)
+	require.Equal(t, "\tb", a.buf.String())
+
+	typeKeys(a, "r")
+	pressKey(a, tcell.KeyEsc)
+	require.Equal(t, "\tb", a.buf.String())
+	typeKeys(a, "l")
+	require.Equal(t, "\tb", a.buf.String())
+}
+
+func TestReplaceUndo(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "wrX")
+	typeKeys(a, "u")
+	require.Equal(t, "foo bar", a.buf.String())
+}
+
+// At EOF there is nothing to replace, and no empty undo step is left.
+func TestReplaceAtEOFNoStep(t *testing.T) {
+	a := &App{buf: text.New([]byte("a"))}
+	typeKeys(a, "rX")
+	typeKeys(a, "l")
+	typeKeys(a, "rY")
+	typeKeys(a, "u")
+	require.Equal(t, "a", a.buf.String())
+}

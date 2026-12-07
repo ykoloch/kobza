@@ -103,6 +103,21 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		return false
 	}
 
+	// r waits for a rune, Enter or Tab and replaces the selection with it;
+	// any other key cancels
+	if a.pending == 'r' {
+		a.pending = 0
+		switch {
+		case ev.Key() == tcell.KeyRune:
+			a.replace(string(ev.Rune()))
+		case ev.Key() == tcell.KeyEnter:
+			a.replace("\n")
+		case ev.Key() == tcell.KeyTab:
+			a.replace("\t")
+		}
+		return false
+	}
+
 	// tcell gives control keys a fake rune (Ctrl+D is 'd'): not commands;
 	// one cancels a prefix, so the space menu doesn't hang on Enter
 	if ev.Key() != tcell.KeyRune {
@@ -174,6 +189,15 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	case 'd':
 		a.checkpoint()
 		a.sel = edit.Delete(a.buf, a.sel)
+	// r replaces every rune of the selection with the next key
+	case 'r':
+		a.pending = 'r'
+	// c replaces the selection: cut it, then type; the cut and the typing
+	// are one undo step
+	case 'c':
+		a.checkpointInsert()
+		a.sel = edit.Delete(a.buf, a.sel)
+		a.mode = mode.Insert
 	// u steps back in history, U forward
 	case 'u':
 		a.undo()

@@ -8,6 +8,7 @@ import (
 
 	tcell "github.com/gdamore/tcell/v2"
 
+	"github.com/ykoloch/kobza/internal/edit"
 	"github.com/ykoloch/kobza/internal/history"
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
@@ -174,4 +175,14 @@ func (a *App) redo() {
 		a.buf.Restore(snap)
 		a.sel = sel
 	}
+}
+
+// replace swaps the selection's runes for with as one undo step; with
+// nothing under the cursor it leaves no step.
+func (a *App) replace(with string) {
+	if w := a.sel.MinWidth1(a.buf); w.From() == w.To() {
+		return
+	}
+	a.checkpoint()
+	a.sel = edit.Replace(a.buf, a.sel, with)
 }
