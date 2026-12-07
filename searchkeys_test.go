@@ -32,7 +32,7 @@ func TestSearchNextPrev(t *testing.T) {
 // ? goes backwards from the cursor.
 func TestSearchBackwards(t *testing.T) {
 	a := newText("ab ab ab")
-	typeKeys(a, "$?ab")
+	typeKeys(a, "gl?ab")
 	pressKey(a, tcell.KeyEnter)
 	require.Equal(t, 6, a.sel.Primary().Anchor)
 }

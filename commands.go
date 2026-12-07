@@ -256,6 +256,11 @@ func init() {
 		{name: "replace_selections_with_clipboard", doc: "Replace the selections with the system clipboard", keys: "space R", run: func(a *App, _ int) {
 			a.replaceWithRegister(register.Clipboard, 1)
 		}},
+		{name: "shell_pipe", doc: "Replace the selections with a command's output", keys: "|", run: func(a *App, _ int) { a.shellPipe() }},
+		{name: "shell_pipe_to", doc: "Run a command on the selections, discarding its output", keys: "A-|", run: func(a *App, _ int) { a.shellPipeTo() }},
+		{name: "shell_insert_output", doc: "Insert a command's output before the selections", keys: "!", run: func(a *App, _ int) { a.shellInsert(false) }},
+		{name: "shell_append_output", doc: "Append a command's output after the selections", keys: "A-!", run: func(a *App, _ int) { a.shellInsert(true) }},
+		{name: "shell_keep_pipe", doc: "Keep the selections a command succeeds on", keys: "$", run: func(a *App, _ int) { a.shellKeep() }},
 		{name: "search", doc: "Search for a regex", keys: "/", run: func(a *App, _ int) { a.openSearch(true) }},
 		{name: "rsearch", doc: "Search backwards for a regex", keys: "?", run: func(a *App, _ int) { a.openSearch(false) }},
 		{name: "search_next", doc: "Go to the next search match", keys: "n", run: func(a *App, _ int) { a.searchNext(true) }},
