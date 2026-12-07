@@ -110,7 +110,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 	// the screen column where text starts with an empty separator
 	textLeft := left + signWidth + numLinesWidth + 1
 
-	row, cursorY := 0, 0
+	row, cursorY, cursorX := 0, 0, 0
 	for n, line := range buf.Lines(top) {
 		y := n - top
 		if y >= height {
@@ -163,6 +163,9 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 
 		// '\n' or the end of the buffer: no rune there, but its cell right
 		// after the text still shows the cursor or the selection
+		if lineStart+len(line) == cursor {
+			cursorX = x
+		}
 		scr.SetContent(x+textLeft, y, ' ', nil, cellStyle(lineStart+len(line), cells, lineBase, &u))
 	}
 	drawDiagnostics(scr, &u, st, cursor, width, height)
@@ -180,6 +183,9 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 	}
 	if st.Complete != nil && m == mode.Command {
 		drawComplete(scr, &u, st.Complete, width, height)
+	}
+	if st.Menu != nil && m == mode.Insert {
+		drawMenu(scr, &u, st.Menu, textLeft+cursorX, cursorY, width, height)
 	}
 	if st.Picker != nil {
 		drawPicker(scr, &u, st.Picker, height)

@@ -1079,3 +1079,20 @@ func TestSelectionNeverInvisible(t *testing.T) {
 	require.Equal(t, tcell.NewRGBColor(120, 40, 40), bg)
 	require.Zero(t, attrs&tcell.AttrReverse)
 }
+
+// The completion menu hangs under the cursor, the word's start at its
+// left edge, the chosen row in the selected style; at the bottom it opens
+// above instead.
+func TestDrawMenu(t *testing.T) {
+	scr := newScreen(t, 40, 10)
+	st := Status{Menu: &Complete{Items: []CompleteItem{{"Println", "func"}, {"Printf", "func"}}, Index: 1, Prefix: 2}}
+	// "fmt.Pr" with the cursor at its end (offset 6)
+	Draw(scr, text.New([]byte("fmt.Pr")), 0, text.Single(text.Range{Anchor: 6, Head: 6}), mode.Insert, ao, st)
+	require.Contains(t, rowText(scr, 1), "Println")
+	require.Contains(t, rowText(scr, 2), "Printf")
+	// the word starts 2 columns before the cursor: its first rune and the
+	// menu's text are in one column
+	r0, _, _, _ := scr.GetContent(textCol+4, 0)
+	r1, _, _, _ := scr.GetContent(textCol+4, 1)
+	require.Equal(t, r0, r1, "menu text lines up with the word")
+}

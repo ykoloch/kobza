@@ -26,14 +26,15 @@ type Client struct {
 	// publishes a file's diagnostics (an empty list clears them).
 	OnDiagnostics func(path string, ds []Diagnostic)
 
-	mu    sync.Mutex
-	ready bool
-	queue []func() // notifications waiting for the handshake
-	enc   Encoding
-	docs  map[string]int // open documents' versions, by URI
-	caps  struct {
+	mu       sync.Mutex
+	ready    bool
+	queue    []func() // notifications waiting for the handshake
+	enc      Encoding
+	docs     map[string]int // open documents' versions, by URI
+	triggers []string
+	caps     struct {
 		Hover, Definition, References, Declaration, TypeDefinition, Implementation bool
-		DocumentSymbol, WorkspaceSymbol, Rename, Formatting                        bool
+		DocumentSymbol, WorkspaceSymbol, Rename, Formatting, Completion            bool
 	}
 }
 
@@ -78,6 +79,9 @@ func Start(argv []string, root string, post func(func())) (*Client, error) {
 				"documentSymbol":     map[string]any{"hierarchicalDocumentSymbolSupport": true},
 				"rename":             map[string]any{},
 				"formatting":         map[string]any{},
+				"completion": map[string]any{"completionItem": map[string]any{
+					"snippetSupport": false, "documentationFormat": []string{"plaintext"},
+				}},
 			},
 			"workspace": map[string]any{"workspaceFolders": true, "configuration": true},
 		},
@@ -116,6 +120,12 @@ func (c *Client) initialized(raw json.RawMessage, err error) {
 	c.caps.WorkspaceSymbol = on("workspaceSymbolProvider")
 	c.caps.Rename = on("renameProvider")
 	c.caps.Formatting = on("documentFormattingProvider")
+	c.caps.Completion = on("completionProvider")
+	var cp struct {
+		Triggers []string `json:"triggerCharacters"`
+	}
+	_ = json.Unmarshal(res.Capabilities["completionProvider"], &cp)
+	c.triggers = cp.Triggers
 	c.ready = true
 	queue := c.queue
 	c.queue = nil

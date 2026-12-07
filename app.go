@@ -49,8 +49,12 @@ type App struct {
 	onPickQuery  func(query string) // a dynamic picker's query changed
 	// the ':' line's completion popup, and the theme to bring back if a
 	// previewed one isn't chosen
-	comp         *completion
-	themeBackup  *savedTheme
+	comp        *completion
+	themeBackup *savedTheme
+	// the language server's completion popup in insert mode, and the
+	// number of the last request, to drop answers that came late
+	lc           *lspCompletion
+	lcReq        int
 	autoSave     *time.Timer
 	autoSaveSeen int
 	// the documentation popup, closed by the next key
@@ -171,6 +175,7 @@ func (a *App) Run() {
 		}
 		st.Hover, st.HoverTop = a.hoverLines, a.hoverTop
 		st.Complete = a.completionView()
+		st.Menu = a.lcView()
 		if a.pending == ' ' {
 			st.Info = a.spaceMenu()
 		}

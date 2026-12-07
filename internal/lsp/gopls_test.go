@@ -91,6 +91,25 @@ func TestGopls(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, fmtEdits)
 
+	// completing "fmt.Pri" offers Println; blocks like Format, so off the pump
+	fileC := filepath.Join(root, "c.go")
+	cSrc := "package p\n\nimport \"fmt\"\n\nfunc zz() { fmt.Pri }\n"
+	require.NoError(t, os.WriteFile(fileC, []byte(cSrc), 0o644))
+	cl.Open(fileC, "go", []byte(cSrc))
+	require.True(t, cl.CanComplete())
+	require.Contains(t, cl.TriggerCharacters(), ".")
+	var labels []string
+	answered := false
+	cl.Complete(fileC, Position{Line: 4, Character: 19}, "", func(items []CompletionItem, err error) {
+		require.NoError(t, err)
+		for _, it := range items {
+			labels = append(labels, it.Label)
+		}
+		answered = true
+	})
+	pump(t, posted, func() bool { return answered })
+	require.Contains(t, labels, "Println")
+
 	// renaming f touches its definition and its use
 	var edits map[string][]TextEdit
 	done = false

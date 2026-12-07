@@ -42,11 +42,13 @@ type Status struct {
 	HoverTop int
 	// the command line candidates above the statusline; nil for none
 	Complete *Complete
-	Tabs     []Tab  // the open buffers; the bufferline shows when there are two
-	Cmdline  string // typed after ':'; shown in command mode only
-	Prompt   string // the label before it; empty means ":"
-	Message  string // a command's result, shown outside command mode
-	IsError  bool   // Message is an error: painted in the theme's error color
+	// Menu is the language server's popup under the cursor in insert mode
+	Menu    *Complete
+	Tabs    []Tab  // the open buffers; the bufferline shows when there are two
+	Cmdline string // typed after ':'; shown in command mode only
+	Prompt  string // the label before it; empty means ":"
+	Message string // a command's result, shown outside command mode
+	IsError bool   // Message is an error: painted in the theme's error color
 
 	// overlays over the text area, nil when closed
 	Info   *Info
@@ -147,6 +149,9 @@ func (st Status) diagScope(off int) string {
 type Complete struct {
 	Items []CompleteItem
 	Index int
+	// for the text popup: columns from the cursor back to where the
+	// word being completed starts
+	Prefix int
 }
 
 // CompleteItem is a candidate with what it does, if known.

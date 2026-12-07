@@ -45,6 +45,11 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 
 	// Esc: one rule, back to a clean normal from anything
 	if ev.Key() == tcell.KeyEsc {
+		// an open completion popup is what Esc closes, in insert still
+		if a.lc != nil {
+			a.cancelCompletion()
+			return false
+		}
 		a.dropCompletion(true)
 		a.mode = mode.Normal
 		a.count = 0
@@ -58,6 +63,20 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// in insert a rune, Enter or Tab is text, not a command, and Backspace
 	// cuts the rune before the cursor; any other key is ignored for now
 	if a.mode == mode.Insert {
+		if a.lc != nil && a.completionKey(ev) {
+			return false
+		}
+		if ev.Key() == tcell.KeyCtrlX {
+			a.completeNow()
+			return false
+		}
+		// typing or deleting over a previewed candidate keeps it first
+		if a.lc != nil && a.lc.previewing {
+			switch ev.Key() {
+			case tcell.KeyRune, tcell.KeyBackspace, tcell.KeyBackspace2:
+				a.acceptCompletion()
+			}
+		}
 		switch ev.Key() {
 		case tcell.KeyRune, tcell.KeyEnter, tcell.KeyTab, tcell.KeyBackspace, tcell.KeyBackspace2:
 			a.checkpointInsert()
@@ -65,13 +84,16 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		switch ev.Key() {
 		case tcell.KeyRune:
 			a.insertAtCursors(string(ev.Rune()))
+			a.completionTyped(ev.Rune())
 		case tcell.KeyEnter:
+			a.lc = nil
 			a.insertAtCursors("\n")
 		case tcell.KeyTab:
 			a.insertAtCursors("\t")
 		// terminals send Backspace as ^H or as DEL
 		case tcell.KeyBackspace, tcell.KeyBackspace2:
 			a.editRanges(edit.Backspace)
+			a.completionBackspaced()
 		}
 		return false
 	}

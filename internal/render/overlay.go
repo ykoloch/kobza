@@ -176,3 +176,55 @@ func drawComplete(scr tcell.Screen, u *ui, c *Complete, width, statusY int) {
 		}
 	}
 }
+
+// drawMenu paints the completion candidates under the cursor, the word's
+// start at the box's left edge; above the cursor if there is no room below.
+func drawMenu(scr tcell.Screen, u *ui, c *Complete, cursorX, cursorY, width, height int) {
+	n := min(len(c.Items), maxComplete)
+	if n == 0 {
+		return
+	}
+	first := 0
+	if c.Index >= n {
+		first = c.Index - n + 1
+	}
+	nameW, docW := 0, 0
+	for _, it := range c.Items {
+		nameW = max(nameW, width1(it.Text))
+		docW = max(docW, width1(it.Doc))
+	}
+	w := min(nameW+docW+4, width)
+	x0 := max(min(cursorX-c.Prefix-1, width-w), 0)
+	y0 := cursorY + 1
+	if y0+n > height {
+		y0 = max(cursorY-n, 0)
+	}
+	menu := u.base.Patch(u.th.Get("ui.menu"))
+	selected := menu.Patch(u.th.Get("ui.menu.selected"))
+	dim := menu.Patch(u.th.Get("ui.text.inactive")).Tcell()
+	for i := range n {
+		it := c.Items[first+i]
+		st, docSt := menu.Tcell(), dim
+		if first+i == c.Index {
+			st = selected.Tcell()
+			docSt = st
+		}
+		for x := range w {
+			scr.SetContent(x0+x, y0+i, ' ', nil, st)
+		}
+		x := 1
+		for _, r := range it.Text {
+			if x < w {
+				scr.SetContent(x0+x, y0+i, r, nil, st)
+			}
+			x = view.RuneEnd(r, x)
+		}
+		x = 1 + nameW + 2
+		for _, r := range it.Doc {
+			if x < w-1 {
+				scr.SetContent(x0+x, y0+i, r, nil, docSt)
+			}
+			x = view.RuneEnd(r, x)
+		}
+	}
+}
