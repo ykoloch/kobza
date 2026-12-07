@@ -12,12 +12,23 @@ import (
 func main() {
 	var content []byte
 	var path string
+	project := false
 	if len(os.Args) >= 2 {
 		path = os.Args[1]
 
-		var err error
-		if content, err = readFile(path); err != nil {
-			log.Fatalln(err)
+		// a folder is a project, as in Helix: work in it, pick a file
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			if err := os.Chdir(path); err != nil {
+				log.Fatalln(err)
+			}
+			path, project = "", true
+		}
+
+		if path != "" {
+			var err error
+			if content, err = readFile(path); err != nil {
+				log.Fatalln(err)
+			}
 		}
 	}
 
@@ -30,6 +41,9 @@ func main() {
 		app.regs.Sys = sys
 	}
 	app.Init()
+	if project {
+		app.openFilePicker()
+	}
 	defer app.scr.Fini()
 	defer app.shutdownLSP()
 

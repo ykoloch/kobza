@@ -217,10 +217,7 @@ func init() {
 
 		// the space table
 		{name: "space_prefix", keys: "space", prefix: true, run: func(a *App, _ int) { a.pending = ' ' }},
-		{name: "file_picker", doc: "Open the file picker", keys: "space f", run: func(a *App, _ int) {
-			root := picker.Workspace(".")
-			a.picker = picker.New(root, picker.Files(root, picker.MaxFiles))
-		}},
+		{name: "file_picker", doc: "Open the file picker", keys: "space f", run: func(a *App, _ int) { a.openFilePicker() }},
 		{name: "file_picker_in_current_directory", doc: "Open the file picker at the current working directory", keys: "space F", run: func(a *App, _ int) {
 			a.picker = picker.New(".", picker.Files(".", picker.MaxFiles))
 		}},

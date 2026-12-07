@@ -56,7 +56,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.count = 0
 		a.pending = 0
 		a.cmdline = ""
-		a.closePrompt()
+		a.cancelPrompt()
 		a.insertSaved = false
 		return false
 	}
@@ -122,14 +122,16 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		switch ev.Key() {
 		case tcell.KeyRune:
 			a.cmdline += string(ev.Rune())
+			a.promptTyped()
 		case tcell.KeyBackspace, tcell.KeyBackspace2:
 			if a.cmdline == "" {
 				a.mode = mode.Normal
-				a.closePrompt()
+				a.cancelPrompt()
 				break
 			}
 			_, size := utf8.DecodeLastRuneInString(a.cmdline)
 			a.cmdline = a.cmdline[:len(a.cmdline)-size]
+			a.promptTyped()
 		case tcell.KeyEnter:
 			// the previewed theme is kept: nothing to bring back on a later Esc
 			a.dropCompletion(false)
@@ -138,7 +140,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			a.mode = mode.Normal
 			if a.onPrompt != nil {
 				run := a.onPrompt
-				a.closePrompt()
+				a.cancelPrompt() // the preview off: run starts from the real selection
 				run(line)
 				return false
 			}

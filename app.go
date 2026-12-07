@@ -88,8 +88,12 @@ type App struct {
 	// takes the typed text in place of a command
 	prompt   string
 	onPrompt func(line string)
-	msg      message        // the footer's bottom row until the next key
-	picker   *picker.Picker // open over the text; nil when closed
+	// a selection prompt previews as it is typed; promptBase is the
+	// selection to give back on Esc
+	onPromptLive func(line string)
+	promptBase   *text.Selection
+	msg          message        // the footer's bottom row until the next key
+	picker       *picker.Picker // open over the text; nil when closed
 	// what Enter does in a picker that is not the file picker: it gets the
 	// chosen line, and says whether the editor should quit
 	onPick func(line string) (quit bool)
