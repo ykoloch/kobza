@@ -35,6 +35,9 @@ type App struct {
 	hist  history.History
 	regs  register.Registers
 	lsp   lspState
+	// every open buffer; cur is the live one (see doc), prev the one before
+	docs      []*doc
+	cur, prev int
 	// the syntax scopes of buf, for the version of it and the language
 	// they were made for
 	spans     highlight.Spans
@@ -95,6 +98,9 @@ func (a *App) Init() {
 func (a *App) Run() {
 	for {
 		a.height = render.TextHeight(a.scr)
+		if len(a.docs) > 1 {
+			a.height-- // the bufferline
+		}
 		cursorLine, _ := a.buf.LineOf(a.sel.Primary().Cursor(a.buf))
 		a.top = view.Scroll(a.top, a.height, cursorLine)
 		a.refreshHighlight()
@@ -107,6 +113,7 @@ func (a *App) Run() {
 			Modified: a.modified(),
 			Spans:    a.spans,
 			Signs:    a.signs(),
+			Tabs:     a.tabs(),
 
 			Cmdline: a.cmdline,
 			Prompt:  a.prompt,
@@ -154,11 +161,11 @@ func (a *App) modified() bool {
 	return a.buf.Version() != a.saved
 }
 
-// open replaces the buffer with the file at path, a new one if it doesn't
-// exist; it refuses while the current buffer has unsaved changes.
+// open shows the file at path in a buffer of its own, a new file if it
+// doesn't exist; a file that is already open is switched to.
 func (a *App) open(path string) {
-	if a.modified() {
-		a.msg = message{text: "unsaved changes: :w first, or :q! to quit", err: true}
+	if i := a.docIndex(path); i >= 0 {
+		a.switchTo(i)
 		return
 	}
 	content, err := readFile(path)
@@ -166,14 +173,8 @@ func (a *App) open(path string) {
 		a.msg = message{text: err.Error(), err: true}
 		return
 	}
-	a.buf = text.New(content)
-	a.path = path
-	a.saved = a.buf.Version()
-	a.sel = text.Single(text.Range{})
-	a.hist = history.History{}
-	a.insertSaved = false
-	a.top = 0
-	a.count, a.pending = 0, 0
+	b := text.New(content)
+	a.addDoc(&doc{buf: b, path: path, saved: b.Version(), sel: text.Single(text.Range{})})
 }
 
 // readFile reads path; a missing file is an empty new one, not an error.

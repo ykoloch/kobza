@@ -953,3 +953,27 @@ func TestDrawSyntax(t *testing.T) {
 	require.Equal(t, u.base.Patch(ao.Get(scope)).Tcell(), style(3), "'p' of package")
 	require.NotEqual(t, u.base.Tcell(), style(3))
 }
+
+// With two buffers the first row is the bufferline and the text moves one
+// row down; with one there is no bufferline.
+func TestBufferline(t *testing.T) {
+	row := func(scr tcell.SimulationScreen, y int) string {
+		w, _ := scr.Size()
+		s := ""
+		for x := range w {
+			r, _, _, _ := scr.GetContent(x, y)
+			s += string(r)
+		}
+		return s
+	}
+	tabs := []Tab{{Name: "a.go"}, {Name: "b.go", Modified: true, Active: true}}
+
+	scr := newScreen(t, 30, 6)
+	Draw(scr, text.New([]byte("hello")), 0, at(0), mode.Normal, ao, Status{Tabs: tabs})
+	require.Contains(t, row(scr, 0), " a.go  b.go [+] ")
+	require.Contains(t, row(scr, 1), "hello")
+
+	scr = newScreen(t, 30, 6)
+	Draw(scr, text.New([]byte("hello")), 0, at(0), mode.Normal, ao, Status{Tabs: tabs[:1]})
+	require.Contains(t, row(scr, 0), "hello")
+}

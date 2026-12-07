@@ -63,7 +63,8 @@ func TestTreeKeys(t *testing.T) {
 	require.NotZero(t, a.mode)
 }
 
-// Opening a file refuses over unsaved changes: focus stays in the tree.
+// Opening a file over unsaved changes goes to a new buffer; the edit stays
+// in the old one.
 func TestTreeOpenUnsaved(t *testing.T) {
 	a := treeProject(t)
 	typeKeys(a, "ix")
@@ -71,9 +72,9 @@ func TestTreeOpenUnsaved(t *testing.T) {
 	typeKeys(a, " e")
 	typeKeys(a, "j") // top.go
 	pressKey(a, tcell.KeyEnter)
-	require.True(t, a.msg.err)
-	require.Empty(t, a.path)
-	require.True(t, a.treeFocus)
+	require.False(t, a.msg.err)
+	require.Equal(t, "top.go", a.path)
+	require.Len(t, a.docs, 2)
 }
 
 // ':' still works from the tree: :q quits.

@@ -31,6 +31,7 @@ type Status struct {
 	// the worst diagnostic's severity (1 error .. 4 hint) by line, for the
 	// gutter's sign column
 	Signs   map[int]int
+	Tabs    []Tab  // the open buffers; the bufferline shows when there are two
 	Cmdline string // typed after ':'; shown in command mode only
 	Prompt  string // the label before it; empty means ":"
 	Message string // a command's result, shown outside command mode

@@ -93,8 +93,8 @@ func TestPickerEnterNoMatch(t *testing.T) {
 	require.Equal(t, "", a.path)
 }
 
-// Unsaved changes block opening another file, like :q blocks quitting:
-// the buffer stays, an error says why.
+// Opening a file over unsaved changes keeps them: the old buffer stays
+// open beside the new one, still modified.
 func TestOpenModified(t *testing.T) {
 	a := pickerDir(t, map[string]string{"a.go": "x"})
 	typeKeys(a, "iy")
@@ -102,9 +102,11 @@ func TestOpenModified(t *testing.T) {
 
 	typeKeys(a, " fa")
 	pressKey(a, tcell.KeyEnter)
-	require.Equal(t, "y", a.buf.String())
-	require.Equal(t, "", a.path)
-	require.True(t, a.msg.err)
+	require.Equal(t, "x", a.buf.String())
+	require.Equal(t, "a.go", a.path)
+	require.False(t, a.msg.err)
+	require.True(t, a.anyModified(), "the scratch buffer is still modified")
+	require.Len(t, a.docs, 2)
 }
 
 // :o (and :open, :e, :edit) opens by name; a missing file is a new empty

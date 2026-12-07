@@ -19,13 +19,13 @@ func (a *App) runCommand(line string) (quit bool) {
 
 	switch name {
 	// q refuses to drop unsaved changes, like Helix; q! does it anyway
-	case "q", "quit":
-		if a.modified() {
+	case "q", "quit", "qa", "quit-all":
+		if a.anyModified() {
 			a.msg = message{text: "unsaved changes: :w to save, :q! to discard", err: true}
 			return false
 		}
 		return true
-	case "q!", "quit!":
+	case "q!", "quit!", "qa!", "quit-all!":
 		return true
 	// o, open, e and edit open a file in place of this one
 	case "o", "open", "e", "edit":
@@ -40,7 +40,30 @@ func (a *App) runCommand(line string) (quit bool) {
 	case "w", "write":
 		a.write(args)
 	case "wq", "x":
-		return a.write(args)
+		if !a.write(args) {
+			return false
+		}
+		return !a.anyModified()
+	case "wa", "write-all":
+		a.writeAll()
+	case "wqa", "xa", "write-quit-all":
+		return a.writeAll()
+	case "rla", "reload-all":
+		a.reloadAll()
+	case "bn", "bnext", "buffer-next":
+		a.cycle(1)
+	case "bp", "bprev", "buffer-previous":
+		a.cycle(-1)
+	case "bc", "bclose", "buffer-close":
+		a.closeDoc(false)
+	case "bc!", "bclose!", "buffer-close!":
+		a.closeDoc(true)
+	case "b", "buffer":
+		if len(args) == 0 {
+			a.bufferPicker()
+			break
+		}
+		a.bufferArg(args[0])
 	default:
 		a.msg = message{text: fmt.Sprintf("unknown command: %s", name), err: true}
 	}

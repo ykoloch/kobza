@@ -71,6 +71,12 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 		u.modeNormal = u.statuslineInsert
 		u.branch = u.statuslineInsert
 	}
+	// the bufferline takes the top row: all the rest is drawn one row down
+	if len(st.Tabs) > 1 {
+		real := scr
+		scr = &shifted{Screen: scr}
+		defer drawBufferline(real, &u, st.Tabs)
+	}
 	cells := newCells(buf, sel)
 	cursor := cells.cursors[cells.primary]
 	cursorLineNumber, _ := buf.LineOf(cursor)
