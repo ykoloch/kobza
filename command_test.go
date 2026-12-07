@@ -25,7 +25,7 @@ func TestTypeInCommandLine(t *testing.T) {
 	require.Equal(t, mode.Command, a.mode)
 	require.Equal(t, "jd3", a.cmdline, "the colon is not part of it")
 	require.Equal(t, "foo bar", a.buf.String())
-	require.Equal(t, text.Range{}, a.sel)
+	require.Equal(t, text.Range{}, a.sel.Primary())
 	require.Zero(t, a.count)
 }
 

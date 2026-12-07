@@ -98,7 +98,7 @@ func TestDraw(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), 0, text.Range{}, mode.Normal, ao, Status{})
+			Draw(scr, text.New([]byte(c.content)), 0, text.Single(text.Range{}), mode.Normal, ao, Status{})
 			require.Equal(t, c.want, rows(scr, textCol))
 		})
 	}
@@ -108,8 +108,8 @@ func TestDraw(t *testing.T) {
 // new one doesn't cover must not survive.
 func TestDrawClearsPreviousFrame(t *testing.T) {
 	scr := newScreen(t, 20, 3)
-	Draw(scr, text.New([]byte("hello\nworld")), 0, text.Range{}, mode.Normal, ao, Status{})
-	Draw(scr, text.New([]byte("hi")), 0, text.Range{}, mode.Normal, ao, Status{})
+	Draw(scr, text.New([]byte("hello\nworld")), 0, text.Single(text.Range{}), mode.Normal, ao, Status{})
+	Draw(scr, text.New([]byte("hi")), 0, text.Single(text.Range{}), mode.Normal, ao, Status{})
 	require.Equal(t, []string{"hi", "", ""}, rows(scr, textCol))
 }
 
@@ -140,7 +140,7 @@ func TestDrawGutter(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, c.height)
-			Draw(scr, text.New([]byte(c.content)), 0, text.Range{}, mode.Normal, ao, Status{})
+			Draw(scr, text.New([]byte(c.content)), 0, text.Single(text.Range{}), mode.Normal, ao, Status{})
 			require.Equal(t, c.want, rows(scr, 0))
 		})
 	}
@@ -215,7 +215,7 @@ func TestDrawScrolled(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(content)), c.top, text.Range{}, mode.Normal, ao, Status{})
+			Draw(scr, text.New([]byte(content)), c.top, text.Single(text.Range{}), mode.Normal, ao, Status{})
 			require.Equal(t, c.want, rows(scr, 0))
 		})
 	}
@@ -255,7 +255,7 @@ func cursorCell(t *testing.T, scr tcell.SimulationScreen) (x, y, width int) {
 }
 
 // at is an empty selection at off: its cursor sits on off itself.
-func at(off int) text.Range { return text.Range{Anchor: off, Head: off} }
+func at(off int) text.Selection { return text.Single(text.Range{Anchor: off, Head: off}) }
 
 // Draw places the cursor via Range.Cursor: on a forward selection that's
 // the last selected rune, not Head (which is one past it).
@@ -274,7 +274,7 @@ func TestDrawCursorFromSelection(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte("abc")), 0, c.sel, mode.Normal, ao, Status{})
+			Draw(scr, text.New([]byte("abc")), 0, text.Single(c.sel), mode.Normal, ao, Status{})
 			x, _, _ := cursorCell(t, scr)
 			require.Equal(t, c.wantX, x)
 		})
@@ -353,7 +353,7 @@ func TestDrawSelection(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			scr := newScreen(t, 20, 3)
-			Draw(scr, text.New([]byte(c.content)), c.top, c.sel, mode.Normal, ao, Status{})
+			Draw(scr, text.New([]byte(c.content)), c.top, text.Single(c.sel), mode.Normal, ao, Status{})
 			require.Equal(t, c.want, marks(scr))
 		})
 	}
@@ -446,7 +446,7 @@ func TestDrawCursorline(t *testing.T) {
 		name    string
 		content string
 		top     int
-		sel     text.Range
+		sel     text.Selection
 		want    []string
 	}{
 		// 'e' (offset 5) is on line 1: only row 1 is a band
@@ -456,10 +456,10 @@ func TestDrawCursorline(t *testing.T) {
 		// an empty line has no text at all: still a full band
 		{"empty line", "a\n\nb", 0, at(2), []string{".......", "@------", "......."}},
 		// selection and cursor are drawn over the band
-		{"selection wins over the band", "abcd", 0, text.Range{Anchor: 0, Head: 3}, []string{"##@----", ".......", "......."}},
+		{"selection wins over the band", "abcd", 0, text.Single(text.Range{Anchor: 0, Head: 3}), []string{"##@----", ".......", "......."}},
 		// a selection running onto another line doesn't drag the band there:
 		// [0,4) puts the cursor on 'c' (3), so row 0 stays base past the '\n'
-		{"selection on other lines", "ab\ncd", 0, text.Range{Anchor: 0, Head: 4}, []string{"###....", "@------", "......."}},
+		{"selection on other lines", "ab\ncd", 0, text.Single(text.Range{Anchor: 0, Head: 4}), []string{"###....", "@------", "......."}},
 		// a tab's cells are band, not holes
 		{"tab on the cursor line", "\tx", 0, at(1), []string{"----@--", ".......", "......."}},
 		// scrolled: the band follows the line, not the screen row
@@ -495,7 +495,7 @@ func TestDrawLayers(t *testing.T) {
 
 	scr := newScreen(t, 10, 2)
 	// "ab\ncd", [3,5) selects "cd" on line 1; the cursor sits on 'd'
-	Draw(scr, text.New([]byte("ab\ncd")), 0, text.Range{Anchor: 3, Head: 5}, mode.Normal, th, Status{})
+	Draw(scr, text.New([]byte("ab\ncd")), 0, text.Single(text.Range{Anchor: 3, Head: 5}), mode.Normal, th, Status{})
 	style := func(x, y int) tcell.Style { _, _, s, _ := scr.GetContent(x, y); return s }
 
 	plain := tcell.StyleDefault.Foreground(hex(2)).Background(hex(1))

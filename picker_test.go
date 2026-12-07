@@ -32,7 +32,7 @@ func TestSpaceMenu(t *testing.T) {
 	typeKeys(a, "j")
 	require.Zero(t, a.pending)
 	require.Nil(t, a.picker)
-	require.Equal(t, text.Range{}, a.sel, "j didn't fall through to a motion")
+	require.Equal(t, text.Range{}, a.sel.Primary(), "j didn't fall through to a motion")
 
 	// a special key cancels too: the menu doesn't hang on Enter
 	typeKeys(a, " ")

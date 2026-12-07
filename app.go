@@ -29,7 +29,7 @@ type App struct {
 	scr   tcell.Screen
 	buf   *text.Buffer
 	theme *theme.Theme
-	sel   text.Range
+	sel   text.Selection
 	hist  history.History
 	// the current Insert session already has its undo point
 	insertSaved bool
@@ -38,11 +38,15 @@ type App struct {
 	path        string
 	saved       int // the buffer's Version as of the last load or write
 	mode        mode.Mode
-	pending     rune           // a prefix key waiting for its second key, like 'g'; 0 if none
-	height      int            // text rows on screen as of the last frame
-	cmdline     string         // typed after ':', the colon not included
-	msg         message        // the footer's bottom row until the next key
-	picker      *picker.Picker // open over the text; nil when closed
+	pending     rune   // a prefix key waiting for its second key, like 'g'; 0 if none
+	height      int    // text rows on screen as of the last frame
+	cmdline     string // typed after ':', the colon not included
+	// a prompt other than ':', like Helix's select: it labels the line and
+	// takes the typed text in place of a command
+	prompt   string
+	onPrompt func(line string)
+	msg      message        // the footer's bottom row until the next key
+	picker   *picker.Picker // open over the text; nil when closed
 
 	// the file tree, kept while hidden so its open folders survive
 	tree      *tree.Tree
@@ -76,7 +80,7 @@ func (a *App) Init() {
 func (a *App) Run() {
 	for {
 		a.height = render.TextHeight(a.scr)
-		cursorLine, _ := a.buf.LineOf(a.sel.Cursor(a.buf))
+		cursorLine, _ := a.buf.LineOf(a.sel.Primary().Cursor(a.buf))
 		a.top = view.Scroll(a.top, a.height, cursorLine)
 		// read every frame: a checkout in another pane shows on the next key
 		st := render.Status{
@@ -86,6 +90,7 @@ func (a *App) Run() {
 			Modified: a.modified(),
 
 			Cmdline: a.cmdline,
+			Prompt:  a.prompt,
 			Message: a.msg.text,
 			IsError: a.msg.err,
 			Picker:  a.picker,
@@ -135,7 +140,7 @@ func (a *App) open(path string) {
 	a.buf = text.New(content)
 	a.path = path
 	a.saved = a.buf.Version()
-	a.sel = text.Range{}
+	a.sel = text.Single(text.Range{})
 	a.hist = history.History{}
 	a.insertSaved = false
 	a.top = 0
@@ -184,11 +189,11 @@ func (a *App) redo() {
 // replace swaps the selection's runes for with as one undo step; with
 // nothing under the cursor it leaves no step.
 func (a *App) replace(with string) {
-	if w := a.sel.MinWidth1(a.buf); w.From() == w.To() {
+	if !a.anythingToEdit() {
 		return
 	}
 	a.checkpoint()
-	a.sel = edit.Replace(a.buf, a.sel, with)
+	a.editRanges(func(buf *text.Buffer, r text.Range) text.Range { return edit.Replace(buf, r, with) })
 	a.leaveSelect()
 }
 
@@ -210,7 +215,9 @@ func (a *App) reload() {
 		a.buf.Insert(0, content)
 	}
 	a.saved = a.buf.Version()
-	a.sel = text.Range{Anchor: a.clampToRune(a.sel.Anchor), Head: a.clampToRune(a.sel.Head)}
+	a.sel = a.sel.Transform(func(r text.Range) text.Range {
+		return text.Range{Anchor: a.clampToRune(r.Anchor), Head: a.clampToRune(r.Head)}
+	})
 }
 
 // clampToRune pulls off back inside the buffer and onto the start of a
@@ -225,25 +232,31 @@ func (a *App) clampToRune(off int) int {
 
 // step, span and jump are the motion keys: in Select mode each extends
 // the selection from its anchor, in Normal it moves or makes an object.
-func (a *App) step(m motion.Motion, n int) text.Range {
-	if a.mode == mode.Select {
-		return motion.Extend(m, a.buf, a.sel, n)
-	}
-	return motion.Repeat(m, a.buf, a.sel, n)
+func (a *App) step(m motion.Motion, n int) text.Selection {
+	return a.sel.Transform(func(r text.Range) text.Range {
+		if a.mode == mode.Select {
+			return motion.Extend(m, a.buf, r, n)
+		}
+		return motion.Repeat(m, a.buf, r, n)
+	})
 }
 
-func (a *App) span(m motion.Motion, n int) text.Range {
-	if a.mode == mode.Select {
-		return motion.Extend(m, a.buf, a.sel, n)
-	}
-	return motion.Span(m, a.buf, a.sel, n)
+func (a *App) span(m motion.Motion, n int) text.Selection {
+	return a.sel.Transform(func(r text.Range) text.Range {
+		if a.mode == mode.Select {
+			return motion.Extend(m, a.buf, r, n)
+		}
+		return motion.Span(m, a.buf, r, n)
+	})
 }
 
-func (a *App) jump(m motion.Motion) text.Range {
-	if a.mode == mode.Select {
-		return motion.Extend(m, a.buf, a.sel, 1)
-	}
-	return m(a.buf, a.sel)
+func (a *App) jump(m motion.Motion) text.Selection {
+	return a.sel.Transform(func(r text.Range) text.Range {
+		if a.mode == mode.Select {
+			return motion.Extend(m, a.buf, r, 1)
+		}
+		return m(a.buf, r)
+	})
 }
 
 // toggleSelect is v: into Select mode and back to Normal. Entering at the
@@ -255,12 +268,15 @@ func (a *App) toggleSelect() {
 		return
 	}
 	a.mode = mode.Select
-	if a.sel.Anchor == a.sel.Head && a.sel.Head == a.buf.Len() && a.buf.Len() > 0 {
-		for start := range a.buf.RunesBack(a.sel.Anchor) {
-			a.sel.Anchor = start
-			break
+	a.sel = a.sel.Transform(func(r text.Range) text.Range {
+		if r.Anchor == r.Head && r.Head == a.buf.Len() && a.buf.Len() > 0 {
+			for start := range a.buf.RunesBack(r.Anchor) {
+				r.Anchor = start
+				break
+			}
 		}
-	}
+		return r
+	})
 }
 
 // leaveSelect returns to Normal after a verb acted on the selection.
@@ -268,4 +284,38 @@ func (a *App) leaveSelect() {
 	if a.mode == mode.Select {
 		a.mode = mode.Normal
 	}
+}
+
+// editRanges applies a verb to every range, first to last. An edit moves
+// everything after it, so each range is shifted by what the earlier ones
+// added or cut before the verb sees it; the verbs themselves know nothing
+// about the other ranges.
+func (a *App) editRanges(verb func(*text.Buffer, text.Range) text.Range) {
+	in := a.sel.Ranges()
+	out := make([]text.Range, len(in))
+	shift := 0
+	for i, r := range in {
+		r.Anchor += shift
+		r.Head += shift
+		before := a.buf.Len()
+		out[i] = verb(a.buf, r)
+		shift += a.buf.Len() - before
+	}
+	a.sel = text.NewSelection(out, a.sel.PrimaryIndex())
+}
+
+// insertAtCursors types s at every cursor.
+func (a *App) insertAtCursors(s string) {
+	a.editRanges(func(buf *text.Buffer, r text.Range) text.Range { return edit.Insert(buf, r, s) })
+}
+
+// anythingToEdit reports whether any range has a rune to act on: none
+// has one only with every cursor at the end of the buffer.
+func (a *App) anythingToEdit() bool {
+	for _, r := range a.sel.Ranges() {
+		if w := r.MinWidth1(a.buf); w.From() != w.To() {
+			return true
+		}
+	}
+	return false
 }

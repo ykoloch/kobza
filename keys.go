@@ -39,6 +39,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		a.count = 0
 		a.pending = 0
 		a.cmdline = ""
+		a.closePrompt()
 		a.insertSaved = false
 		return false
 	}
@@ -52,14 +53,14 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		}
 		switch ev.Key() {
 		case tcell.KeyRune:
-			a.sel = edit.Insert(a.buf, a.sel, string(ev.Rune()))
+			a.insertAtCursors(string(ev.Rune()))
 		case tcell.KeyEnter:
-			a.sel = edit.Insert(a.buf, a.sel, "\n")
+			a.insertAtCursors("\n")
 		case tcell.KeyTab:
-			a.sel = edit.Insert(a.buf, a.sel, "\t")
+			a.insertAtCursors("\t")
 		// terminals send Backspace as ^H or as DEL
 		case tcell.KeyBackspace, tcell.KeyBackspace2:
-			a.sel = edit.Backspace(a.buf, a.sel)
+			a.editRanges(edit.Backspace)
 		}
 		return false
 	}
@@ -73,6 +74,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		case tcell.KeyBackspace, tcell.KeyBackspace2:
 			if a.cmdline == "" {
 				a.mode = mode.Normal
+				a.closePrompt()
 				break
 			}
 			_, size := utf8.DecodeLastRuneInString(a.cmdline)
@@ -81,6 +83,12 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 			line := a.cmdline
 			a.cmdline = ""
 			a.mode = mode.Normal
+			if a.onPrompt != nil {
+				run := a.onPrompt
+				a.closePrompt()
+				run(line)
+				return false
+			}
 			return a.runCommand(line)
 		}
 		return false
@@ -95,10 +103,10 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		if ev.Key() == tcell.KeyCtrlD {
 			// no further than the last line at the bottom of the screen
 			a.top = min(a.top+half, max(a.buf.LineCount()-a.height, 0))
-			a.sel = motion.Repeat(motion.Down, a.buf, a.sel, half)
+			a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(motion.Down, a.buf, r, half) })
 		} else {
 			a.top = max(a.top-half, 0)
-			a.sel = motion.Repeat(motion.Up, a.buf, a.sel, half)
+			a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(motion.Up, a.buf, r, half) })
 		}
 		return false
 	}
@@ -167,6 +175,12 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	n := max(a.count, 1)
 	a.count = 0
 
+	// Alt chords are their own table: Alt-C copies a cursor up
+	if ev.Modifiers()&tcell.ModAlt != 0 {
+		a.altKey(key, n)
+		return false
+	}
+
 	switch key {
 	// navigation repeats; word objects span the whole way (3w = 3 words)
 	case 'h':
@@ -184,11 +198,11 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	case 'e':
 		a.sel = a.span(motion.NextWordEnd, n)
 	case ';':
-		a.sel = motion.Deselect(a.buf, a.sel)
+		a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Deselect(a.buf, r) })
 	// verbs act on the selection: 3wd deletes the three words 3w made
 	case 'd':
 		a.checkpoint()
-		a.sel = edit.Delete(a.buf, a.sel)
+		a.editRanges(edit.Delete)
 		a.leaveSelect()
 	// v toggles Select mode: motions extend the selection, not move it
 	case 'v':
@@ -200,7 +214,7 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// are one undo step
 	case 'c':
 		a.checkpointInsert()
-		a.sel = edit.Delete(a.buf, a.sel)
+		a.editRanges(edit.Delete)
 		a.mode = mode.Insert
 	// u steps back in history, U forward
 	case 'u':
@@ -210,36 +224,43 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// i inserts before the selection: it collapses to its start
 	case 'i':
 		a.mode = mode.Insert
-		from := a.sel.From()
-		a.sel = text.Range{Anchor: from, Head: from}
+		a.sel = a.sel.Transform(func(r text.Range) text.Range {
+			return text.Range{Anchor: r.From(), Head: r.From()}
+		})
 	// a inserts after the selection: it collapses to its end; an empty
 	// cursor steps past its rune, but not past '\n' onto the next line
 	case 'a':
 		a.mode = mode.Insert
-		end := a.sel.MinWidth1(a.buf).To()
-		if r, _ := a.buf.RuneAt(a.sel.Head); a.sel.Anchor == a.sel.Head && r == '\n' {
-			end = a.sel.Head
-		}
-		a.sel = text.Range{Anchor: end, Head: end}
+		a.sel = a.sel.Transform(func(r text.Range) text.Range {
+			end := r.MinWidth1(a.buf).To()
+			if c, _ := a.buf.RuneAt(r.Head); r.Anchor == r.Head && c == '\n' {
+				end = r.Head
+			}
+			return text.Range{Anchor: end, Head: end}
+		})
 	// A and I insert at the line's end and first non-blank: gl then a,
 	// gs then i, each collapsing the path its motion selected
 	case 'A':
 		a.mode = mode.Insert
-		end := motion.LineEnd(a.buf, a.sel).To()
-		a.sel = text.Range{Anchor: end, Head: end}
+		a.sel = a.sel.Transform(func(r text.Range) text.Range {
+			end := motion.LineEnd(a.buf, r).To()
+			return text.Range{Anchor: end, Head: end}
+		})
 	case 'I':
 		a.mode = mode.Insert
-		target := motion.FirstNonBlank(a.buf, a.sel).From()
-		a.sel = text.Range{Anchor: target, Head: target}
+		a.sel = a.sel.Transform(func(r text.Range) text.Range {
+			target := motion.FirstNonBlank(a.buf, r).From()
+			return text.Range{Anchor: target, Head: target}
+		})
 	// o and O open a line below or above, indented like this one
 	case 'o':
 		a.mode = mode.Insert
 		a.checkpointInsert()
-		a.sel = edit.OpenBelow(a.buf, a.sel)
+		a.editRanges(edit.OpenBelow)
 	case 'O':
 		a.mode = mode.Insert
 		a.checkpointInsert()
-		a.sel = edit.OpenAbove(a.buf, a.sel)
+		a.editRanges(edit.OpenAbove)
 	// g waits for a second key: gl, gh, gs, gg, ge
 	case 'g':
 		a.pending = 'g'
@@ -249,6 +270,8 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	// : opens the command line in the footer's bottom row
 	case ':':
 		a.mode = mode.Command
+	default:
+		a.selectionKey(key, n)
 	}
 	return false
 }

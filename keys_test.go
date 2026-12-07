@@ -53,7 +53,7 @@ func TestCount(t *testing.T) {
 func TestCountDoesNotMove(t *testing.T) {
 	a := &App{buf: text.New([]byte("foo bar"))}
 	typeKeys(a, "3")
-	require.Equal(t, text.Range{}, a.sel)
+	require.Equal(t, text.Range{}, a.sel.Primary())
 }
 
 // The cap blocks digits only: other keys still work at the cap, : opens
@@ -92,9 +92,9 @@ func TestCountedMotions(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			a := &App{buf: text.New([]byte(c.content)), sel: sel(c.start, c.start)}
+			a := &App{buf: text.New([]byte(c.content)), sel: text.Single(sel(c.start, c.start))}
 			typeKeys(a, c.keys)
-			sel := a.sel
+			sel := a.sel.Primary()
 			sel.GoalCol, sel.HasGoal = 0, false
 			require.Equal(t, c.want, sel)
 		})
@@ -104,9 +104,9 @@ func TestCountedMotions(t *testing.T) {
 // 2j: Down twice, the goal column carried across both steps.
 func TestCountedDown(t *testing.T) {
 	a := &App{buf: text.New([]byte("abc\nx\nabc"))}
-	a.sel = text.Range{Anchor: 2, Head: 2}
+	a.sel = text.Single(text.Range{Anchor: 2, Head: 2})
 	typeKeys(a, "2j")
-	require.Equal(t, text.Range{Anchor: 8, Head: 8, GoalCol: 2, HasGoal: true}, a.sel)
+	require.Equal(t, text.Range{Anchor: 8, Head: 8, GoalCol: 2, HasGoal: true}, a.sel.Primary())
 }
 
 // pressKey feeds one special key (Esc, Enter...) to handleKey.
@@ -123,7 +123,7 @@ func TestInsertMode(t *testing.T) {
 	// w selects "foo " [0,4); i collapses it to 0
 	typeKeys(a, "wi")
 	require.Equal(t, mode.Insert, a.mode)
-	require.Equal(t, text.Range{Anchor: 0, Head: 0}, a.sel)
+	require.Equal(t, text.Range{Anchor: 0, Head: 0}, a.sel.Primary())
 
 	pressKey(a, tcell.KeyEscape)
 	require.Equal(t, mode.Normal, a.mode)
@@ -134,25 +134,25 @@ func TestInsertMode(t *testing.T) {
 func TestEscInNormal(t *testing.T) {
 	a := &App{buf: text.New([]byte("foo bar"))}
 	typeKeys(a, "w3")
-	sel := a.sel
+	sel := a.sel.Primary()
 
 	pressKey(a, tcell.KeyEscape)
 	require.Equal(t, mode.Normal, a.mode)
 	require.Zero(t, a.count, "count dropped")
-	require.Equal(t, sel, a.sel, "selection kept")
+	require.Equal(t, sel, a.sel.Primary(), "selection kept")
 }
 
 // In insert mode a rune is text, not a command: d, w, q and digits all
 // land in the buffer, each right after the one before.
 func TestTypeInInsert(t *testing.T) {
 	a := &App{buf: text.New([]byte("ab"))}
-	a.sel = text.Range{Anchor: 1, Head: 1}
+	a.sel = text.Single(text.Range{Anchor: 1, Head: 1})
 
 	// i keeps the empty cursor at 1, between a and b
 	typeKeys(a, "idwq3п")
 	require.Equal(t, "adwq3пb", a.buf.String())
 	// п is 2 bytes: the cursor stands on b at 7, not 6
-	require.Equal(t, text.Range{Anchor: 7, Head: 7}, a.sel)
+	require.Equal(t, text.Range{Anchor: 7, Head: 7}, a.sel.Primary())
 	require.Equal(t, mode.Insert, a.mode, "still inserting")
 	require.Zero(t, a.count, "3 is text, not a count")
 
@@ -179,16 +179,16 @@ func TestSpecialKeysAreNotCommands(t *testing.T) {
 // as is. Both leave the cursor right after what they put in.
 func TestEnterTabInInsert(t *testing.T) {
 	a := &App{buf: text.New([]byte("ab"))}
-	a.sel = text.Range{Anchor: 1, Head: 1}
+	a.sel = text.Single(text.Range{Anchor: 1, Head: 1})
 
 	typeKeys(a, "i")
 	pressKey(a, tcell.KeyEnter)
 	require.Equal(t, "a\nb", a.buf.String())
-	require.Equal(t, text.Range{Anchor: 2, Head: 2}, a.sel, "start of the new line")
+	require.Equal(t, text.Range{Anchor: 2, Head: 2}, a.sel.Primary(), "start of the new line")
 
 	pressKey(a, tcell.KeyTab)
 	require.Equal(t, "a\n\tb", a.buf.String())
-	require.Equal(t, text.Range{Anchor: 3, Head: 3}, a.sel)
+	require.Equal(t, text.Range{Anchor: 3, Head: 3}, a.sel.Primary())
 	require.Equal(t, mode.Insert, a.mode)
 }
 
@@ -197,12 +197,12 @@ func TestEnterTabInInsert(t *testing.T) {
 func TestBackspaceInInsert(t *testing.T) {
 	for _, k := range []tcell.Key{tcell.KeyBackspace, tcell.KeyBackspace2} {
 		a := &App{buf: text.New([]byte("aпb"))}
-		a.sel = text.Range{Anchor: 3, Head: 3}
+		a.sel = text.Single(text.Range{Anchor: 3, Head: 3})
 
 		typeKeys(a, "i")
 		pressKey(a, k)
 		require.Equal(t, "ab", a.buf.String(), "key %v", k)
-		require.Equal(t, text.Range{Anchor: 1, Head: 1}, a.sel, "key %v", k)
+		require.Equal(t, text.Range{Anchor: 1, Head: 1}, a.sel.Primary(), "key %v", k)
 	}
 }
 
@@ -228,10 +228,10 @@ func TestAppend(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			a := &App{buf: text.New([]byte(c.content))}
-			a.sel = c.sel
+			a.sel = text.Single(c.sel)
 			typeKeys(a, "a")
 			require.Equal(t, mode.Insert, a.mode)
-			require.Equal(t, text.Range{Anchor: c.want, Head: c.want}, a.sel)
+			require.Equal(t, text.Range{Anchor: c.want, Head: c.want}, a.sel.Primary())
 		})
 	}
 }
@@ -259,10 +259,10 @@ func TestAppendLineEnd(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			a := &App{buf: text.New([]byte(c.content))}
-			a.sel = c.sel
+			a.sel = text.Single(c.sel)
 			typeKeys(a, "A")
 			require.Equal(t, mode.Insert, a.mode)
-			require.Equal(t, text.Range{Anchor: c.want, Head: c.want}, a.sel)
+			require.Equal(t, text.Range{Anchor: c.want, Head: c.want}, a.sel.Primary())
 		})
 	}
 }
@@ -294,7 +294,7 @@ func TestGotoPrefix(t *testing.T) {
 				pressKey(a, tcell.KeyEscape)
 				typeKeys(a, "l")
 			}
-			require.Equal(t, c.want, a.sel)
+			require.Equal(t, c.want, a.sel.Primary())
 			require.Equal(t, c.buf, a.buf.String(), "buffer untouched")
 			require.Equal(t, mode.Normal, a.mode)
 		})
@@ -311,13 +311,13 @@ func TestGInInsert(t *testing.T) {
 // gh and gs go back along the line: to its start, to its first non-blank.
 func TestGotoLineStart(t *testing.T) {
 	a := &App{buf: text.New([]byte("  abc"))}
-	a.sel = text.Range{Anchor: 4, Head: 4}
+	a.sel = text.Single(text.Range{Anchor: 4, Head: 4})
 	typeKeys(a, "gh")
-	require.Equal(t, text.Range{Anchor: 4, Head: 0}, a.sel, "gh")
+	require.Equal(t, text.Range{Anchor: 4, Head: 0}, a.sel.Primary(), "gh")
 
-	a.sel = text.Range{Anchor: 4, Head: 4}
+	a.sel = text.Single(text.Range{Anchor: 4, Head: 4})
 	typeKeys(a, "gs")
-	require.Equal(t, text.Range{Anchor: 4, Head: 2}, a.sel, "gs")
+	require.Equal(t, text.Range{Anchor: 4, Head: 2}, a.sel.Primary(), "gs")
 }
 
 // I inserts at the line's first non-blank: gs, then i collapses to From.
@@ -340,10 +340,10 @@ func TestInsertLineStart(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			a := &App{buf: text.New([]byte(c.content))}
-			a.sel = c.sel
+			a.sel = text.Single(c.sel)
 			typeKeys(a, "I")
 			require.Equal(t, mode.Insert, a.mode)
-			require.Equal(t, text.Range{Anchor: c.want, Head: c.want}, a.sel)
+			require.Equal(t, text.Range{Anchor: c.want, Head: c.want}, a.sel.Primary())
 		})
 	}
 }
@@ -351,12 +351,12 @@ func TestInsertLineStart(t *testing.T) {
 // gg and ge jump to the first and the last line, selecting nothing.
 func TestGotoFileEnds(t *testing.T) {
 	a := &App{buf: text.New([]byte("ab\ncd\nef\n"))}
-	a.sel = text.Range{Anchor: 4, Head: 4}
+	a.sel = text.Single(text.Range{Anchor: 4, Head: 4})
 	typeKeys(a, "gg")
-	require.Equal(t, text.Range{}, a.sel, "gg")
+	require.Equal(t, text.Range{}, a.sel.Primary(), "gg")
 
 	typeKeys(a, "ge")
-	require.Equal(t, text.Range{Anchor: 6, Head: 6}, a.sel, "ge")
+	require.Equal(t, text.Range{Anchor: 6, Head: 6}, a.sel.Primary(), "ge")
 }
 
 // o and O open a line below or above and enter insert on it.
@@ -367,7 +367,7 @@ func TestOpenLine(t *testing.T) {
 	require.Equal(t, mode.Insert, a.mode)
 
 	a = &App{buf: text.New([]byte("ab\ncd"))}
-	a.sel = text.Range{Anchor: 4, Head: 4}
+	a.sel = text.Single(text.Range{Anchor: 4, Head: 4})
 	typeKeys(a, "Ox")
 	require.Equal(t, "ab\nx\ncd", a.buf.String(), "O")
 	require.Equal(t, mode.Insert, a.mode)
@@ -375,7 +375,7 @@ func TestOpenLine(t *testing.T) {
 
 // cursorLine is the line the block cursor is on.
 func cursorLine(a *App) int {
-	line, _ := a.buf.LineOf(a.sel.Cursor(a.buf))
+	line, _ := a.buf.LineOf(a.sel.Primary().Cursor(a.buf))
 	return line
 }
 
@@ -426,7 +426,7 @@ func TestHalfPageNotInInsert(t *testing.T) {
 	typeKeys(a, "i")
 	pressKey(a, tcell.KeyCtrlD)
 	require.Zero(t, a.top)
-	require.Equal(t, text.Range{}, a.sel)
+	require.Equal(t, text.Range{}, a.sel.Primary())
 	require.Equal(t, "a\nb\nc\nd", a.buf.String())
 }
 
@@ -440,7 +440,7 @@ func TestUndoInsertSession(t *testing.T) {
 
 	typeKeys(a, "u")
 	require.Equal(t, "ab", a.buf.String())
-	require.Equal(t, text.Range{}, a.sel)
+	require.Equal(t, text.Range{}, a.sel.Primary())
 
 	typeKeys(a, "U")
 	require.Equal(t, "xyzab", a.buf.String())
@@ -511,7 +511,7 @@ func TestChangeIsOneUndoStep(t *testing.T) {
 	typeKeys(a, "u")
 	require.Equal(t, "foo bar", a.buf.String())
 	// the selection c cut comes back with the text
-	require.Equal(t, text.Range{Anchor: 0, Head: 4}, a.sel)
+	require.Equal(t, text.Range{Anchor: 0, Head: 4}, a.sel.Primary())
 }
 
 // r waits for one key and swaps the whole selection for it; the mode and
@@ -521,7 +521,7 @@ func TestReplaceKey(t *testing.T) {
 	typeKeys(a, "wrX")
 	require.Equal(t, "XXXXbar", a.buf.String())
 	require.Equal(t, mode.Normal, a.mode)
-	require.Equal(t, text.Range{Anchor: 0, Head: 4}, a.sel)
+	require.Equal(t, text.Range{Anchor: 0, Head: 4}, a.sel.Primary())
 }
 
 // Enter and Tab are valid replacements; Esc cancels and the pending 'r'
@@ -567,36 +567,36 @@ func TestSelectToggle(t *testing.T) {
 	typeKeys(a, "vl")
 	pressKey(a, tcell.KeyEsc)
 	require.Equal(t, mode.Normal, a.mode)
-	require.Equal(t, text.Range{Anchor: 0, Head: 2}, a.sel)
+	require.Equal(t, text.Range{Anchor: 0, Head: 2}, a.sel.Primary())
 }
 
 // In Select the anchor stays and l, h grow and shrink the selection from it.
 func TestSelectExtends(t *testing.T) {
 	a := &App{buf: text.New([]byte("foo bar"))}
 	typeKeys(a, "vll")
-	require.Equal(t, text.Range{Anchor: 0, Head: 3}, a.sel)
+	require.Equal(t, text.Range{Anchor: 0, Head: 3}, a.sel.Primary())
 	typeKeys(a, "h")
-	require.Equal(t, text.Range{Anchor: 0, Head: 2}, a.sel)
+	require.Equal(t, text.Range{Anchor: 0, Head: 2}, a.sel.Primary())
 }
 
 // Over the anchor the selection turns around and keeps the anchor's rune.
 func TestSelectTurnsAround(t *testing.T) {
 	a := &App{buf: text.New([]byte("foo bar"))}
 	typeKeys(a, "lvh")
-	require.Equal(t, text.Range{Anchor: 2, Head: 0}, a.sel)
+	require.Equal(t, text.Range{Anchor: 2, Head: 0}, a.sel.Primary())
 	// back over the anchor: it steps back, and the rune the cursor started
 	// on (1) stays selected: [1,3)
 	typeKeys(a, "ll")
-	require.Equal(t, text.Range{Anchor: 1, Head: 3}, a.sel)
+	require.Equal(t, text.Range{Anchor: 1, Head: 3}, a.sel.Primary())
 }
 
 // A word motion extends across words, counts too: v2w from the start.
 func TestSelectWords(t *testing.T) {
 	a := &App{buf: text.New([]byte("foo bar baz"))}
 	typeKeys(a, "vw")
-	require.Equal(t, text.Range{Anchor: 0, Head: 4}, a.sel)
+	require.Equal(t, text.Range{Anchor: 0, Head: 4}, a.sel.Primary())
 	typeKeys(a, "w")
-	require.Equal(t, text.Range{Anchor: 0, Head: 8}, a.sel)
+	require.Equal(t, text.Range{Anchor: 0, Head: 8}, a.sel.Primary())
 }
 
 // j extends down by lines and keeps the goal column.
@@ -604,7 +604,7 @@ func TestSelectDown(t *testing.T) {
 	a := &App{buf: text.New([]byte("abc\nd\nefg"))}
 	typeKeys(a, "llvjj")
 	// column 2 survives the short middle line: the cursor lands on 'g'
-	require.Equal(t, text.Range{Anchor: 2, Head: 9, GoalCol: 2, HasGoal: true}, a.sel)
+	require.Equal(t, text.Range{Anchor: 2, Head: 9, GoalCol: 2, HasGoal: true}, a.sel.Primary())
 }
 
 // d, c and r act on the selection, then Select ends (c goes on to Insert).
@@ -629,15 +629,15 @@ func TestSelectCollapse(t *testing.T) {
 	a := &App{buf: text.New([]byte("foo bar"))}
 	typeKeys(a, "vll;")
 	require.Equal(t, mode.Select, a.mode)
-	require.Equal(t, text.Range{Anchor: 2, Head: 2}, a.sel)
+	require.Equal(t, text.Range{Anchor: 2, Head: 2}, a.sel.Primary())
 }
 
 // Entering at the very end steps the anchor back, so one rune is selected.
 func TestSelectAtEOF(t *testing.T) {
 	a := &App{buf: text.New([]byte("ab"))}
-	a.sel = text.Range{Anchor: 2, Head: 2}
+	a.sel = text.Single(text.Range{Anchor: 2, Head: 2})
 	typeKeys(a, "v")
-	require.Equal(t, text.Range{Anchor: 1, Head: 2}, a.sel)
+	require.Equal(t, text.Range{Anchor: 1, Head: 2}, a.sel.Primary())
 }
 
 // An undo step per verb still holds from Select.

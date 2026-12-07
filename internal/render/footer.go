@@ -27,6 +27,7 @@ type Status struct {
 	Modified bool
 
 	Cmdline string // typed after ':'; shown in command mode only
+	Prompt  string // the label before it; empty means ":"
 	Message string // a command's result, shown outside command mode
 	IsError bool   // Message is an error: painted in the theme's error color
 
@@ -73,7 +74,11 @@ func drawStatusline(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode, pos 
 // typed line with a cursor after it in command mode, else the message.
 func drawCommandLine(scr tcell.Screen, u *ui, y int, st Status, m mode.Mode) {
 	if m == mode.Command {
-		end := setString(scr, 0, y, ":"+st.Cmdline, u.base.Tcell())
+		label := st.Prompt
+		if label == "" {
+			label = ":"
+		}
+		end := setString(scr, 0, y, label+st.Cmdline, u.base.Tcell())
 		scr.SetContent(end, y, ' ', nil, u.base.Patch(u.cursor).Tcell())
 		return
 	}

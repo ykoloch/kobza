@@ -14,10 +14,14 @@ type ui struct {
 	selection    theme.Style // layer over the line
 	cursor       theme.Style // layer over everything, in normal mode
 	cursorInsert theme.Style // the same layer in insert mode
-	linenr       tcell.Style
-	linenrSel    tcell.Style // the cursor line's gutter
-	statusline   tcell.Style
-	modeNormal   tcell.Style // the mode chip, over statusline
+	// the other ranges of a multiple selection: not the primary one
+	selection2    theme.Style
+	cursor2       theme.Style
+	cursor2Insert theme.Style
+	linenr        tcell.Style
+	linenrSel     tcell.Style // the cursor line's gutter
+	statusline    tcell.Style
+	modeNormal    tcell.Style // the mode chip, over statusline
 	// the whole bar, chip included, in insert mode
 	statuslineInsert tcell.Style
 	// the git branch chip: the cursor line's band over the bar
@@ -49,6 +53,9 @@ func newUI(th *theme.Theme) ui {
 		selection:        th.Get("ui.selection.primary"),
 		cursor:           th.Get("ui.cursor.primary.normal"),
 		cursorInsert:     th.Get("ui.cursor.primary.insert"),
+		selection2:       th.Get("ui.selection"),
+		cursor2:          th.Get("ui.cursor.normal"),
+		cursor2Insert:    th.Get("ui.cursor.insert"),
 		linenr:           base.Patch(th.Get("ui.gutter")).Patch(th.Get("ui.linenr")).Tcell(),
 		linenrSel:        base.Patch(th.Get("ui.gutter.selected")).Patch(th.Get("ui.linenr.selected")).Tcell(),
 		statusline:       base.Patch(th.Get("ui.statusline")).Tcell(),

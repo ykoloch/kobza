@@ -59,7 +59,7 @@ func (r Range) PutCursor(buf *Buffer, pos int, extend bool) Range {
 	case r.Head >= r.Anchor && pos < r.Anchor:
 		anchor = nextBoundary(buf, anchor)
 	case r.Head < r.Anchor && pos >= r.Anchor:
-		anchor = prevBoundary(buf, anchor)
+		anchor = PrevBoundary(buf, anchor)
 	}
 	if anchor <= pos {
 		return Range{Anchor: anchor, Head: nextBoundary(buf, pos)}
@@ -73,10 +73,26 @@ func nextBoundary(buf *Buffer, off int) int {
 	return off + width
 }
 
-// prevBoundary is the start of the rune before off; at 0 it stays.
-func prevBoundary(buf *Buffer, off int) int {
+// PrevBoundary is the start of the rune before off; at 0 it stays.
+func PrevBoundary(buf *Buffer, off int) int {
 	for start := range buf.RunesBack(off) {
 		return start
 	}
 	return off
+}
+
+// Overlaps reports whether the ranges share a rune, or start at the same
+// offset (two cursors on one rune are one cursor). Touching ranges, one's
+// To at the other's From, don't overlap.
+func (r Range) Overlaps(o Range) bool {
+	return r.From() == o.From() || (r.To() > o.From() && o.To() > r.From())
+}
+
+// Merge is the smallest range covering both; two backward ranges stay
+// backward, any other mix comes out forward.
+func (r Range) Merge(o Range) Range {
+	if r.Anchor > r.Head && o.Anchor > o.Head {
+		return Range{Anchor: max(r.Anchor, o.Anchor), Head: min(r.Head, o.Head)}
+	}
+	return Range{Anchor: min(r.From(), o.From()), Head: max(r.To(), o.To())}
 }

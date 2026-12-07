@@ -18,30 +18,61 @@ const (
 	footerHeight = 2
 )
 
-// cellStyle is the style of the cell at offset off: the selection is laid
-// over line, the line's own style, and the cursor over both.
-func cellStyle(off int, sel text.Range, cursor int, line theme.Style, u *ui) tcell.Style {
-	s := line
-	if off >= sel.From() && off < sel.To() {
-		s = s.Patch(u.selection)
+// cells is what Draw paints a frame's selection with: every range, the
+// block cursor of each, and which of them is primary.
+type cells struct {
+	ranges  []text.Range
+	cursors []int // each range's cursor offset, in step with ranges
+	primary int   // index into both
+}
+
+func newCells(buf *text.Buffer, sel text.Selection) cells {
+	c := cells{ranges: sel.Ranges(), primary: sel.PrimaryIndex()}
+	for _, r := range c.ranges {
+		c.cursors = append(c.cursors, r.Cursor(buf))
 	}
-	if off == cursor {
-		s = s.Patch(u.cursor)
+	return c
+}
+
+// cellStyle is the style of the cell at offset off: the selection is laid
+// over line, the line's own style, and the cursor over both. The primary
+// range is drawn apart from the others.
+func cellStyle(off int, c cells, line theme.Style, u *ui) tcell.Style {
+	s := line
+	for i, r := range c.ranges {
+		if off >= r.From() && off < r.To() {
+			if i == c.primary {
+				s = s.Patch(u.selection)
+			} else {
+				s = s.Patch(u.selection2)
+			}
+		}
+	}
+	for i, cur := range c.cursors {
+		if off == cur {
+			if i == c.primary {
+				s = s.Patch(u.cursor)
+			} else {
+				s = s.Patch(u.cursor2)
+			}
+		}
 	}
 	return s.Tcell()
 }
 
-func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mode, th *theme.Theme, st Status) {
+func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mode.Mode, th *theme.Theme, st Status) {
 	u := newUI(th)
 	// insert recolors the cursor and the whole statusline; u is this
 	// frame's own copy, so the swap ends with the frame
 	if m == mode.Insert {
 		u.cursor = u.cursorInsert
+		u.cursor2 = u.cursor2Insert
 		u.statusline = u.statuslineInsert
 		u.modeNormal = u.statuslineInsert
 		u.branch = u.statuslineInsert
 	}
-	cursor := sel.Cursor(buf)
+	cells := newCells(buf, sel)
+	cursor := cells.cursors[cells.primary]
 	cursorLineNumber, _ := buf.LineOf(cursor)
 
 	// calculate space required for lines numbers
@@ -96,7 +127,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mo
 		lineStart := buf.Offset(n, 0)
 
 		for lineOff, r := range string(line) {
-			style := cellStyle(lineStart+lineOff, sel, cursor, lineBase, &u)
+			style := cellStyle(lineStart+lineOff, cells, lineBase, &u)
 			end := view.RuneEnd(r, x)
 			if r == '\t' {
 				// a tab is layout, not a glyph: spaces across its whole span
@@ -111,7 +142,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Range, m mode.Mo
 
 		// '\n' or the end of the buffer: no rune there, but its cell right
 		// after the text still shows the cursor or the selection
-		scr.SetContent(x+textLeft, y, ' ', nil, cellStyle(lineStart+len(line), sel, cursor, lineBase, &u))
+		scr.SetContent(x+textLeft, y, ' ', nil, cellStyle(lineStart+len(line), cells, lineBase, &u))
 	}
 	if row < height {
 		scr.SetContent(left+signWidth, row, '~', nil, u.linenr)

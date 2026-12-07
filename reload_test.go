@@ -43,8 +43,8 @@ func TestReloadPicksUpDisk(t *testing.T) {
 	a.runCommand("rl")
 
 	require.Equal(t, "ab", a.buf.String())
-	require.LessOrEqual(t, a.sel.Head, 2)
-	require.LessOrEqual(t, a.sel.Anchor, 2)
+	require.LessOrEqual(t, a.sel.Primary().Head, 2)
+	require.LessOrEqual(t, a.sel.Primary().Anchor, 2)
 }
 
 // Reload is an undo step: u brings the old text back, and the buffer is
@@ -74,12 +74,12 @@ func TestReloadSameContentNoStep(t *testing.T) {
 // the rune's start.
 func TestReloadCursorOffMidRune(t *testing.T) {
 	a := newFileApp(t, "abcdef")
-	a.sel = text.Range{Anchor: 3, Head: 3}
+	a.sel = text.Single(text.Range{Anchor: 3, Head: 3})
 	require.NoError(t, os.WriteFile(a.path, []byte("яяяя"), 0o644))
 
 	a.runCommand("reload")
 
-	require.Equal(t, text.Range{Anchor: 2, Head: 2}, a.sel)
+	require.Equal(t, text.Range{Anchor: 2, Head: 2}, a.sel.Primary())
 }
 
 // A file that's gone is an error in the footer, and the buffer is kept.
