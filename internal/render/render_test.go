@@ -1113,3 +1113,25 @@ func TestDrawFolds(t *testing.T) {
 	require.Contains(t, rowText(scr, 2), "four")
 	require.Contains(t, rowText(scr, 2), "5", "its number is the buffer's")
 }
+
+// Unused code is faded and deprecated code struck out, as the language
+// server tags it, whatever severity the diagnostic has.
+func TestDrawDiagnosticTags(t *testing.T) {
+	th, err := theme.Parse([]byte(`
+"ui.background" = { bg = "#000001" }
+"ui.text" = "#000002"
+"diagnostic.unnecessary" = { modifiers = ["dim"] }
+"diagnostic.deprecated" = { modifiers = ["crossed_out"] }
+`))
+	require.NoError(t, err)
+	scr := newScreen(t, 20, 4)
+	st := Status{Diags: []Diag{
+		{Start: 0, End: 3, Severity: 4, Tags: []int{1}},
+		{Start: 4, End: 7, Severity: 2, Tags: []int{2}},
+	}}
+	Draw(scr, text.New([]byte("abc def ghi\n")), 0, text.Single(text.Range{Anchor: 9, Head: 9}), mode.Normal, th, st)
+	attrs := func(x int) tcell.AttrMask { _, _, s, _ := scr.GetContent(x, 0); _, _, a := s.Decompose(); return a }
+	require.NotZero(t, attrs(textCol)&tcell.AttrDim, "abc faded")
+	require.NotZero(t, attrs(textCol+4)&tcell.AttrStrikeThrough, "def struck")
+	require.Zero(t, attrs(textCol+8)&(tcell.AttrDim|tcell.AttrStrikeThrough), "ghi plain")
+}

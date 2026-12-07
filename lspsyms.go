@@ -77,7 +77,7 @@ func (a *App) diagSpans() []render.Diag {
 	out := make([]render.Diag, 0, len(ds))
 	for _, d := range ds {
 		start, end := offsetIn(src, d.Range.Start, enc), offsetIn(src, d.Range.End, enc)
-		out = append(out, render.Diag{Start: start, End: max(end, start+1), Severity: max(int(d.Severity), 1), Message: d.Message})
+		out = append(out, render.Diag{Start: start, End: max(end, start+1), Severity: max(int(d.Severity), 1), Message: d.Message, Tags: d.Tags})
 	}
 	return out
 }

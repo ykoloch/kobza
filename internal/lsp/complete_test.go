@@ -43,3 +43,9 @@ func TestCompletionItems(t *testing.T) {
 	require.Len(t, completionItems(json.RawMessage(`[{"label":"a"}]`)), 1, "a bare list")
 	require.Empty(t, completionItems(json.RawMessage(`null`)))
 }
+
+func TestDiagnosticTags(t *testing.T) {
+	var ds []Diagnostic
+	require.NoError(t, json.Unmarshal([]byte(`[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"message":"x declared and not used","tags":[1]}]`), &ds))
+	require.Equal(t, []int{1}, ds[0].Tags)
+}

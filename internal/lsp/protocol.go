@@ -43,6 +43,8 @@ type Diagnostic struct {
 	Severity Severity `json:"severity,omitempty"`
 	Source   string   `json:"source,omitempty"`
 	Message  string   `json:"message"`
+	// 1: unnecessary (unused code, shown faded), 2: deprecated (struck out)
+	Tags []int `json:"tags,omitempty"`
 }
 
 // URI is the file:// URI of a path.

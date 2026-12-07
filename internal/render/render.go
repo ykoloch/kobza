@@ -149,7 +149,8 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 			if off == cursor {
 				cursorX = c.X
 			}
-			style := cellStyle(off, cells, lineBase.Patch(u.scope(st.Spans.Scope(off))).Patch(u.scope(st.diagScope(off))), &u)
+			tags := st.diagTagScopes(off)
+			style := cellStyle(off, cells, lineBase.Patch(u.scope(st.Spans.Scope(off))).Patch(u.scope(st.diagScope(off))).Patch(u.scope(tags[0])).Patch(u.scope(tags[1])), &u)
 			if c.Rune == '\t' {
 				// a tab is layout, not a glyph: spaces across its whole span
 				for cx := c.X; cx < c.End; cx++ {

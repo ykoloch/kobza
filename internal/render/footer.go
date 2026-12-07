@@ -130,6 +130,7 @@ type Diag struct {
 	Start, End int
 	Severity   int
 	Message    string
+	Tags       []int // LSP tags: 1 unnecessary, 2 deprecated
 }
 
 // diagScope is the theme scope of the worst diagnostic over byte off, ""
@@ -145,6 +146,25 @@ func (st Status) diagScope(off int) string {
 		return ""
 	}
 	return [...]string{"", "diagnostic.error", "diagnostic.warning", "diagnostic.info", "diagnostic.hint"}[min(worst, 4)]
+}
+
+// diagTagScopes are the extra theme scopes of the tags of the diagnostics
+// over byte off: unused code is faded, deprecated code struck out.
+func (st Status) diagTagScopes(off int) (scopes [2]string) {
+	for _, d := range st.Diags {
+		if off < d.Start || off >= d.End {
+			continue
+		}
+		for _, t := range d.Tags {
+			switch t {
+			case 1:
+				scopes[0] = "diagnostic.unnecessary"
+			case 2:
+				scopes[1] = "diagnostic.deprecated"
+			}
+		}
+	}
+	return scopes
 }
 
 // Complete is the command line's completion popup: the candidates for the

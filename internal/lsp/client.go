@@ -69,7 +69,7 @@ func Start(argv []string, root string, post func(func())) (*Client, error) {
 			"general": map[string]any{"positionEncodings": []string{"utf-8", "utf-16"}},
 			"textDocument": map[string]any{
 				"synchronization":    map[string]any{"didSave": true},
-				"publishDiagnostics": map[string]any{},
+				"publishDiagnostics": map[string]any{"tagSupport": map[string]any{"valueSet": []int{1, 2}}},
 				"hover":              map[string]any{"contentFormat": []string{"plaintext", "markdown"}},
 				"definition":         map[string]any{"linkSupport": true},
 				"declaration":        map[string]any{"linkSupport": true},
