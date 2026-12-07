@@ -14,6 +14,7 @@ type ui struct {
 	base         theme.Style            // background + text
 	cursorline   theme.Style            // base + the cursor line's band
 	selection    theme.Style            // layer over the line
+	occurrence   theme.Style            // layer over the other places of the symbol under the cursor
 	cursor       theme.Style            // layer over everything, in normal mode
 	cursorInsert theme.Style            // the same layer in insert mode
 	cursorSelect theme.Style            // and in select mode
@@ -60,6 +61,7 @@ func newUI(th *theme.Theme) ui {
 		base:               base,
 		cursorline:         base.Patch(th.Get("ui.cursorline.primary")),
 		selection:          th.Get("ui.selection").Patch(th.Get("ui.selection.primary")),
+		occurrence:         occurrenceStyle(th),
 		cursor:             modeCursorStyle(th, "normal", true),
 		cursorInsert:       modeCursorStyle(th, "insert", true),
 		cursorSelect:       modeCursorStyle(th, "select", true),
@@ -120,12 +122,33 @@ func (u *ui) sign(severity int, gutter tcell.Style) tcell.Style {
 // of them leaves the terminal's own cursor to show it in Helix; we draw
 // the block ourselves, so it gets reversed colors.
 func modeCursorStyle(th *theme.Theme, mode string, primary bool) theme.Style {
-	s := th.Get("ui.cursor").Patch(th.Get("ui.cursor." + mode))
+	// one scope, the most specific the theme sets, as in Helix: layering
+	// them would add up modifiers, and a theme's "reversed" on ui.cursor
+	// would flip the colors of its own ui.cursor.primary.normal
+	scope := "ui.cursor." + mode
 	if primary {
-		s = s.Patch(th.Get("ui.cursor.primary")).Patch(th.Get("ui.cursor.primary." + mode))
+		scope = "ui.cursor.primary." + mode
 	}
+	s := th.Get(scope)
 	if s == (theme.Style{}) {
 		s = theme.Style{Attrs: tcell.AttrReverse}
 	}
 	return s
+}
+
+// occurrenceStyle is the theme's "ui.highlight", the mark on the other
+// places of the symbol under the cursor. Many themes give it the
+// selection's own background, and then every place looks selected: that
+// one is underlined instead.
+func occurrenceStyle(th *theme.Theme) theme.Style {
+	hl := th.Get("ui.highlight")
+	sel := th.Get("ui.selection").Patch(th.Get("ui.selection.primary"))
+	if hl.Bg == tcell.ColorDefault || sel.Bg == tcell.ColorDefault {
+		return hl
+	}
+	if close(hl.Bg, sel.Bg) || (hl.Bg.IsRGB() && sel.Bg.IsRGB() && contrast(hl.Bg, sel.Bg) < occurrenceContrast) {
+		hl.Bg = tcell.ColorDefault
+		hl.Underline = tcell.UnderlineStyleSolid
+	}
+	return hl
 }

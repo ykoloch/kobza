@@ -212,8 +212,10 @@ func (a *App) Run() {
 			Prompt:  a.prompt.label,
 			Message: a.msg.text,
 			Pending: a.pendingKeys(),
-			IsError: a.msg.err,
-			Picker:  a.picker,
+
+			Relative: a.cfg.Editor.RelativeLineNumbers(),
+			IsError:  a.msg.err,
+			Picker:   a.picker,
 		}
 		if a.mode == mode.Normal {
 			st.Scope = a.breadcrumb()

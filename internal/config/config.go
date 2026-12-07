@@ -69,10 +69,23 @@ func (c Config) Formatter(name string) ([]string, bool) {
 	return nil, false
 }
 
+// Line number styles: Editor.LineNumber is one of these.
+const (
+	LineNumberAbsolute = "absolute"
+	LineNumberRelative = "relative"
+)
+
+// RelativeLineNumbers says whether the gutter counts from the cursor.
+func (e Editor) RelativeLineNumbers() bool { return e.LineNumber == LineNumberRelative }
+
 // Editor is the [editor] table.
 type Editor struct {
 	// lines of context kept around the cursor; Helix's default is 5
 	Scrolloff int `toml:"scrolloff"`
+	// "absolute" (the default) numbers the lines from the top; "relative"
+	// numbers them by their distance from the cursor's line, which keeps
+	// its own number, so 5j and 5k can be read off the screen
+	LineNumber string `toml:"line-number"`
 	// curly underlines for diagnostics, solid ones when off
 	Undercurl bool `toml:"undercurl"`
 	// read for Helix compatibility; used once completion exists
@@ -92,7 +105,8 @@ type Editor struct {
 // LSP is the [editor.lsp] table.
 type LSP struct {
 	DisplayInlayHints bool `toml:"display-inlay-hints"`
-	// mark the other places the symbol under the cursor occurs
+	// mark the other places the symbol under the cursor occurs; off unless
+	// asked for, it makes a word look selected
 	HighlightReferences bool `toml:"highlight-references"`
 }
 
@@ -128,7 +142,7 @@ func (e Editor) AutoSave() AutoSave {
 func Default() Config {
 	return Config{
 		Theme:  DefaultTheme,
-		Editor: Editor{Scrolloff: 5, AutoFormat: true, AutoCompletion: true, CompletionTriggerLen: 2, LSP: LSP{HighlightReferences: true}},
+		Editor: Editor{Scrolloff: 5, AutoFormat: true, AutoCompletion: true, CompletionTriggerLen: 2, LSP: LSP{}},
 	}
 }
 

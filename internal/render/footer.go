@@ -68,6 +68,11 @@ type Status struct {
 	Info   *Info
 	Picker *picker.Picker
 
+	// Relative numbers the lines by their distance from the cursor's line,
+	// which keeps its own number; not while typing in Insert mode, and not
+	// in a window without the cursor
+	Relative bool
+
 	// the file tree on the left, nil when hidden; TreeFocus: keys go to it
 	Tree      *tree.Tree
 	TreeFocus bool

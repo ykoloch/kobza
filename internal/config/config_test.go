@@ -35,7 +35,7 @@ undercurl = true
 scrolloff = 3
 completion-trigger-len = 1
 auto-save = { focus-lost = true, after-delay = { enable = true, timeout = 1500 } }
-line-number = "relative"   # not ours
+line-number = "relative"
 
 [editor.lsp]
 display-inlay-hints = true
@@ -51,6 +51,24 @@ x = "delete_selection"
 	require.True(t, cfg.Editor.AutoCompletion, "kept its default")
 	require.True(t, cfg.Editor.LSP.DisplayInlayHints)
 	require.Equal(t, AutoSave{FocusLost: true, DelayMs: 1500}, cfg.Editor.AutoSave())
+	require.True(t, cfg.Editor.RelativeLineNumbers())
+}
+
+// Numbers count from the top unless the config says otherwise.
+func TestLineNumberDefault(t *testing.T) {
+	require.False(t, Default().Editor.RelativeLineNumbers())
+	cfg, err := Load(write(t, "[editor]\nline-number = \"absolute\"\n"))
+	require.NoError(t, err)
+	require.False(t, cfg.Editor.RelativeLineNumbers())
+}
+
+// The other places of the symbol under the cursor are not marked unless the
+// config asks for it.
+func TestHighlightReferencesOffByDefault(t *testing.T) {
+	require.False(t, Default().Editor.LSP.HighlightReferences)
+	cfg, err := Load(write(t, "[editor.lsp]\nhighlight-references = true\n"))
+	require.NoError(t, err)
+	require.True(t, cfg.Editor.LSP.HighlightReferences)
 }
 
 func TestAutoSaveForms(t *testing.T) {

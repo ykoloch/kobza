@@ -8,6 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ykoloch/kobza/internal/config"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/text"
 )
@@ -225,4 +226,59 @@ func TestQuitModified(t *testing.T) {
 	require.True(t, a.modified(), "failed :w")
 	typeKeys(a, ":q!")
 	require.True(t, enter(a), ":q! drops the changes")
+}
+
+// :set line-number switches the gutter for the rest of the session, and
+// says what it did not understand.
+func TestSetLineNumber(t *testing.T) {
+	a := &App{buf: text.New([]byte("abc"))}
+	require.False(t, a.cfg.Editor.RelativeLineNumbers())
+
+	run(a, "set line-number relative")
+	require.True(t, a.cfg.Editor.RelativeLineNumbers())
+	run(a, "set line-number absolute")
+	require.False(t, a.cfg.Editor.RelativeLineNumbers())
+
+	for _, line := range []string{"set", "set line-number", "set line-number sideways", "set nothing at-all"} {
+		a.msg = message{}
+		run(a, line)
+		require.True(t, a.msg.err, line)
+	}
+	require.False(t, a.cfg.Editor.RelativeLineNumbers(), "none of those changed it")
+}
+
+// The setting reaches the screen: with it on, the lines above the cursor
+// count down to it.
+func TestRunDrawsRelativeNumbers(t *testing.T) {
+	a := bufDir(t, map[string]string{"a.txt": "a\nb\nc\nd\ne\n"})
+	a.cfg = config.Default()
+	scr := tcell.NewSimulationScreen("UTF-8")
+	require.NoError(t, scr.Init())
+	scr.SetSize(40, 12)
+	t.Cleanup(scr.Fini)
+	a.scr = scr
+	require.NoError(t, a.setTheme(config.DefaultTheme))
+	run(a, "o a.txt")
+
+	done := make(chan struct{})
+	go func() {
+		a.Run()
+		close(done)
+	}()
+	for _, r := range "jj:set line-number relative" {
+		scr.InjectKey(tcell.KeyRune, r, tcell.ModNone)
+	}
+	scr.InjectKey(tcell.KeyEnter, 0, tcell.ModNone)
+	for _, r := range ":qa" {
+		scr.InjectKey(tcell.KeyRune, r, tcell.ModNone)
+	}
+	scr.InjectKey(tcell.KeyEnter, 0, tcell.ModNone)
+	<-done
+
+	cells, w, _ := scr.GetContents()
+	var got []string
+	for y := range 5 {
+		got = append(got, string(cells[y*w+1].Runes))
+	}
+	require.Equal(t, []string{"2", "1", "3", "1", "2"}, got)
 }

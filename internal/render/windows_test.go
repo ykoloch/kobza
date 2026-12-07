@@ -10,6 +10,7 @@ import (
 	"github.com/ykoloch/kobza/internal/layout"
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/text"
+	"github.com/ykoloch/kobza/internal/view"
 )
 
 // cols reads columns [from, to) of row y.
@@ -138,4 +139,71 @@ func TestDrawPendingKeysFit(t *testing.T) {
 
 	Draw(scr, text.New(nil), 0, at(0), mode.Command, ao, Status{Pending: "2g"})
 	require.NotContains(t, rowText(scr, 4), "2g")
+}
+
+// numbers reads the gutter's number column of the first n rows.
+func numbers(scr tcell.Screen, n int) []string {
+	out := make([]string, n)
+	for y := range n {
+		out[y] = strings.TrimSpace(string(runeAt(scr, signWidth, y)))
+	}
+	return out
+}
+
+const sixLines = "a\nb\nc\nd\ne\nf"
+
+// Relative numbers count from the cursor's line, which keeps its own number.
+func TestDrawRelativeNumbers(t *testing.T) {
+	scr := newScreen(t, 20, 6)
+	// the cursor on the third line, offset 4
+	Draw(scr, text.New([]byte(sixLines)), 0, at(4), mode.Normal, ao, Status{Relative: true})
+	require.Equal(t, []string{"2", "1", "3", "1", "2", "3"}, numbers(scr, 6))
+
+	Draw(scr, text.New([]byte(sixLines)), 0, at(4), mode.Normal, ao, Status{})
+	require.Equal(t, []string{"1", "2", "3", "4", "5", "6"}, numbers(scr, 6), "absolute without the option")
+}
+
+// While typing the lines are numbered from the top, as in Helix.
+func TestDrawRelativeNumbersInInsert(t *testing.T) {
+	scr := newScreen(t, 20, 6)
+	Draw(scr, text.New([]byte(sixLines)), 0, at(4), mode.Insert, ao, Status{Relative: true})
+	require.Equal(t, []string{"1", "2", "3", "4", "5", "6"}, numbers(scr, 6))
+}
+
+// Scrolled, the distance still runs to the cursor's line, off the screen
+// or not.
+func TestDrawRelativeNumbersScrolled(t *testing.T) {
+	scr := newScreen(t, 20, 3)
+	Draw(scr, text.New([]byte(sixLines)), 3, at(0), mode.Normal, ao, Status{Relative: true})
+	require.Equal(t, []string{"3", "4", "5"}, numbers(scr, 3), "cursor on line 1, three above the top")
+}
+
+// A folded stretch counts as one line, the way 5j goes over it.
+func TestDrawRelativeNumbersOverAFold(t *testing.T) {
+	var folds view.Folds
+	folds.Add(view.Fold{Start: 1, End: 3}) // b with c and d hidden
+	scr := newScreen(t, 20, 4)
+	Draw(scr, text.New([]byte(sixLines)), 0, at(0), mode.Normal, ao, Status{Relative: true, Folds: &folds})
+	// a (the cursor, its own number), b folded over c and d, e, f
+	require.Equal(t, []string{"1", "1", "2", "3"}, numbers(scr, 4), "b is one line down, e two, f three")
+}
+
+// A window without the cursor has nothing to count from: absolute.
+func TestDrawRelativeNumbersInOtherWindow(t *testing.T) {
+	s := newScreen(t, 41, 8)
+	tr := layout.New()
+	tr.Split(1, layout.SideBySide)
+	other := Pane{Buf: text.New([]byte(sixLines)), Sel: at(4), Status: Status{Relative: true}}
+	Draw(s, text.New([]byte(sixLines)), 0, at(4), mode.Normal, ao, Status{
+		Relative: true,
+		Windows:  &Windows{Tree: tr, Active: 2, Others: map[int]Pane{1: other}},
+	})
+	left := make([]string, 6)
+	right := make([]string, 6)
+	for y := range 6 {
+		left[y] = strings.TrimSpace(string(runeAt(s, 1, y)))
+		right[y] = strings.TrimSpace(string(runeAt(s, 22, y)))
+	}
+	require.Equal(t, []string{"1", "2", "3", "4", "5", "6"}, left)
+	require.Equal(t, []string{"2", "1", "3", "1", "2", "3"}, right)
 }

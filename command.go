@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ykoloch/kobza/internal/config"
 	"github.com/ykoloch/kobza/internal/history"
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/layout"
@@ -55,6 +56,8 @@ func (a *App) runCommand(line string) (quit bool) {
 		a.onlyWindow()
 	case "tutor":
 		a.openTutor()
+	case "set", "set-option":
+		a.setOption(args)
 	// o, open, e and edit open a file in place of this one
 	case "o", "open", "e", "edit":
 		if len(args) == 0 {
@@ -240,4 +243,23 @@ func (a *App) openTutor() {
 	}
 	b := text.New(tutor.Text())
 	a.addDoc(&doc{buf: b, saved: b.Version(), sel: text.Single(text.Range{}), practice: true})
+}
+
+// setOption is :set <option> <value>: it changes a setting for as long as
+// the editor runs; the config file has the lasting one.
+func (a *App) setOption(args []string) {
+	if len(args) != 2 {
+		a.msg = message{text: "usage: :set line-number absolute|relative", err: true}
+		return
+	}
+	switch key, value := args[0], args[1]; key {
+	case "line-number":
+		if value != config.LineNumberAbsolute && value != config.LineNumberRelative {
+			a.msg = message{text: "line-number is absolute or relative", err: true}
+			return
+		}
+		a.cfg.Editor.LineNumber = value
+	default:
+		a.msg = message{text: "unknown option: " + key + " (there is line-number)", err: true}
+	}
 }

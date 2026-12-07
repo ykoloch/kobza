@@ -65,10 +65,19 @@ func main() {
 		app.regs.Sys = sys
 	}
 	app.Init()
-	if project {
-		// the folder is the project, shown in the file tree
+	switch {
+	case project:
+		// the folder is the project, shown in the file tree to pick a file
 		app.projectRoot, _ = os.Getwd()
 		app.showTree()
+	case !practice:
+		// the tree is there from the start, the keys stay with the text;
+		// the tutorial teaches opening it, so it starts without
+		app.showTree()
+		app.treeFocus = false
+		if path != "" {
+			app.tree.Reveal(path)
+		}
 	}
 	app.restoreFolds()
 	defer app.saveAllFolds()

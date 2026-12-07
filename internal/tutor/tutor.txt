@@ -939,12 +939,18 @@
 
      [editor]
      scrolloff = 5
+     line-number = "relative"
      auto-format = true
      auto-pairs = true
      auto-save = { focus-lost = true }
 
      [editor.lsp]
      display-inlay-hints = true
+
+ line-number = "relative" counts the lines from the cursor, the
+ way Vim users know: 3 2 1 [your line] 1 2 3. Then 5j goes to
+ the line marked 5. Try it now with   :set line-number relative
+ (the config keeps it for good; :set lasts until you quit).
 
  :theme opens a list of the bundled themes; moving over one
  shows it, Enter keeps it, Esc brings back the old one.
