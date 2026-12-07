@@ -1,23 +1,46 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/ykoloch/kobza/internal/clipboard"
 	"github.com/ykoloch/kobza/internal/config"
 	"github.com/ykoloch/kobza/internal/text"
+	"github.com/ykoloch/kobza/internal/tutor"
 )
+
+const usage = `Kobza, a modal text editor.
+
+Usage: kobza [file | folder]
+
+  --tutor   open the tutorial
+  --help    show this help
+`
 
 func main() {
 	var content []byte
 	var path string
-	project := false
+	project, practice := false, false
 	if len(os.Args) >= 2 {
-		path = os.Args[1]
+		switch arg := os.Args[1]; {
+		case arg == "--help" || arg == "-h":
+			fmt.Print(usage)
+			return
+		// the tutorial lives in an unnamed buffer: :w can't overwrite it
+		case arg == "--tutor":
+			content, practice = tutor.Text(), true
+		case strings.HasPrefix(arg, "-"):
+			fmt.Fprintf(os.Stderr, "kobza: unknown option %s\n\n%s", arg, usage)
+			os.Exit(2)
+		default:
+			path = arg
+		}
 
 		// a folder is a project, as in Helix: work in it, pick a file
-		if info, err := os.Stat(path); err == nil && info.IsDir() {
+		if info, err := os.Stat(path); path != "" && err == nil && info.IsDir() {
 			if err := os.Chdir(path); err != nil {
 				log.Fatalln(err)
 			}
@@ -36,6 +59,7 @@ func main() {
 	app.cfg, app.cfgErr = config.Load(config.Path())
 	app.buf = text.New(content)
 	app.path = path
+	app.practice = practice
 	// a nil *System in the interface would not be nil: set it only if found
 	if sys := clipboard.Detect(); sys != nil {
 		app.regs.Sys = sys

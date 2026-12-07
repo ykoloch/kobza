@@ -80,6 +80,7 @@ type App struct {
 	syn       syntaxCache
 	// the current Insert session already has its undo point
 	insertSaved bool
+	practice    bool // see doc
 	top         int
 	count       int // zero means "not typed in"
 	path        string
@@ -266,7 +267,7 @@ func (a *App) Run() {
 
 // modified reports unsaved changes: the buffer moved past the last save.
 func (a *App) modified() bool {
-	return a.buf.Version() != a.saved
+	return !a.practice && a.buf.Version() != a.saved
 }
 
 // open shows the file at path in a buffer of its own, a new file if it

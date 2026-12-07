@@ -1,0 +1,975 @@
+
+
+        _  __       _
+       | |/ /___   | |__  ____ __ _
+       | ' // _ \  | '_ \|_  // _` |
+       | . \ (_) | | |_) |/ /| (_| |
+       |_|\_\___/  |_.__//___|\__,_|
+
+       A modal text editor: select first, then act.
+
+
+                 Welcome to the Kobza tutorial!
+        Press the j key until you reach the introduction.
+
+
+
+=================================================================
+=                        INTRODUCTION                           =
+=================================================================
+
+ Welcome to Kobza! It is a modal editor: it has different modes
+ for different jobs. The two you will use most are Normal mode
+ and Insert mode. In Normal mode the keys you type do not put
+ text in the file; they select text and act on it. In Insert
+ mode the keys type text. This is what makes editing quick.
+
+ The idea behind Kobza is simple:
+
+     FIRST YOU SELECT SOMETHING, THEN YOU DO SOMETHING WITH IT.
+
+ You always see what you are about to change before you change
+ it. This is the same as in an ordinary editor, where you
+ select with the mouse and then press a key.
+
+ This tutor is for practice. Type in it as much as you like:
+ your changes are never saved, and quitting does not ask about
+ them. To start over, run the tutor again.
+
+ Some icons in the statusline come from a Nerd Font. If you see
+ empty boxes, set a Nerd Font in your terminal.
+
+ Make sure CapsLock is off. Hold the j key until you reach the
+ first lesson.
+
+
+
+
+
+
+
+
+=================================================================
+=                 1.1 BASIC CURSOR MOVEMENT                     =
+=================================================================
+
+          ↑
+          k       * h is on the left
+      ← h   l →   * l is on the right
+          j       * j looks like a down arrow
+          ↓
+
+ The cursor moves with the h, j, k, l keys, as shown above. The
+ arrow keys work too, but hjkl are faster: they sit right under
+ your fingers, next to the keys you will use all the time.
+
+ Try moving around to get a feel for hjkl. When you are ready,
+ hold j to go to the next lesson.
+
+
+
+
+
+
+
+=================================================================
+=                      1.2 EXITING KOBZA                        =
+=================================================================
+
+ 1. Type : to enter Command mode. The cursor jumps to the
+    bottom of the screen.
+ 2. Type q and press Enter to quit.
+
+ Note: quitting fails if there are unsaved changes. To quit and
+       DISCARD them, type q! and press Enter.
+
+ Esc takes you out of Command mode, or out of any other
+ half-typed command, back to a clean Normal mode.
+
+ Try it when you have finished the tutor. To get it back later
+ run   kobza --tutor   from the shell, or type   :tutor   inside
+ Kobza.
+
+
+
+
+
+
+
+=================================================================
+=                  1.3 SELECT, THEN ACT                         =
+=================================================================
+
+ In Kobza a movement does not just move the cursor, it SELECTS
+ the text it passed over. Then a command, like d for delete,
+ acts on that selection.
+
+ Put the cursor at the start of the line below, then press w:
+
+     Delete these words from this line.
+
+ The word and the space after it are now highlighted. That
+ highlighted text is the selection. Press d and it is gone.
+ Press w and d again, until the line is empty.
+
+ A count in front of a movement selects the whole span at once.
+ On the line below, type 3w and look at the highlight, then
+ press d:
+
+     one two three four
+
+ It selects three words in one go, not just the third one.
+
+ If you change your mind, ; turns the selection back into a
+ plain cursor.
+
+
+
+
+
+
+
+=================================================================
+=                      1.4 DELETING                             =
+=================================================================
+
+ With nothing but the cursor in place, the selection is the one
+ character under it. So d on its own deletes a character.
+
+ Delete the extra characters in the line below with h, l and d:
+
+     Thhe cattt sat on thee mat.
+
+ To delete a whole line, select it with x and press d:
+
+ 1. Move to any of the lines marked with -->
+ 2. Type x. The whole line is selected.
+ 3. Type d.
+
+ --> This line is not wanted.
+ --> Neither is this one.
+ --> This one stays.
+ --> This one is no use either.
+
+ A count works here too: 3x selects three lines.
+
+
+
+
+
+
+
+=================================================================
+=                      1.5 INSERT MODE                          =
+=================================================================
+
+ To type text, enter Insert mode. Esc takes you back to Normal.
+
+   i   insert before the selection
+   a   insert after the selection
+   I   insert at the first non-blank character of the line
+   A   insert at the end of the line
+   o   open a new line below and insert there
+   O   open a new line above and insert there
+
+ Fix the lines below. For each one move onto it, enter Insert
+ mode with the key suggested, type, and press Esc:
+
+ 1. Add the missing word here (use i):   Kobza is editor.
+ 2. Add the end of this line (use A):    The line ends
+ 3. Open a line below (use o) and type "second" under "first":
+    first
+ 4. Open a line above (use O) and type "first" over "second":
+    second
+
+ While you type in Insert mode, brackets and quotes are closed
+ for you where it makes sense: type ( at the end of a line and
+ you get (). Type ) to step over the closing one.
+
+
+
+
+
+
+
+=================================================================
+=                      1.6 UNDO AND REDO                        =
+=================================================================
+
+   u   undo the last change
+   U   redo what you undid
+
+ Everything you type in one Insert session is a single step.
+
+ Delete the word "wrong" below with w and d, then press u to get
+ it back, and U to delete it again:
+
+     This line has a wrong word in it.
+
+
+
+
+
+
+
+=================================================================
+=                      1.7 SAVING A FILE                        =
+=================================================================
+
+ Type :w and press Enter to write the buffer to its file.
+
+   :w            write the file
+   :w <path>     write to <path> and use it from now on
+   :wq or :x     write the file and close the window
+   :q!           quit and throw the changes away
+
+ This tutor is never saved, so :w will refuse here. Try it on
+ a real file: type  :o practice.txt  and press Enter, type
+ something in it, and write it with :w.
+
+ Note: when the file is written, Kobza formats it first if the
+ language has a formatter. See lesson 5.5.
+
+
+
+
+
+
+
+=================================================================
+=                      CHAPTER 1 SUMMARY                        =
+=================================================================
+
+ * h j k l move the cursor.
+ * A movement selects what it passes over; d deletes the
+   selection, x selects a line, ; collapses the selection.
+ * i a I A o O start Insert mode, Esc leaves it.
+ * u undoes, U redoes.
+ * :q quits, :q! quits and discards, :w writes.
+
+ Next come the movements and what to do with a selection.
+
+
+
+
+
+
+
+
+=================================================================
+=                     2.1 WORD MOVEMENTS                        =
+=================================================================
+
+   w   select to the start of the next word
+   b   select back to the start of the previous word
+   e   select to the end of the next word
+
+   W B E work the same way on LONG words: runs of anything that
+   is not a space, so  foo.bar(baz)  is one long word.
+
+ Each of them takes a count: 3w, 2b, 4e.
+
+ Practice on the line below. Use w to select words and d to
+ delete the ones in brackets, then b to go back over them:
+
+     the quick [brown] fox [jumps] over the lazy dog
+
+ To see the difference between w and W, put the cursor at the
+ start of the next line and press w, then do it again with W:
+
+     std::vector<int>::iterator it = v.begin();
+
+
+
+
+
+
+
+=================================================================
+=                      2.2 LINE MOVEMENTS                       =
+=================================================================
+
+   g h   select to the start of the line
+   g l   select to the end of the line
+   g s   select to the first non-blank character of the line
+
+ g is a prefix: press g, then the second key.
+
+ Files:
+
+   g g   go to the start of the file
+   g e   go to the end of the file
+   G     go to a line: type the number first, 12G goes to line 12
+
+ Screen:
+
+   C-d   scroll down half a page      (hold Ctrl and press d)
+   C-u   scroll up half a page
+   C-f   scroll a page down           C-b   a page up
+   g t   go to the top of the screen  g c   to the middle
+   g b   go to the bottom of the screen
+   z z   scroll so the cursor is in the middle of the screen
+
+ Try them on this lesson: go to the start of the file with gg,
+ then to line 150 with 150G, then to the end with ge.
+
+ To delete from here to the end of the line, press gl then d:
+
+     Delete from HERE to the end of this line, but not the next.
+     This line is safe.
+
+
+
+
+
+
+
+=================================================================
+=                  2.3 FINDING A CHARACTER                      =
+=================================================================
+
+   f x   select up to and including the next x
+   t x   select up to, but not including, the next x
+   F x   select back to the previous x, including it
+   T x   select back to the previous x, not including it
+   A-.   repeat the last f, t, F or T  (hold Alt and press .)
+
+ Type f and then a character; the selection grows up to it.
+
+ Delete the text in the quotes below. Press t then " to select
+ up to the quote, then d:
+
+     say "everything between the quotes goes" and stay
+
+ Now put the cursor on the "s" of "say" and use f to jump over
+ the commas, one at a time, with A-. to repeat:
+
+     one, two, three, four, five, six
+
+
+
+
+
+
+
+=================================================================
+=                     2.4 SELECTING LINES                       =
+=================================================================
+
+   x     select the line. Press it again to add the next line.
+   X     grow the selection to whole lines
+   A-x   shrink the selection to the whole lines inside it
+
+ A count works: 3x selects three lines.
+
+ Select the three lines below with 3x and delete them:
+
+     remove me
+     remove me too
+     me as well
+     keep me
+
+ Now try this: select the first line, press x again twice to
+ add two more lines to the selection, and delete them.
+
+
+
+
+
+
+
+=================================================================
+=                      2.5 SELECT MODE                          =
+=================================================================
+
+ v switches Select mode on and off. In Select mode a movement
+ does not start a new selection, it EXTENDS the current one.
+
+ 1. Put the cursor at the start of "begin" below.
+ 2. Press v. The mode in the statusline says SELECT.
+ 3. Press w a few times, or l or j, and watch the selection grow.
+ 4. Press d to delete it. Select mode ends by itself.
+
+     begin deleting here and keep going to the end of this
+     sentence. THIS PART STAYS.
+
+ Press v a second time to leave Select mode without doing
+ anything. In Select mode the movements from lessons 2.1-2.3
+ all extend the selection: for example  vgld  deletes from the
+ cursor to the end of the line.
+
+
+
+
+
+
+
+=================================================================
+=                  2.6 CHANGE AND REPLACE                       =
+=================================================================
+
+   c     change: delete the selection and start Insert mode
+   r x   replace every selected character with x
+
+ Fix the line below. Select a word with w, press c, type the
+ right one and press Esc:
+
+     This sentance has a mispelled word and anothr one.
+
+ To change a single character, use r and the new one:
+
+     Fix thxs
+
+ Both c and d copy what they remove. If you do not want that,
+ use A-c and A-d (hold Alt): they delete without copying.
+
+
+
+
+
+
+
+=================================================================
+=                  2.7 COPY AND PASTE                           =
+=================================================================
+
+   y   yank (copy) the selection
+   p   paste after the selection
+   P   paste before the selection
+   R   replace the selection with the yanked text
+
+ Selections you delete with d or c are yanked too.
+
+ 1. Select the word "copy" below with w and press y.
+ 2. Move to the end of the line with gl and press p.
+ 3. Select "paste" and press R: the yanked text takes its place.
+
+     copy this word:  paste
+
+ To use the system clipboard instead, put Space in front:
+
+   Space y   yank to the system clipboard
+   Space p   paste from it after the selection
+   Space P   paste from it before the selection
+   Space R   replace the selection with it
+
+ Space is a prefix too: after it Kobza shows a menu of what the
+ next key does. Press Space now and read it, then Esc.
+
+
+
+
+
+
+
+=================================================================
+=                      2.8 TEXT OBJECTS                         =
+=================================================================
+
+   m i x   select INSIDE the object x
+   m a x   select AROUND the object x
+
+ The object x is a pair of brackets or quotes: ( ) [ ] { } < >
+ " ' `  or  w for a word, or m for the closest brackets around
+ you, whichever kind they are.
+
+ Put the cursor anywhere inside the brackets below, press mi( to
+ select what is inside, and then c to change it:
+
+     call(first argument, second argument)
+
+ Now the same with ma( to select the brackets as well:
+
+     remove (the whole parenthesis) from this line
+
+ And with the quotes. Use mi" to select the text inside them:
+
+     name = "replace me"
+
+ Other examples:   miw   the word under the cursor
+                   maw   the word with the space next to it
+                   mim   inside the closest brackets
+
+ A count picks an outer pair: 2mi( selects inside the second
+ pair of parentheses around the cursor.
+
+     f(a, g(b, h(c)))
+
+
+
+
+
+
+
+=================================================================
+=                      2.9 SURROUND                             =
+=================================================================
+
+   m s x   surround the selection with the pair x
+   m d x   delete the surrounding pair x
+   m r x y replace the surrounding pair x with y
+   m m     go to the matching bracket
+
+ Select the word below with miw and press ms( to wrap it:
+
+     wrap word in brackets
+
+ Now delete the quotes around it. Put the cursor inside and
+ press md" :
+
+     "unquote me"
+
+ And change the brackets to square ones with mr([ :
+
+     (make me square)
+
+
+
+
+
+
+
+=================================================================
+=                      CHAPTER 2 SUMMARY                        =
+=================================================================
+
+ * w b e W B E select words; f t F T select up to a character.
+ * g h, g l, g s, g g, g e and G go places in a line or file.
+ * x selects lines; v extends the selection with any movement.
+ * c changes, r replaces, y p P R copy and paste.
+ * mi and ma select inside and around objects; ms md mr deal
+   with the pairs around them.
+ * A count in front of a movement selects the whole span.
+
+
+
+
+
+
+
+
+=================================================================
+=                 3.1 MORE THAN ONE CURSOR                      =
+=================================================================
+
+ A selection can be many selections at once. What you do next
+ happens at every one of them, at the same time.
+
+   C     copy the selection to the line below
+   A-C   copy it to the line above   (hold Alt and press C)
+   ,     keep only the main selection
+   A-,   remove the main selection
+   ( )   make the previous / next selection the main one
+
+ Add a cursor to each line of the list below by pressing C
+ three times at the first one, then press i and type "- ", and
+ Esc:
+
+     apples
+     bananas
+     cherries
+     dates
+
+ All four lines get the dash. Press , to go back to one cursor.
+
+
+
+
+
+
+
+=================================================================
+=                  3.2 SELECT WITH A REGEX                      =
+=================================================================
+
+   s     select every match of a regex INSIDE the selection
+   S     split the selection at every match of a regex
+   K     keep only the selections that match a regex
+   A-K   remove the selections that match a regex
+   A-s   split the selection into one selection per line
+   %     select the whole file
+
+ After s Kobza asks for the regex at the bottom of the screen.
+ Type it and press Enter; Esc cancels. The selection is shown
+ as you type.
+
+ Rename every "cat" below to "dog" in the paragraph:
+
+ 1. Select the three lines with 3x.
+ 2. Press s, type  cat  and press Enter. Now every "cat" is
+    selected, five of them.
+ 3. Press c, type  dog  and press Esc.
+
+     The cat sat. The cat ran.
+     A cat is a cat.
+     Cats are not cat food.
+
+ Now select just the numbers. Press x, then s and type  [0-9]+
+
+     r1, r22, r333 and more r4444.
+
+ To work in the whole file, press % first, then s.
+
+
+
+
+
+
+
+=================================================================
+=                     4.1 SEARCH                                =
+=================================================================
+
+   /     search forward for a regex
+   ?     search backward
+   n     go to the next match
+   N     go to the previous match
+   *     use the selected text as the search
+
+ The match is selected, so the usual commands work on it.
+
+ Press / and search for  tutor . Press Enter, then n to jump to
+ the next one, and N to go back.
+
+ Search for the next "TODO" and change it to "DONE":
+
+     ...
+     TODO
+
+ Select a word with miw and press *: the word becomes the
+ search, and n and N go to its other places.
+
+
+
+
+
+
+
+=================================================================
+=                       4.2 PICKERS                             =
+=================================================================
+
+ A picker is a list you narrow down by typing. The matching is
+ fuzzy: letters only have to appear in order.
+
+   Space f   open a file by name
+   Space F   the same from the current working directory
+   Space b   switch to an open buffer
+   Space /   search for text in all the files of the project
+   Space j   go back to a place in the jumplist
+   Space s   jump to a symbol in this file
+   Space S   search symbols in the whole project
+   Space ?   the command palette: every command, with its keys
+
+ In a picker: type to filter, C-n and C-p or the arrow keys
+ move, Enter picks, Esc closes. Files and search results show a
+ preview of what you would open.
+
+ Press Space ? now. Type "yank". Read what is there, then Esc.
+
+ You do not have to remember any key: the palette lists every
+ command, and the Space menu shows what comes after Space.
+
+
+
+
+
+
+
+=================================================================
+=                      4.3 THE FILE TREE                        =
+=================================================================
+
+   Space e   open the file tree, or focus it, or close it
+   Space E   show the current file in the tree
+
+ With the tree in focus:
+
+   j k       move up and down
+   l         open a folder or a file
+   Enter     open a file, or toggle a folder
+   h         close a folder, or go to the parent
+   /         filter the names by typing
+   Esc       give the focus back to the text
+
+ Open the tree, move around, press Esc and press Space e again
+ to close it.
+
+
+
+
+
+
+
+=================================================================
+=                 4.4 THE JUMPLIST AND BUFFERS                  =
+=================================================================
+
+ Before a big jump, such as G or a search or gd, Kobza remembers
+ where you were.
+
+   C-o   jump back to the previous place
+   C-i   jump forward again          (Tab does the same)
+   C-s   save the current place by hand
+
+ Every file you open is a buffer. When more than one is open the
+ top row lists them.
+
+   g n   go to the next buffer
+   g p   go to the previous buffer
+   g a   go to the last buffer you were in
+   :o <path>   open a file         :b <name>  go to a buffer
+   :bc   close the buffer, :bc! to close it and drop changes
+
+ Try it: press gg to jump to the top. Press C-o to come back.
+
+
+
+
+
+
+
+=================================================================
+=                       4.5 WINDOWS                             =
+=================================================================
+
+ The screen can be cut into windows. Each has its own cursor
+ and statusline, and they can show the same file or different
+ ones. Edits in one show up in the other at once.
+
+ Press C-w (hold Ctrl and press w), then:
+
+   v     split: the new window opens on the right
+   s     split: the new window opens below
+   h j k l  move to the window on that side
+   w     go to the next window, W to the previous one
+   q     close the window (the buffer stays open)
+   o     close every window but this one
+
+ Space w opens the same menu from the Space key.
+
+ Commands:  :vs [file]  :sp [file]  :only
+ :q closes a window, and quits when it is the last one.
+ :qa quits right away.
+
+ Try it: press C-w v, move down in one window, go back with
+ C-w h, and close the other window with C-w l then C-w q.
+
+
+
+
+
+
+
+=================================================================
+=                      CHAPTER 4 SUMMARY                        =
+=================================================================
+
+ * / ? n N * search; Space f, b, / and ? open pickers.
+ * Space e shows the file tree.
+ * C-o and C-i walk through the places you jumped from.
+ * g n and g p switch buffers; C-w opens the window commands.
+
+
+
+
+
+
+
+=================================================================
+=            5.1 SELECTING CODE BY ITS STRUCTURE                =
+=================================================================
+
+ Kobza reads your code with tree-sitter, so it knows where a
+ function, a block or a call begins and ends. Open a source file
+ for this lesson, such as a Go or Rust file.
+
+   A-o   grow the selection to the syntax node around it
+   A-i   shrink it back, or to the first child node
+   A-n   select the next sibling node
+   A-p   select the previous sibling node
+
+ (hold Alt and press the letter)
+
+ Put the cursor on a word in a function and press A-o again and
+ again: word, expression, statement, block, function. Then A-i
+ to go back down one step at a time.
+
+ Jump between parts of the code:
+
+   ] f   next function         [ f   previous function
+   ] t   next type             [ t   previous type
+   ] a   next parameter        [ a   previous parameter
+   ] c   next comment          [ c   previous comment
+   ] T   next test             [ T   previous test
+
+ These select the thing they land on, so ]f then d deletes a
+ function. They wrap around at the end of the file. A file with
+ no syntax tree says so in the bottom row.
+
+
+
+
+
+
+
+=================================================================
+=                       5.2 FOLDING                             =
+=================================================================
+
+   z a   toggle the fold at the cursor
+   z c   fold the innermost block around the cursor
+   z o   unfold the fold at the cursor
+   z M   fold everything
+   z R   unfold everything
+
+ A folded block is shown as one line that says how many lines
+ are hidden. Folds are remembered between sessions.
+
+ Folds need a language that Kobza reads with tree-sitter.
+
+
+
+
+
+
+
+=================================================================
+=                    5.3 THE LANGUAGE SERVER                    =
+=================================================================
+
+ Kobza talks to language servers, such as gopls for Go or
+ clangd for C. If the server is installed, it starts by itself
+ when you open a file of that language.
+
+   g d   go to the definition      g D   to the declaration
+   g y   go to the type definition g i   to the implementation
+   g r   list the references
+   Space k   show the documentation for the symbol
+   Space a   code actions: fixes and refactorings
+   Space r   rename the symbol everywhere
+   ] d  [ d  go to the next / previous diagnostic
+   Space d   list the diagnostics of this file
+   Space D   list the diagnostics of the whole project
+
+ Errors and warnings show up in the gutter and as underlines.
+ Put the cursor on one to read its message.
+
+ In Insert mode completions come up as you type; C-x asks for
+ them by hand. Function signatures show while you type the
+ arguments, and inlay hints (types, parameter names) can be
+ switched on in the config: see lesson 6.1.
+
+ After g d, C-o brings you back to where you were.
+
+
+
+
+
+
+
+=================================================================
+=                5.4 COMMENTS, INDENT AND LINES                 =
+=================================================================
+
+   Space c   comment or uncomment the selected lines
+   Space C   wrap the selection in a block comment
+   >         indent the selected lines
+   <         unindent them
+   J         join the selected lines into one
+   ~         swap the case of the selection
+   `         make it lowercase      A-`   uppercase
+   [ Space   add a blank line above  ] Space  add one below
+
+ Practice on the lines below: select them with 3x and indent
+ them with >, comment them with Space c, join them with J:
+
+     first
+     second
+     third
+
+
+
+
+
+
+
+=================================================================
+=               5.5 SHELL COMMANDS AND FORMATTING               =
+=================================================================
+
+ A selection can go through any shell command.
+
+   |     replace the selections with the output of a command
+   A-|   run a command on the selections and drop its output
+   !     insert the output of a command before the selections
+   A-!   append the output after the selections
+
+ Select the three lines below with 3x, press | and type
+ sort  and Enter. They come back in order:
+
+     c
+     a
+     b
+
+ Open an empty line with o, press Esc, then ! and type  date
+ and Enter to put the current date in it.
+
+ :format formats the file through the language server or the
+ formatter set in the config. It runs on :w by default.
+
+
+
+
+
+
+
+=================================================================
+=                      6.1 CONFIGURATION                        =
+=================================================================
+
+ Kobza reads its settings from
+
+     ~/.config/kobza/config.toml
+
+ The format is Helix's: the same keys mean the same things, and
+ a Helix [editor] table works as it is. For example:
+
+     theme = "catppuccin_mocha"
+
+     [editor]
+     scrolloff = 5
+     auto-format = true
+     auto-pairs = true
+     auto-save = { focus-lost = true }
+
+     [editor.lsp]
+     display-inlay-hints = true
+
+ :theme opens a list of the bundled themes; moving over one
+ shows it, Enter keeps it, Esc brings back the old one.
+
+ :reload reloads the current buffer from the disk.
+
+
+
+
+
+
+
+=================================================================
+=                          THE END                              =
+=================================================================
+
+ That is all the basics. To remember what is where:
+
+   * Space ?    the command palette
+   * Space      a menu of what follows
+   * C-w        the window menu
+   * :tutor     this tutorial, whenever you want it again
+
+ Remember the one rule: select first, then act. Everything else
+ in Kobza is a way to select more precisely, or to act on the
+ selection in a new way.
+
+ Happy editing!

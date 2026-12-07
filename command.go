@@ -7,8 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/ykoloch/kobza/internal/history"
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/layout"
+	"github.com/ykoloch/kobza/internal/mode"
+	"github.com/ykoloch/kobza/internal/text"
+	"github.com/ykoloch/kobza/internal/tutor"
+	"github.com/ykoloch/kobza/internal/view"
 )
 
 // runCommand runs a line typed after ':': its first word names the
@@ -48,6 +53,8 @@ func (a *App) runCommand(line string) (quit bool) {
 		}
 	case "only", "on":
 		a.onlyWindow()
+	case "tutor":
+		a.openTutor()
 	// o, open, e and edit open a file in place of this one
 	case "o", "open", "e", "edit":
 		if len(args) == 0 {
@@ -111,6 +118,10 @@ func (a *App) runCommand(line string) (quit bool) {
 // write saves the buffer to args[0] if given, which becomes the file's
 // path, else to a.path. It reports whether the file was written.
 func (a *App) write(args []string) bool {
+	if a.practice {
+		a.msg = message{text: "the tutorial is for practice: it is never saved", err: true}
+		return false
+	}
 	if len(args) > 0 {
 		a.path = args[0]
 	}
@@ -203,4 +214,30 @@ func humanSize(n int) string {
 		i++
 	}
 	return fmt.Sprintf("%.1f%s", size, units[i])
+}
+
+// openTutor starts the tutorial: in a buffer of its own with no file behind
+// it. It is for practice: whatever the student types stays in the buffer,
+// is never written, and never stops the editor from quitting. Run again,
+// it does not pile up copies: it goes back to the open one and starts it
+// over from the first line, the edits gone.
+func (a *App) openTutor() {
+	a.stash()
+	for i, d := range a.docs {
+		if !d.practice {
+			continue
+		}
+		a.switchTo(i)
+		old := a.buf
+		b := text.New(tutor.Text())
+		a.buf, a.sel, a.hist, a.saved, a.top = b, text.Single(text.Range{}), history.History{}, b.Version(), 0
+		a.folds = view.Folds{}
+		a.mode = mode.Normal
+		a.jumps.drop(old)
+		delete(a.inlays, old)
+		a.stash()
+		return
+	}
+	b := text.New(tutor.Text())
+	a.addDoc(&doc{buf: b, saved: b.Version(), sel: text.Single(text.Range{}), practice: true})
 }

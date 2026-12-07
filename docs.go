@@ -25,9 +25,15 @@ type doc struct {
 	top         int
 	folds       view.Folds
 	insertSaved bool
+	// a practice buffer, like the tutorial: edits are never saved and never
+	// count as unsaved changes
+	practice bool
 
 	syn syntaxCache
 }
+
+// modified reports unsaved changes in the buffer.
+func (d *doc) modified() bool { return !d.practice && d.buf.Version() != d.saved }
 
 // ensureDocs makes the list hold the current buffer at least.
 func (a *App) ensureDocs() {
@@ -43,6 +49,7 @@ func (a *App) stash() {
 	*a.docs[a.cur] = doc{
 		buf: a.buf, sel: a.sel, hist: a.hist, path: a.path, saved: a.saved, top: a.top, folds: a.folds,
 		insertSaved: a.insertSaved,
+		practice:    a.practice,
 		syn:         a.syn,
 	}
 }
@@ -52,6 +59,7 @@ func (a *App) load(d *doc) {
 	a.buf, a.sel, a.hist, a.path, a.saved, a.top = d.buf, d.sel, d.hist, d.path, d.saved, d.top
 	a.folds = d.folds
 	a.insertSaved = d.insertSaved
+	a.practice = d.practice
 	a.syn = d.syn
 	a.count, a.pending = 0, 0
 }
@@ -97,7 +105,7 @@ func (a *App) docIndex(path string) int {
 func (a *App) anyModified() bool {
 	a.stash()
 	for _, d := range a.docs {
-		if d.buf.Version() != d.saved {
+		if d.modified() {
 			return true
 		}
 	}
@@ -197,7 +205,7 @@ func (a *App) tabs() []render.Tab {
 	a.stash()
 	out := make([]render.Tab, len(a.docs))
 	for i, d := range a.docs {
-		out[i] = render.Tab{Name: tabName(d.path), Modified: d.buf.Version() != d.saved, Active: i == a.cur}
+		out[i] = render.Tab{Name: tabName(d.path), Modified: d.modified(), Active: i == a.cur}
 	}
 	return out
 }
@@ -216,7 +224,7 @@ func (a *App) bufferPicker() {
 	var items []string
 	for i, d := range a.docs {
 		flags := " "
-		if d.buf.Version() != d.saved {
+		if d.modified() {
 			flags = "+"
 		}
 		if i == a.cur {

@@ -285,7 +285,7 @@ func (a *App) windowsView() *render.Windows {
 		}
 		d := w.doc
 		st := render.Status{
-			Path: d.path, Modified: d.buf.Version() != d.saved, Folds: &d.folds,
+			Path: d.path, Modified: d.modified(), Folds: &d.folds,
 			Hints: a.hintsFor(d.buf), Signs: a.signsFor(d.path), Diags: a.diagSpansFor(d.buf, d.path),
 		}
 		if d == live {
