@@ -692,8 +692,13 @@
    /         filter the names by typing
    Esc       give the focus back to the text
 
+ The tree is the pane left of all the windows, so the window keys
+ reach it: Space w h goes into it from the leftmost window, and
+ Space w l (or C-w l) comes back, the tree staying open.
+
  Open the tree, move around, press Esc and press Space e again
- to close it.
+ to close it. Its width is "width" under [editor.file-tree] in
+ the config, or :set tree-width 40 for now.
 
 
 

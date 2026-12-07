@@ -396,6 +396,9 @@ func (a *App) treeKey(ev *tcell.EventKey) bool {
 		return a.treeFilterKey(ev)
 	}
 	switch ev.Key() {
+	// C-w goes on as usual: its window commands lead out of the tree
+	case tcell.KeyCtrlW:
+		return false
 	// Esc drops a filter first, then gives focus back to the text
 	case tcell.KeyEsc:
 		if a.tree.FilterActive() {

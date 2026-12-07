@@ -184,18 +184,18 @@ type Pane struct {
 // Area is the part of scr the windows share: under the bufferline when
 // it shows, right of the file tree if open, above the command line. Each
 // window's last row is its statusline.
-func Area(scr tcell.Screen, bufferline, tree bool) layout.Rect {
+func Area(scr tcell.Screen, bufferline, tree bool, treeW int) layout.Rect {
 	width, height := scr.Size()
 	if bufferline {
 		height--
 	}
-	return areaOf(width, height, tree)
+	return areaOf(width, height, tree, treeW)
 }
 
-func areaOf(width, height int, tree bool) layout.Rect {
+func areaOf(width, height int, tree bool, treeW int) layout.Rect {
 	left := 0
 	if tree {
-		left = treeWidth(width) + 1
+		left = treeWidth(treeW, width) + 1
 	}
 	return layout.Rect{X: left, W: max(width-left, 0), H: max(height-1, 0)}
 }
@@ -257,7 +257,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 	// the file tree takes the left side, the gutter starts right after it
 	left := 0
 	if st.Tree != nil {
-		w := treeWidth(width)
+		w := treeWidth(st.TreeWidth, width)
 		drawTree(scr, &u, st.Tree, st.TreeFocus, rect{0, 0, w, height})
 		left = w + 1
 	}
@@ -266,7 +266,7 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 	if w := st.Windows; w != nil && w.Tree.Len() > 1 {
 		// the windows share the area right of the tree
 		_, shown := scr.Size()
-		area := areaOf(width, shown, st.Tree != nil)
+		area := areaOf(width, shown, st.Tree != nil, st.TreeWidth)
 		for id, r := range w.Tree.Rects(area) {
 			win := &region{scr, r.X, r.Y, r.W, r.H}
 			if id == w.Active {
@@ -311,8 +311,9 @@ func drawPane(scr tcell.Screen, u *ui, p pane) {
 	cursor := cells.cursors[cells.primary]
 	cursorLineNumber, _ := buf.LineOf(cursor)
 	if !p.active {
-		// no cursor here: the eye is in the other window
-		cells.cursors = nil
+		// no cursor and no selection here, as in Helix: the eye is in the
+		// other window
+		cells.cursors, cells.ranges = nil, nil
 	}
 
 	// calculate space required for lines numbers

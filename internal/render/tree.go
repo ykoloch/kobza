@@ -15,10 +15,14 @@ const (
 	fileIcon       = ''
 )
 
-// treeWidth is the panel's width on a screen this wide: 30 columns, but
-// never more than a third of it.
-func treeWidth(width int) int {
-	return min(30, width/3)
+// treeWidth is the panel's width on a screen this wide. The default, want 0,
+// is 30 columns but never more than a third of the screen; a width asked
+// for is kept up to half of it, and never under 8.
+func treeWidth(want, width int) int {
+	if want <= 0 {
+		return min(30, width/3)
+	}
+	return min(max(want, 8), width/2)
 }
 
 // drawTree paints t into area, and a vertical line right of it: a row is

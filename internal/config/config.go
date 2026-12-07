@@ -98,8 +98,16 @@ type Editor struct {
 	// formatter; Helix's default is on
 	AutoFormat bool `toml:"auto-format"`
 	// bool, or { focus-lost = true, after-delay = { enable = true, timeout = 3000 } }
-	AutoSaveRaw any `toml:"auto-save"`
-	LSP         LSP `toml:"lsp"`
+	AutoSaveRaw any      `toml:"auto-save"`
+	LSP         LSP      `toml:"lsp"`
+	FileTree    FileTree `toml:"file-tree"`
+}
+
+// FileTree is the [editor.file-tree] table.
+type FileTree struct {
+	// columns of the panel; 0 is the default, 30 but a third of the screen
+	// at most
+	Width int `toml:"width"`
 }
 
 // LSP is the [editor.lsp] table.

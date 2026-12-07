@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/ykoloch/kobza/internal/config"
@@ -253,7 +254,7 @@ func (a *App) openTutor() {
 // the editor runs; the config file has the lasting one.
 func (a *App) setOption(args []string) {
 	if len(args) != 2 {
-		a.msg = message{text: "usage: :set line-number absolute|relative", err: true}
+		a.msg = message{text: "usage: :set line-number absolute|relative, :set tree-width <columns>", err: true}
 		return
 	}
 	switch key, value := args[0], args[1]; key {
@@ -263,7 +264,14 @@ func (a *App) setOption(args []string) {
 			return
 		}
 		a.cfg.Editor.LineNumber = value
+	case "tree-width":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 0 {
+			a.msg = message{text: "tree-width is a number of columns, 0 for the default", err: true}
+			return
+		}
+		a.cfg.Editor.FileTree.Width = n
 	default:
-		a.msg = message{text: "unknown option: " + key + " (there is line-number)", err: true}
+		a.msg = message{text: "unknown option: " + key + " (there are line-number and tree-width)", err: true}
 	}
 }

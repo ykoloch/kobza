@@ -75,6 +75,7 @@ type Status struct {
 
 	// the file tree on the left, nil when hidden; TreeFocus: keys go to it
 	Tree      *tree.Tree
+	TreeWidth int // columns it asks for; 0: the default
 	TreeFocus bool
 
 	// the windows, when the text area is cut in more than one; nil for one

@@ -107,9 +107,10 @@ func TestDrawOneWindowLayoutIsPlain(t *testing.T) {
 // the tree's columns and its line off the left.
 func TestArea(t *testing.T) {
 	scr := newScreen(t, 60, 5) // 60 x 7
-	require.Equal(t, layout.Rect{X: 0, Y: 0, W: 60, H: 6}, Area(scr, false, false))
-	require.Equal(t, layout.Rect{X: 0, Y: 0, W: 60, H: 5}, Area(scr, true, false))
-	require.Equal(t, layout.Rect{X: 21, Y: 0, W: 39, H: 6}, Area(scr, false, true))
+	require.Equal(t, layout.Rect{X: 0, Y: 0, W: 60, H: 6}, Area(scr, false, false, 0))
+	require.Equal(t, layout.Rect{X: 0, Y: 0, W: 60, H: 5}, Area(scr, true, false, 0))
+	require.Equal(t, layout.Rect{X: 21, Y: 0, W: 39, H: 6}, Area(scr, false, true, 0))
+	require.Equal(t, layout.Rect{X: 31, Y: 0, W: 29, H: 6}, Area(scr, false, true, 30), "asked for: up to half the screen")
 }
 
 // The keys of a command that is not finished are shown at the right of the
@@ -206,4 +207,37 @@ func TestDrawRelativeNumbersInOtherWindow(t *testing.T) {
 	}
 	require.Equal(t, []string{"1", "2", "3", "4", "5", "6"}, left)
 	require.Equal(t, []string{"2", "1", "3", "1", "2", "3"}, right)
+}
+
+// The panel's width: the default is 30 but a third of the screen; one asked
+// for is kept up to half of it, and never narrower than 8.
+func TestTreeWidth(t *testing.T) {
+	require.Equal(t, 30, treeWidth(0, 120))
+	require.Equal(t, 20, treeWidth(0, 60))
+	require.Equal(t, 45, treeWidth(45, 120))
+	require.Equal(t, 30, treeWidth(45, 60), "half of the screen")
+	require.Equal(t, 8, treeWidth(2, 120))
+}
+
+// A window without the cursor shows plain text: no cursor, no selection,
+// no band on a line, as in Helix. Its cursor and selection are still its own.
+func TestDrawInactiveWindowIsPlain(t *testing.T) {
+	scr := newScreen(t, 41, 8)
+	tr := layout.New()
+	tr.Split(1, layout.SideBySide)
+	other := Pane{
+		Buf:    text.New([]byte("alpha\nbeta")),
+		Sel:    text.Single(text.Range{Anchor: 0, Head: 5}), // "alpha" selected
+		Status: Status{Path: "a.txt"},
+	}
+	Draw(scr, text.New([]byte("gamma")), 0, at(1), mode.Normal, ao, Status{
+		Path:    "b.txt",
+		Windows: &Windows{Tree: tr, Active: 2, Others: map[int]Pane{1: other}},
+	})
+	u := newUI(ao)
+	plain := u.base.Tcell()
+	for x := textCol; x < textCol+5; x++ {
+		_, st, _ := scr.Get(x, 0)
+		require.Equal(t, plain, st, "column %d of the inactive window", x)
+	}
 }

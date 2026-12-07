@@ -71,6 +71,15 @@ func TestHighlightReferencesOffByDefault(t *testing.T) {
 	require.True(t, cfg.Editor.LSP.HighlightReferences)
 }
 
+// The file tree's width comes from [editor.file-tree]; 0, the default, is
+// left to the layout.
+func TestFileTreeWidth(t *testing.T) {
+	require.Zero(t, Default().Editor.FileTree.Width)
+	cfg, err := Load(write(t, "[editor.file-tree]\nwidth = 40\n"))
+	require.NoError(t, err)
+	require.Equal(t, 40, cfg.Editor.FileTree.Width)
+}
+
 func TestAutoSaveForms(t *testing.T) {
 	load := func(s string) AutoSave {
 		cfg, err := Load(write(t, s))

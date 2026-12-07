@@ -234,7 +234,7 @@ func (a *App) Run() {
 		}
 		if a.treeShown {
 			a.tree.Scroll(treeHeight)
-			st.Tree, st.TreeFocus = a.tree, a.treeFocus
+			st.Tree, st.TreeFocus, st.TreeWidth = a.tree, a.treeFocus, a.cfg.Editor.FileTree.Width
 		}
 		st.Folds = &a.folds
 		st.Hints = a.hintsView()

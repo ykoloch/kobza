@@ -57,7 +57,7 @@ func (a *App) windowArea() layout.Rect {
 	if a.scr == nil {
 		return layout.Rect{W: 80, H: 23}
 	}
-	return render.Area(a.scr, len(a.docs) > 1, a.treeShown)
+	return render.Area(a.scr, len(a.docs) > 1, a.treeShown, a.cfg.Editor.FileTree.Width)
 }
 
 // windowRects is each window's place on the screen.
@@ -168,13 +168,25 @@ func (a *App) onlyWindow() {
 	a.wins.byID = map[int]*window{a.wins.active: a.wins.byID[a.wins.active]}
 }
 
-// moveWindow gives the cursor to the neighbour in direction d.
+// moveWindow gives the cursor to the neighbour in direction d. The file
+// tree, when shown, is the pane left of all the windows: Left from the
+// leftmost one goes into it, and Right from it comes back, the tree staying
+// where it is.
 func (a *App) moveWindow(d layout.Dir) {
-	if a.windowCount() < 2 {
+	if a.treeFocus {
+		if d == layout.Right {
+			a.treeFocus = false
+		}
 		return
 	}
-	if id, ok := a.wins.tree.Neighbor(a.windowArea(), a.wins.active, d); ok {
-		a.focusWindow(id)
+	if a.windowCount() >= 2 {
+		if id, ok := a.wins.tree.Neighbor(a.windowArea(), a.wins.active, d); ok {
+			a.focusWindow(id)
+			return
+		}
+	}
+	if d == layout.Left && a.treeShown && a.tree != nil {
+		a.treeFocus = true
 	}
 }
 

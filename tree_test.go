@@ -202,3 +202,67 @@ func TestTreeCtrlNPAndCollapseAll(t *testing.T) {
 	r, _ = a.tree.Selected()
 	require.Equal(t, "sub", r.Name)
 }
+
+// The tree is the pane left of the windows: from it, l or C-w l or
+// space w l goes back to the text without hiding it, and h from the
+// leftmost window goes into it. Nothing else a window command does
+// reaches it.
+func TestTreeInWindowNavigation(t *testing.T) {
+	a := treeProject(t)
+	typeKeys(a, " e") // shown and focused
+	require.True(t, a.treeFocus)
+
+	for name, leave := range map[string]func(){
+		"space w l": func() { typeKeys(a, " wl") },
+		"C-w l":     func() { ctrlW(a, "l") },
+	} {
+		a.treeFocus = true
+		leave()
+		require.False(t, a.treeFocus, "%s leaves the tree", name)
+		require.True(t, a.treeShown, "%s keeps it open", name)
+
+		typeKeys(a, " wh")
+		require.True(t, a.treeFocus, "space w h goes into the tree")
+		typeKeys(a, " wj")
+		typeKeys(a, " wk")
+		typeKeys(a, " wh")
+		require.True(t, a.treeFocus, "the other directions stay in it")
+	}
+
+	// with the tree hidden there is nothing on the left
+	a.treeShown, a.treeFocus = false, false
+	typeKeys(a, " wh")
+	require.False(t, a.treeFocus)
+}
+
+// With windows split, h walks left through them and into the tree after
+// the leftmost; l from the tree lands in the window it came from.
+func TestTreeInSplitWindows(t *testing.T) {
+	a := treeProject(t)
+	typeKeys(a, " e")
+	pressKey(a, tcell.KeyEsc)
+	ctrlW(a, "v")
+	require.Equal(t, 2, a.windowCount())
+	right := a.wins.active
+
+	typeKeys(a, " wh")
+	require.NotEqual(t, right, a.wins.active)
+	require.False(t, a.treeFocus, "the left window first")
+	typeKeys(a, " wh")
+	require.True(t, a.treeFocus)
+	typeKeys(a, " wl")
+	require.False(t, a.treeFocus)
+	require.NotEqual(t, right, a.wins.active, "back where it came from")
+}
+
+// :set tree-width changes the panel's width for the session.
+func TestSetTreeWidth(t *testing.T) {
+	a := &App{buf: text.New(nil)}
+	run(a, "set tree-width 40")
+	require.Equal(t, 40, a.cfg.Editor.FileTree.Width)
+	run(a, "set tree-width wide")
+	require.True(t, a.msg.err)
+	require.Equal(t, 40, a.cfg.Editor.FileTree.Width, "a bad value changes nothing")
+	run(a, "set tree-width 0")
+	require.Zero(t, a.cfg.Editor.FileTree.Width)
+}
