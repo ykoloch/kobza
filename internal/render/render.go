@@ -143,30 +143,40 @@ func Draw(scr tcell.Screen, buf *text.Buffer, top int, sel text.Selection, m mod
 			scr.SetContent(left+signWidth+i, y, c, nil, gutterStyle)
 		}
 
-		x := 0
+		// inlay hints push the text after them to the right
+		x, shift := 0, 0
+		hint := func(off int) {
+			for _, h := range st.Hints[off] {
+				shift += drawHint(scr, &u, h, textLeft+x+shift, y, width, lineBase)
+			}
+		}
 		for c := range view.Cells(line) {
 			off := lineStart + c.Off
+			x = c.X
+			hint(off)
 			if off == cursor {
-				cursorX = c.X
+				cursorX = c.X + shift
 			}
 			tags := st.diagTagScopes(off)
 			style := cellStyle(off, cells, lineBase.Patch(u.scope(st.Spans.Scope(off))).Patch(u.scope(st.diagScope(off))).Patch(u.scope(tags[0])).Patch(u.scope(tags[1])), &u)
 			if c.Rune == '\t' {
 				// a tab is layout, not a glyph: spaces across its whole span
 				for cx := c.X; cx < c.End; cx++ {
-					scr.SetContent(cx+textLeft, y, ' ', nil, style)
+					scr.SetContent(cx+shift+textLeft, y, ' ', nil, style)
 				}
 			} else {
-				scr.SetContent(c.X+textLeft, y, c.Rune, nil, style)
+				scr.SetContent(c.X+shift+textLeft, y, c.Rune, nil, style)
 			}
 			x = c.End
 		}
+		hint(lineStart + len(line))
 
 		// '\n' or the end of the buffer: no rune there, but its cell right
 		// after the text still shows the cursor or the selection
 		if lineStart+len(line) == cursor {
-			cursorX = x
+			cursorX = x + shift
 		}
+		x += shift
 		scr.SetContent(x+textLeft, y, ' ', nil, cellStyle(lineStart+len(line), cells, lineBase, &u))
 
 		// a folded line says how much is behind it
@@ -241,6 +251,34 @@ func close(a, b tcell.Color) bool {
 func abs(n int32) int32 {
 	if n < 0 {
 		return -n
+	}
+	return n
+}
+
+// drawHint paints an inlay hint at column x of row y in the theme's hint
+// style, padding included, and says how many columns it took.
+func drawHint(scr tcell.Screen, u *ui, h Hint, x, y, width int, line theme.Style) int {
+	text := h.Text
+	if h.PadLeft {
+		text = " " + text
+	}
+	if h.PadRight {
+		text += " "
+	}
+	scope := "ui.virtual.inlay-hint"
+	style := line.Patch(u.scope(scope))
+	switch h.Kind {
+	case 1:
+		style = style.Patch(u.scope(scope + ".type"))
+	case 2:
+		style = style.Patch(u.scope(scope + ".parameter"))
+	}
+	n := 0
+	for _, r := range text {
+		if x+n < width {
+			scr.SetContent(x+n, y, r, nil, style.Tcell())
+		}
+		n++
 	}
 	return n
 }

@@ -32,9 +32,10 @@ type Client struct {
 	enc      Encoding
 	docs     map[string]int // open documents' versions, by URI
 	triggers []string
+	settings Settings
 	caps     struct {
 		Hover, Definition, References, Declaration, TypeDefinition, Implementation bool
-		DocumentSymbol, WorkspaceSymbol, Rename, Formatting, Completion            bool
+		DocumentSymbol, WorkspaceSymbol, Rename, Formatting, Completion, InlayHint bool
 	}
 }
 
@@ -42,6 +43,12 @@ type Client struct {
 // what is sent before the server answers is held back and goes out after.
 // root is the workspace folder.
 func Start(argv []string, root string, post func(func())) (*Client, error) {
+	return StartWith(argv, root, post, Settings{})
+}
+
+// StartWith is Start with the settings the server gets: as its
+// initialization options, and as the answer to its configuration requests.
+func StartWith(argv []string, root string, post func(func()), set Settings) (*Client, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = root
 	stdin, err := cmd.StdinPipe()
@@ -56,12 +63,13 @@ func Start(argv []string, root string, post func(func())) (*Client, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	c := &Client{cmd: cmd, post: post, docs: map[string]int{}}
+	c := &Client{cmd: cmd, post: post, docs: map[string]int{}, settings: set}
 	c.conn = NewConn(stdout, stdin, (*handler)(c))
 	c.conn.Call("initialize", map[string]any{
-		"processId":  os.Getpid(),
-		"clientInfo": map[string]string{"name": "kobza"},
-		"rootUri":    URI(root),
+		"processId":             os.Getpid(),
+		"clientInfo":            map[string]string{"name": "kobza"},
+		"initializationOptions": set.Init,
+		"rootUri":               URI(root),
 		"workspaceFolders": []map[string]string{
 			{"uri": URI(root), "name": "root"},
 		},
@@ -79,6 +87,7 @@ func Start(argv []string, root string, post func(func())) (*Client, error) {
 				"documentSymbol":     map[string]any{"hierarchicalDocumentSymbolSupport": true},
 				"rename":             map[string]any{},
 				"formatting":         map[string]any{},
+				"inlayHint":          map[string]any{},
 				"completion": map[string]any{"completionItem": map[string]any{
 					"snippetSupport": false, "documentationFormat": []string{"plaintext"},
 				}},
@@ -121,6 +130,7 @@ func (c *Client) initialized(raw json.RawMessage, err error) {
 	c.caps.Rename = on("renameProvider")
 	c.caps.Formatting = on("documentFormattingProvider")
 	c.caps.Completion = on("completionProvider")
+	c.caps.InlayHint = on("inlayHintProvider")
 	var cp struct {
 		Triggers []string `json:"triggerCharacters"`
 	}
@@ -409,10 +419,16 @@ func (h *handler) Request(method string, params json.RawMessage) (any, error) {
 	switch method {
 	case "workspace/configuration":
 		var p struct {
-			Items []json.RawMessage `json:"items"`
+			Items []struct {
+				Section string `json:"section"`
+			} `json:"items"`
 		}
 		_ = json.Unmarshal(params, &p)
-		return make([]any, len(p.Items)), nil // no settings: null for each
+		out := make([]any, len(p.Items)) // null for a section nobody set
+		for i, it := range p.Items {
+			out[i] = (*Client)(h).settings.Sections[it.Section]
+		}
+		return out, nil
 	case "client/registerCapability", "client/unregisterCapability",
 		"window/workDoneProgress/create", "window/showMessageRequest", "workspace/diagnostic/refresh":
 		return nil, nil

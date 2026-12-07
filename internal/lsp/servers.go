@@ -39,3 +39,29 @@ func LanguageID(lang string) string {
 	}
 	return lang
 }
+
+// Settings are what a server is told about how to work: its options at
+// start, and its sections of the editor's configuration.
+type Settings struct {
+	Init     any
+	Sections map[string]any
+}
+
+// SettingsFor is the settings of the server of lang: inlay hints, where a
+// server has them off until asked, are on when inlay is.
+func SettingsFor(lang string, inlay bool) Settings {
+	switch {
+	case lang == "go" && inlay:
+		gopls := map[string]any{"hints": map[string]any{
+			"assignVariableTypes":    true,
+			"compositeLiteralFields": true,
+			"compositeLiteralTypes":  true,
+			"constantValues":         true,
+			"functionTypeParameters": true,
+			"parameterNames":         true,
+			"rangeVariableTypes":     true,
+		}}
+		return Settings{Init: gopls, Sections: map[string]any{"gopls": gopls}}
+	}
+	return Settings{}
+}

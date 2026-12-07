@@ -53,6 +53,7 @@ func goApp2(t *testing.T) (*App, tcell.SimulationScreen, chan tcell.Event) {
 	src := "package p\n\ntype S struct{ Name string; Age int }\n\nfunc mk() S { return S{} }\n\nfunc g() {\n\ts := mk()\n\t\n}\n"
 	a := bufDir(t, map[string]string{"go.mod": "module p\n\ngo 1.21\n", "p.go": src})
 	a.cfg = config.Default()
+	a.cfg.Editor.LSP.DisplayInlayHints = true
 	scr := tcell.NewSimulationScreen("")
 	require.NoError(t, scr.Init())
 	scr.SetSize(80, 24)
@@ -120,4 +121,26 @@ func TestCompletionInLiteralWithGopls(t *testing.T) {
 	typeKeys(a, "v := S{Na")
 	pumpUntil(t, scr, ev, func() bool { return a.lc != nil })
 	require.Contains(t, labels(a), "Name")
+}
+
+// With hints on, gopls tells the types of variables and the names of
+// arguments; they come through as hints on the right lines.
+func TestInlayHintsWithGopls(t *testing.T) {
+	a, scr, ev := goApp2(t)
+	typeKeys(a, "x := mk()")
+	key(a, tcell.KeyEsc)
+	a.height = 20
+	pumpUntil(t, scr, ev, func() bool {
+		a.syncLSP()
+		a.syncHints()
+		a.refreshHints()
+		return len(a.inlay.hints) > 0
+	})
+	found := false
+	for _, h := range a.inlay.hints {
+		if h.hint.Kind == 1 && h.hint.Text == "S" || strings.Contains(h.hint.Text, "S") {
+			found = true
+		}
+	}
+	require.True(t, found, "the type of x: %v", a.inlay.hints)
 }

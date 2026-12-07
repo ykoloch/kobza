@@ -1135,3 +1135,30 @@ func TestDrawDiagnosticTags(t *testing.T) {
 	require.NotZero(t, attrs(textCol+4)&tcell.AttrStrikeThrough, "def struck")
 	require.Zero(t, attrs(textCol+8)&(tcell.AttrDim|tcell.AttrStrikeThrough), "ghi plain")
 }
+
+// An inlay hint is text between the code's, in the theme's hint style: what
+// follows it moves right, and the cursor with it.
+func TestDrawInlayHints(t *testing.T) {
+	th, err := theme.Parse([]byte(`
+"ui.background" = { bg = "#000001" }
+"ui.text" = "#000002"
+"ui.virtual.inlay-hint" = { fg = "#000009" }
+`))
+	require.NoError(t, err)
+	scr := newScreen(t, 30, 4)
+	// "ab" with a type hint before 'b': "a" + " int" + "b"
+	st := Status{Hints: map[int][]Hint{1: {{Text: "int", Kind: 1, PadLeft: true}}}}
+	Draw(scr, text.New([]byte("ab\n")), 0, text.Single(text.Range{Anchor: 1, Head: 1}), mode.Normal, th, st)
+	row := rowText(scr, 0)
+	require.Contains(t, row, "a intb")
+	_, _, hintStyle, _ := scr.GetContent(textCol+2, 0)
+	fg, _, _ := hintStyle.Decompose()
+	require.Equal(t, tcell.NewHexColor(9), fg, "the hint's own color")
+	_, _, textStyle, _ := scr.GetContent(textCol, 0)
+	fg, _, _ = textStyle.Decompose()
+	require.Equal(t, tcell.NewHexColor(2), fg)
+	// the cursor is on 'b', now at column 5
+	_, _, cur, _ := scr.GetContent(textCol+5, 0)
+	_, _, plain, _ := scr.GetContent(textCol+6, 0)
+	require.NotEqual(t, plain, cur, "the cursor moved with its rune")
+}

@@ -45,6 +45,9 @@ type Status struct {
 	Complete *Complete
 	// Menu is the language server's popup under the cursor in insert mode
 	Menu *Complete
+	// Hints are inlay hints by the byte offset they sit before: dimmed text
+	// drawn inside the line that is not in the buffer
+	Hints map[int][]Hint
 	// Folds are the folded lines: hidden, with a note on the line above
 	Folds   *view.Folds
 	Tabs    []Tab  // the open buffers; the bufferline shows when there are two
@@ -165,6 +168,14 @@ func (st Status) diagTagScopes(off int) (scopes [2]string) {
 		}
 	}
 	return scopes
+}
+
+// Hint is an inlay hint: text shown in the code, with its padding.
+type Hint struct {
+	Text     string
+	Kind     int // 1 type, 2 parameter
+	PadLeft  bool
+	PadRight bool
 }
 
 // Complete is the command line's completion popup: the candidates for the

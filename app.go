@@ -60,6 +60,7 @@ type App struct {
 	// command in hand was given a count
 	lastFind     lastFind
 	jumps        jumpList
+	inlay        inlayState
 	objStack     []objSel // what A-o grew the selection from
 	surOld       rune
 	counted      bool
@@ -171,6 +172,8 @@ func (a *App) Run() {
 		a.top = view.ScrollFolded(a.top, a.height, cursorLine, &a.folds)
 		a.refreshHighlight()
 		a.syncLSP()
+		a.syncHints()
+		a.refreshHints()
 		a.refreshSymbols()
 		// read every frame: a checkout in another pane shows on the next key
 		st := render.Status{
@@ -203,6 +206,7 @@ func (a *App) Run() {
 			st.Tree, st.TreeFocus = a.tree, a.treeFocus
 		}
 		st.Folds = &a.folds
+		st.Hints = a.hintsView()
 		render.Draw(a.scr, a.buf, a.top, a.sel, a.mode, a.theme, st)
 		a.scr.Show()
 
