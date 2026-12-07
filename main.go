@@ -16,9 +16,13 @@ const usage = `Kobza, a modal text editor.
 
 Usage: kobza [file | folder]
 
-  --tutor   open the tutorial
-  --help    show this help
+  --tutor     open the tutorial
+  --version   show the version
+  --help      show this help
 `
+
+// version is set at release time: -ldflags "-X main.version=v0.2.0".
+var version = "dev"
 
 func main() {
 	var content []byte
@@ -28,6 +32,9 @@ func main() {
 		switch arg := os.Args[1]; {
 		case arg == "--help" || arg == "-h":
 			fmt.Print(usage)
+			return
+		case arg == "--version" || arg == "-v":
+			fmt.Println("kobza", version)
 			return
 		// the tutorial lives in an unnamed buffer: :w can't overwrite it
 		case arg == "--tutor":
