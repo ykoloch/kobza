@@ -226,3 +226,23 @@ func TestObjects(t *testing.T) {
 	zs.Highlight([]byte("a = 1\n"))
 	require.Empty(t, zs.Objects("function", false))
 }
+
+// Folding finds functions, types, bracketed blocks and comment runs that
+// take several lines; nothing for a one-liner.
+func TestFoldRanges(t *testing.T) {
+	h, _ := New("go")
+	defer h.Close()
+	s := h.Session()
+	defer s.Close()
+	src := "package p\n\n// one\n// two\ntype T struct {\n\ta int\n}\n\nfunc f() {\n\tif true {\n\t\treturn\n\t}\n}\n\nfunc g() {}\n"
+	s.Highlight([]byte(src))
+	got := s.FoldRanges()
+	require.Contains(t, got, LineRange{2, 3}, "two comment lines are one block")
+	require.Contains(t, got, LineRange{4, 6}, "the struct")
+	require.Contains(t, got, LineRange{8, 12}, "the function")
+	require.Contains(t, got, LineRange{9, 11}, "the if block")
+	for _, r := range got {
+		require.NotEqual(t, 14, r.Start, "func g() {} is one line")
+	}
+	require.True(t, got[0].Start <= got[len(got)-1].Start, "sorted")
+}

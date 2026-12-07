@@ -34,7 +34,7 @@ type command struct {
 }
 
 // prefixes are the first keys of two-key bindings, by the name keys uses.
-var prefixes = map[rune]string{'g': "g", ' ': "space", 'm': "m", ']': "]", '[': "["}
+var prefixes = map[rune]string{'g': "g", ' ': "space", 'm': "m", ']': "]", '[': "[", 'z': "z"}
 
 // keyName is a key as the keys field spells it: "h", "A-d", "space".
 func keyName(key rune, alt bool) string {
@@ -307,6 +307,7 @@ func init() {
 		}},
 	}
 	commands = append(commands, syntaxMotions()...)
+	commands = append(commands, foldCommands()...)
 	for i := range commands {
 		if k := commands[i].keys; k != "" {
 			bindings[k] = &commands[i]

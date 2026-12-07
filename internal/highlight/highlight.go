@@ -605,3 +605,77 @@ func (s *Session) Objects(kind string, inside bool) []Object {
 	})
 	return slices.Compact(out)
 }
+
+// LineRange is a stretch of lines, both ends included.
+type LineRange struct{ Start, End int }
+
+// FoldRanges are the stretches of lines worth folding in the parsed
+// document: functions and types (by their textobjects, which also covers
+// languages that indent instead of using braces), anything the tree
+// closes with a bracket over several lines, and runs of comment lines.
+// Sorted by start, outermost first.
+func (s *Session) FoldRanges() []LineRange {
+	if s.tree == nil {
+		return nil
+	}
+	seen := map[LineRange]bool{}
+	var out []LineRange
+	add := func(start, end int) {
+		r := LineRange{start, end}
+		if end > start && !seen[r] {
+			seen[r] = true
+			out = append(out, r)
+		}
+	}
+	lineOf := func(off int) int { return bytes.Count(s.src[:min(off, len(s.src))], []byte{'\n'}) }
+
+	for _, kind := range []string{"function", "class"} {
+		for _, o := range s.Objects(kind, false) {
+			// a trailing newline in the object belongs to the line before
+			add(lineOf(o.Start), lineOf(max(o.End-1, o.Start)))
+		}
+	}
+
+	var walk func(n *sitter.Node)
+	walk = func(n *sitter.Node) {
+		start, end := int(n.StartPoint().Row), int(n.EndPoint().Row)
+		if end > start && n.IsNamed() && n.ChildCount() > 1 {
+			switch n.Child(int(n.ChildCount()) - 1).Type() {
+			case "}", ")", "]", "end":
+				add(start, end)
+			}
+		}
+		if end == start {
+			return
+		}
+		for i := range int(n.ChildCount()) {
+			walk(n.Child(i))
+		}
+	}
+	walk(s.tree.RootNode())
+
+	// comments on neighbouring lines are one block
+	var run *LineRange
+	for _, o := range s.Objects("comment", false) {
+		a, b := lineOf(o.Start), lineOf(max(o.End-1, o.Start))
+		if run != nil && a <= run.End+1 {
+			run.End = max(run.End, b)
+			continue
+		}
+		if run != nil {
+			add(run.Start, run.End)
+		}
+		run = &LineRange{a, b}
+	}
+	if run != nil {
+		add(run.Start, run.End)
+	}
+
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Start != out[j].Start {
+			return out[i].Start < out[j].Start
+		}
+		return out[i].End > out[j].End
+	})
+	return out
+}

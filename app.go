@@ -155,6 +155,7 @@ func (a *App) Run() {
 		if len(a.docs) > 1 {
 			a.height-- // the bufferline
 		}
+		a.syncFolds()
 		cursorLine, _ := a.buf.LineOf(a.sel.Primary().Cursor(a.buf))
 		// the cursor never sits in a fold: it opens
 		for a.folds.Hidden(cursorLine) {

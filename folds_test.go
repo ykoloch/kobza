@@ -1,10 +1,12 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/view"
 )
 
@@ -24,4 +26,66 @@ func TestVerticalSkipsFold(t *testing.T) {
 	typeKeys(a, "2k")
 	line, _ = a.buf.LineOf(a.sel.Primary().Cursor(a.buf))
 	require.Equal(t, 0, line, "stops at the top")
+}
+
+const foldSrc = "package p\n\nfunc f() {\n\tif true {\n\t\treturn\n\t}\n}\n\nfunc g() {\n\tx := 1\n}\n"
+
+func foldApp() *App { return &App{buf: text.New([]byte(foldSrc)), path: "x.go"} }
+
+func folded(a *App) []view.Fold { return a.folds.All() }
+
+// zc folds the innermost block around the cursor and takes the cursor to
+// its first line; zo opens it; za toggles.
+func TestFoldCloseOpenToggle(t *testing.T) {
+	a := foldApp()
+	a.sel = cursorAt(strings.Index(foldSrc, "return"))
+	typeKeys(a, "zc")
+	require.Len(t, folded(a), 1)
+	require.Equal(t, 3, folded(a)[0].Start, "the if block, not the function")
+	require.Equal(t, 3, a.cursorLine(), "the cursor on the fold's first line")
+
+	typeKeys(a, "zo")
+	require.Zero(t, a.folds.Len())
+
+	typeKeys(a, "za")
+	require.Equal(t, 1, a.folds.Len())
+	typeKeys(a, "za")
+	require.Zero(t, a.folds.Len(), "toggled back")
+
+	// zc again around the same place goes outward: the function
+	a.sel = cursorAt(strings.Index(foldSrc, "return"))
+	typeKeys(a, "zczc")
+	require.Equal(t, 1, a.folds.Len(), "the function holds the if")
+	require.Equal(t, 2, folded(a)[0].Start)
+}
+
+// zM closes the top-level folds, zR opens all.
+func TestFoldAll(t *testing.T) {
+	a := foldApp()
+	typeKeys(a, "zM")
+	require.Equal(t, 2, a.folds.Len(), "f and g; the if is inside f")
+	typeKeys(a, "zR")
+	require.Zero(t, a.folds.Len())
+}
+
+// A fold follows the text when lines are added above it, and goes when
+// its first line is changed.
+func TestFoldsSync(t *testing.T) {
+	a := foldApp()
+	typeKeys(a, "zM")
+	a.sel = cursorAt(0)
+	a.buf.Insert(0, []byte("// new\n"))
+	a.syncFolds()
+	require.Equal(t, 2, a.folds.Len())
+	require.Equal(t, 3, folded(a)[0].Start, "moved one line down")
+
+	a.buf.Insert(a.buf.Offset(3, 0), []byte("X"))
+	a.syncFolds()
+	require.Equal(t, 1, a.folds.Len(), "the changed header's fold is gone")
+}
+
+func TestFoldNoTree(t *testing.T) {
+	a := &App{buf: text.New([]byte("x\ny\n")), path: "n.txt"}
+	typeKeys(a, "zc")
+	require.True(t, a.msg.err)
 }

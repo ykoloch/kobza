@@ -15,6 +15,8 @@ type Fold struct {
 // closed one is not kept. The zero value and nil are no folds.
 type Folds struct {
 	list []Fold // by Start, not overlapping
+	// the buffer's version and line count the folds are valid for
+	Ver, Lines int
 }
 
 // Len is how many folds there are.
