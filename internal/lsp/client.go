@@ -43,6 +43,8 @@ type Client struct {
 	}
 	sigTriggers   []string
 	prepareRename bool
+	syncKind      int               // 2: the server takes ranged changes
+	sent          map[string][]byte // what each server document was last told
 }
 
 // Start runs the server and begins the handshake; it doesn't wait for it:
@@ -69,7 +71,7 @@ func StartWith(argv []string, root string, post func(func()), set Settings) (*Cl
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	c := &Client{cmd: cmd, post: post, docs: map[string]int{}, settings: set}
+	c := &Client{cmd: cmd, post: post, docs: map[string]int{}, sent: map[string][]byte{}, settings: set}
 	c.conn = NewConn(stdout, stdin, (*handler)(c))
 	c.conn.Call("initialize", map[string]any{
 		"processId":             os.Getpid(),
@@ -136,6 +138,13 @@ func (c *Client) initialized(raw json.RawMessage, err error) {
 	if enc == "utf-8" {
 		c.enc = UTF8
 	}
+	var ts struct {
+		Change int `json:"change"`
+	}
+	if json.Unmarshal(res.Capabilities["textDocumentSync"], &ts) != nil {
+		_ = json.Unmarshal(res.Capabilities["textDocumentSync"], &ts.Change) // a bare number
+	}
+	c.syncKind = ts.Change
 	c.caps.Hover = on("hoverProvider")
 	c.caps.Definition = on("definitionProvider")
 	c.caps.References = on("referencesProvider")
@@ -204,6 +213,7 @@ func (c *Client) notify(method string, params any) {
 func (c *Client) Open(path, languageID string, content []byte) {
 	c.mu.Lock()
 	c.docs[URI(path)] = 1
+	c.sent[URI(path)] = append([]byte(nil), content...)
 	c.mu.Unlock()
 	c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
 		"uri": URI(path), "languageId": languageID, "version": 1, "text": string(content),
@@ -215,10 +225,22 @@ func (c *Client) Change(path string, content []byte) {
 	c.mu.Lock()
 	c.docs[uri]++
 	version := c.docs[uri]
+	old, known := c.sent[uri]
+	incremental := c.syncKind == 2 && known
+	enc := c.enc
+	c.sent[uri] = append(old[:0:0], content...)
 	c.mu.Unlock()
+	var changes any = []map[string]string{{"text": string(content)}}
+	if incremental {
+		ch := diffChange(old, content, enc)
+		if ch == nil {
+			return // nothing differs from what the server has
+		}
+		changes = []*change{ch}
+	}
 	c.notify("textDocument/didChange", map[string]any{
 		"textDocument":   map[string]any{"uri": uri, "version": version},
-		"contentChanges": []map[string]string{{"text": string(content)}},
+		"contentChanges": changes,
 	})
 }
 
@@ -229,6 +251,7 @@ func (c *Client) Save(path string) {
 func (c *Client) Close(path string) {
 	uri := URI(path)
 	c.mu.Lock()
+	delete(c.sent, uri)
 	delete(c.docs, uri)
 	c.mu.Unlock()
 	c.notify("textDocument/didClose", map[string]any{"textDocument": map[string]string{"uri": uri}})
@@ -482,4 +505,4 @@ func (h *handler) Request(method string, params json.RawMessage) (any, error) {
 
 // NewTestClient is a Client that talks to nobody, for tests of code that
 // only reads its encoding.
-func NewTestClient() *Client { return &Client{docs: map[string]int{}} }
+func NewTestClient() *Client { return &Client{docs: map[string]int{}, sent: map[string][]byte{}} }

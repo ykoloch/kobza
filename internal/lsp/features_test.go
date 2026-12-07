@@ -35,3 +35,29 @@ func TestCodeActionsDecode(t *testing.T) {
 	require.Equal(t, "cmd.bare", acts[2].Command)
 	require.True(t, acts[3].NeedsLazy)
 }
+
+func TestDiffChange(t *testing.T) {
+	d := func(old, cur string) *change { return diffChange([]byte(old), []byte(cur), UTF16) }
+	require.Nil(t, d("abc", "abc"))
+
+	c := d("ab\ncd\n", "ab\nXcd\n")
+	require.Equal(t, Range{Start: Position{1, 0}, End: Position{1, 0}}, c.Range, "an insertion")
+	require.Equal(t, "X", c.Text)
+
+	c = d("ab\ncd\n", "ab\nd\n")
+	require.Equal(t, Range{Start: Position{1, 0}, End: Position{1, 1}}, c.Range, "a deletion")
+	require.Equal(t, "", c.Text)
+
+	// "aa" -> "aaa": the same letter repeated still describes one change
+	c = d("aa", "aaa")
+	require.Equal(t, "a", c.Text)
+
+	// the cut doesn't fall inside a rune: é (2 bytes) -> è (2 bytes, same first byte)
+	c = d("é!", "è!")
+	require.Equal(t, "è", c.Text)
+	require.Equal(t, Range{Start: Position{0, 0}, End: Position{0, 1}}, c.Range, "one UTF-16 unit")
+
+	// wholesale replacement
+	c = d("abc", "xyz")
+	require.Equal(t, "xyz", c.Text)
+}
