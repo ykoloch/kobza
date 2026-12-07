@@ -33,6 +33,19 @@ func Span(m Motion, buf *text.Buffer, r text.Range, n int) text.Range {
 	return text.Range{Head: last.Head, Anchor: first.Anchor}
 }
 
+// Extend applies m n times and puts the cursor where it lands, keeping
+// the anchor: Select mode's way of moving. The goal column of vertical
+// motions carries over. n <= 0 leaves r as it is.
+func Extend(m Motion, buf *text.Buffer, r text.Range, n int) text.Range {
+	if n <= 0 {
+		return r
+	}
+	moved := Repeat(m, buf, r, n)
+	out := r.PutCursor(buf, moved.Cursor(buf), true)
+	out.GoalCol, out.HasGoal = moved.GoalCol, moved.HasGoal
+	return out
+}
+
 // Deselect drops the selection and keeps the cursor where the block was
 // (Helix's ';'), whatever the direction.
 func Deselect(buf *text.Buffer, r text.Range) text.Range {

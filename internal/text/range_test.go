@@ -86,3 +86,42 @@ func TestRangeMinWidth1(t *testing.T) {
 		})
 	}
 }
+
+// PutCursor moves the cursor to pos. Extending, the anchor stays and the
+// rune under the cursor is selected; stepping over the anchor moves it one
+// rune the other way, so the rune it stood on stays selected.
+func TestPutCursor(t *testing.T) {
+	sel := func(anchor, head int) Range { return Range{Anchor: anchor, Head: head} }
+
+	cases := []struct {
+		name    string
+		content string
+		r       Range
+		pos     int
+		extend  bool
+		want    Range
+	}{
+		{"no extend collapses", "foo bar", sel(2, 5), 6, false, sel(6, 6)},
+		{"from a bare cursor, right", "foo bar", sel(1, 1), 4, true, sel(1, 5)},
+		{"forward grows", "foo bar", sel(2, 5), 6, true, sel(2, 7)},
+		{"forward shrinks", "foo bar", sel(2, 5), 3, true, sel(2, 4)},
+		// the anchor's rune 2 stays: [0,3), the cursor on rune 0
+		{"over the anchor to the left", "foo bar", sel(2, 5), 0, true, sel(3, 0)},
+		// from a bare cursor on rune 2 going left: rune 2 stays in
+		{"bare cursor, left", "foo bar", sel(2, 2), 0, true, sel(3, 0)},
+		{"backward grows", "foo bar", sel(5, 2), 0, true, sel(5, 0)},
+		// the anchor 2 steps back to 1 so rune 1 stays: [1,5)
+		{"over the anchor to the right", "foo bar", sel(2, 0), 4, true, sel(1, 5)},
+		{"cursor stays on the anchor's rune", "foo bar", sel(2, 5), 2, true, sel(2, 3)},
+		// widths in bytes: 'п' is 2 bytes
+		{"cyrillic forward", "привет", sel(0, 0), 2, true, sel(0, 4)},
+		{"at EOF there is nothing to add", "abc", sel(0, 0), 3, true, sel(0, 3)},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			buf := New([]byte(c.content))
+			require.Equal(t, c.want, c.r.PutCursor(buf, c.pos, c.extend))
+		})
+	}
+}

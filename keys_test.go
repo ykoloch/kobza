@@ -555,3 +555,94 @@ func TestReplaceAtEOFNoStep(t *testing.T) {
 	typeKeys(a, "u")
 	require.Equal(t, "a", a.buf.String())
 }
+
+// v enters Select, v or Esc leaves it; the selection survives both.
+func TestSelectToggle(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "v")
+	require.Equal(t, mode.Select, a.mode)
+	typeKeys(a, "v")
+	require.Equal(t, mode.Normal, a.mode)
+
+	typeKeys(a, "vl")
+	pressKey(a, tcell.KeyEsc)
+	require.Equal(t, mode.Normal, a.mode)
+	require.Equal(t, text.Range{Anchor: 0, Head: 2}, a.sel)
+}
+
+// In Select the anchor stays and l, h grow and shrink the selection from it.
+func TestSelectExtends(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "vll")
+	require.Equal(t, text.Range{Anchor: 0, Head: 3}, a.sel)
+	typeKeys(a, "h")
+	require.Equal(t, text.Range{Anchor: 0, Head: 2}, a.sel)
+}
+
+// Over the anchor the selection turns around and keeps the anchor's rune.
+func TestSelectTurnsAround(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "lvh")
+	require.Equal(t, text.Range{Anchor: 2, Head: 0}, a.sel)
+	// back over the anchor: it steps back, and the rune the cursor started
+	// on (1) stays selected: [1,3)
+	typeKeys(a, "ll")
+	require.Equal(t, text.Range{Anchor: 1, Head: 3}, a.sel)
+}
+
+// A word motion extends across words, counts too: v2w from the start.
+func TestSelectWords(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar baz"))}
+	typeKeys(a, "vw")
+	require.Equal(t, text.Range{Anchor: 0, Head: 4}, a.sel)
+	typeKeys(a, "w")
+	require.Equal(t, text.Range{Anchor: 0, Head: 8}, a.sel)
+}
+
+// j extends down by lines and keeps the goal column.
+func TestSelectDown(t *testing.T) {
+	a := &App{buf: text.New([]byte("abc\nd\nefg"))}
+	typeKeys(a, "llvjj")
+	// column 2 survives the short middle line: the cursor lands on 'g'
+	require.Equal(t, text.Range{Anchor: 2, Head: 9, GoalCol: 2, HasGoal: true}, a.sel)
+}
+
+// d, c and r act on the selection, then Select ends (c goes on to Insert).
+func TestSelectVerbsLeave(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "vlld")
+	require.Equal(t, "bar", a.buf.String()[1:])
+	require.Equal(t, mode.Normal, a.mode)
+
+	a = &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "vllrX")
+	require.Equal(t, "XXX bar", a.buf.String())
+	require.Equal(t, mode.Normal, a.mode)
+
+	a = &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "vllc")
+	require.Equal(t, mode.Insert, a.mode)
+}
+
+// ; collapses the selection and stays in Select.
+func TestSelectCollapse(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "vll;")
+	require.Equal(t, mode.Select, a.mode)
+	require.Equal(t, text.Range{Anchor: 2, Head: 2}, a.sel)
+}
+
+// Entering at the very end steps the anchor back, so one rune is selected.
+func TestSelectAtEOF(t *testing.T) {
+	a := &App{buf: text.New([]byte("ab"))}
+	a.sel = text.Range{Anchor: 2, Head: 2}
+	typeKeys(a, "v")
+	require.Equal(t, text.Range{Anchor: 1, Head: 2}, a.sel)
+}
+
+// An undo step per verb still holds from Select.
+func TestSelectDeleteUndo(t *testing.T) {
+	a := &App{buf: text.New([]byte("foo bar"))}
+	typeKeys(a, "vlldu")
+	require.Equal(t, "foo bar", a.buf.String())
+}

@@ -44,3 +44,39 @@ func (r Range) MinWidth1(buf *Buffer) Range {
 	_, width := buf.RuneAt(r.Head)
 	return Range{Anchor: r.Head, Head: r.Head + width}
 }
+
+// PutCursor moves the cursor to pos. Not extending, the selection
+// collapses there. Extending, the anchor stays and the head follows, so
+// that the rune under the cursor is selected too (Helix's put_cursor).
+// Stepping over the anchor moves it one rune the other way: the rune it
+// stood on stays selected.
+func (r Range) PutCursor(buf *Buffer, pos int, extend bool) Range {
+	if !extend {
+		return Range{Anchor: pos, Head: pos}
+	}
+	anchor := r.Anchor
+	switch {
+	case r.Head >= r.Anchor && pos < r.Anchor:
+		anchor = nextBoundary(buf, anchor)
+	case r.Head < r.Anchor && pos >= r.Anchor:
+		anchor = prevBoundary(buf, anchor)
+	}
+	if anchor <= pos {
+		return Range{Anchor: anchor, Head: nextBoundary(buf, pos)}
+	}
+	return Range{Anchor: anchor, Head: pos}
+}
+
+// nextBoundary is the offset after the rune at off; at EOF it stays.
+func nextBoundary(buf *Buffer, off int) int {
+	_, width := buf.RuneAt(off)
+	return off + width
+}
+
+// prevBoundary is the start of the rune before off; at 0 it stays.
+func prevBoundary(buf *Buffer, off int) int {
+	for start := range buf.RunesBack(off) {
+		return start
+	}
+	return off
+}

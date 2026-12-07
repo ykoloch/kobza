@@ -15,6 +15,7 @@ import (
 	"github.com/ykoloch/kobza/internal/history"
 	"github.com/ykoloch/kobza/internal/lang"
 	"github.com/ykoloch/kobza/internal/mode"
+	"github.com/ykoloch/kobza/internal/motion"
 	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
@@ -188,6 +189,7 @@ func (a *App) replace(with string) {
 	}
 	a.checkpoint()
 	a.sel = edit.Replace(a.buf, a.sel, with)
+	a.leaveSelect()
 }
 
 // reload swaps the buffer's content for the file on disk, like Helix's
@@ -219,4 +221,51 @@ func (a *App) clampToRune(off int) int {
 		off--
 	}
 	return off
+}
+
+// step, span and jump are the motion keys: in Select mode each extends
+// the selection from its anchor, in Normal it moves or makes an object.
+func (a *App) step(m motion.Motion, n int) text.Range {
+	if a.mode == mode.Select {
+		return motion.Extend(m, a.buf, a.sel, n)
+	}
+	return motion.Repeat(m, a.buf, a.sel, n)
+}
+
+func (a *App) span(m motion.Motion, n int) text.Range {
+	if a.mode == mode.Select {
+		return motion.Extend(m, a.buf, a.sel, n)
+	}
+	return motion.Span(m, a.buf, a.sel, n)
+}
+
+func (a *App) jump(m motion.Motion) text.Range {
+	if a.mode == mode.Select {
+		return motion.Extend(m, a.buf, a.sel, 1)
+	}
+	return m(a.buf, a.sel)
+}
+
+// toggleSelect is v: into Select mode and back to Normal. Entering at the
+// very end of the buffer steps the anchor back one rune, so there is
+// something to select there, like Helix.
+func (a *App) toggleSelect() {
+	if a.mode == mode.Select {
+		a.mode = mode.Normal
+		return
+	}
+	a.mode = mode.Select
+	if a.sel.Anchor == a.sel.Head && a.sel.Head == a.buf.Len() && a.buf.Len() > 0 {
+		for start := range a.buf.RunesBack(a.sel.Anchor) {
+			a.sel.Anchor = start
+			break
+		}
+	}
+}
+
+// leaveSelect returns to Normal after a verb acted on the selection.
+func (a *App) leaveSelect() {
+	if a.mode == mode.Select {
+		a.mode = mode.Normal
+	}
 }

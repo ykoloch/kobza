@@ -138,16 +138,16 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 		// gl, gh and gs select along the line: to its end, its start, its
 		// first non-blank
 		case 'l':
-			a.sel = motion.LineEnd(a.buf, a.sel)
+			a.sel = a.jump(motion.LineEnd)
 		case 'h':
-			a.sel = motion.LineStart(a.buf, a.sel)
+			a.sel = a.jump(motion.LineStart)
 		case 's':
-			a.sel = motion.FirstNonBlank(a.buf, a.sel)
+			a.sel = a.jump(motion.FirstNonBlank)
 		// gg and ge jump to the first and the last line
 		case 'g':
-			a.sel = motion.FileStart(a.buf, a.sel)
+			a.sel = a.jump(motion.FileStart)
 		case 'e':
-			a.sel = motion.LastLine(a.buf, a.sel)
+			a.sel = a.jump(motion.LastLine)
 		}
 		return false
 	}
@@ -170,25 +170,29 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 	switch key {
 	// navigation repeats; word objects span the whole way (3w = 3 words)
 	case 'h':
-		a.sel = motion.Repeat(motion.Left, a.buf, a.sel, n)
+		a.sel = a.step(motion.Left, n)
 	case 'l':
-		a.sel = motion.Repeat(motion.Right, a.buf, a.sel, n)
+		a.sel = a.step(motion.Right, n)
 	case 'j':
-		a.sel = motion.Repeat(motion.Down, a.buf, a.sel, n)
+		a.sel = a.step(motion.Down, n)
 	case 'k':
-		a.sel = motion.Repeat(motion.Up, a.buf, a.sel, n)
+		a.sel = a.step(motion.Up, n)
 	case 'w':
-		a.sel = motion.Span(motion.NextWordStart, a.buf, a.sel, n)
+		a.sel = a.span(motion.NextWordStart, n)
 	case 'b':
-		a.sel = motion.Span(motion.PrevWordStart, a.buf, a.sel, n)
+		a.sel = a.span(motion.PrevWordStart, n)
 	case 'e':
-		a.sel = motion.Span(motion.NextWordEnd, a.buf, a.sel, n)
+		a.sel = a.span(motion.NextWordEnd, n)
 	case ';':
 		a.sel = motion.Deselect(a.buf, a.sel)
 	// verbs act on the selection: 3wd deletes the three words 3w made
 	case 'd':
 		a.checkpoint()
 		a.sel = edit.Delete(a.buf, a.sel)
+		a.leaveSelect()
+	// v toggles Select mode: motions extend the selection, not move it
+	case 'v':
+		a.toggleSelect()
 	// r replaces every rune of the selection with the next key
 	case 'r':
 		a.pending = 'r'

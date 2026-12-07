@@ -9,6 +9,7 @@ const (
 	Normal Mode = iota
 	Insert
 	Command
+	Select
 )
 
 // String is the mode's statusline label.
@@ -20,6 +21,8 @@ func (m Mode) String() string {
 		return "INSERT"
 	case Command:
 		return "COMMAND"
+	case Select:
+		return "SELECT"
 	}
 	return ""
 }
