@@ -26,6 +26,7 @@ type Buffer struct {
 	add         []byte
 	pieces      []piece
 	lineStarts  []int
+	size        int // total length of pieces, kept so Len doesn't add them up
 	version     int // id of the current content; Restore rolls it back
 	lastVersion int // last id handed out; only grows, so ids are never reused
 	watchers    []func(start, removed, added int)
@@ -45,11 +46,13 @@ func (b *Buffer) notify(start, removed, added int) {
 }
 
 // Snapshot is a frozen buffer state for undo. original and add stay out:
-// they never change, so the pieces stay valid.
+// they never change, so the pieces stay valid. The line index stays out
+// too: it is as big as the file's line count, and one is taken per edit.
+// Restore scans it again.
 type Snapshot struct {
-	pieces     []piece
-	lineStarts []int
-	version    int
+	pieces  []piece
+	size    int
+	version int
 }
 
 func New(b []byte) *Buffer {
@@ -64,20 +67,33 @@ func New(b []byte) *Buffer {
 			length: len(b),
 		}
 		buf.pieces = []piece{p}
+		buf.size = len(b)
 	} else {
 		buf.pieces = make([]piece, 0)
 	}
 
-	// build lines starts
-	nCount := bytes.Count(b, []byte{'\n'})
-	buf.lineStarts = make([]int, 1, nCount+1)
-	for i, c := range b {
-		if c == '\n' {
-			buf.lineStarts = append(buf.lineStarts, i+1)
-		}
-	}
+	buf.lineStarts = make([]int, 0, bytes.Count(b, []byte{'\n'})+1)
+	buf.scanLines()
 
 	return buf
+}
+
+// scanLines builds the line index from the pieces, reusing its memory.
+func (b *Buffer) scanLines() {
+	b.lineStarts = append(b.lineStarts[:0], 0)
+	pos := 0
+	for _, p := range b.pieces {
+		data := b.data(p.src)[p.start : p.start+p.length]
+		for from := 0; ; {
+			i := bytes.IndexByte(data[from:], '\n')
+			if i < 0 {
+				break
+			}
+			from += i + 1
+			b.lineStarts = append(b.lineStarts, pos+from)
+		}
+		pos += p.length
+	}
 }
 
 // data returns content of corresponding buffer's source:
@@ -92,11 +108,7 @@ func (b *Buffer) data(k kind) []byte {
 // Len returns total number of bytes
 // in all buffer's pieces
 func (b *Buffer) Len() int {
-	var sum int
-	for _, p := range b.pieces {
-		sum += p.length
-	}
-	return sum
+	return b.size
 }
 
 // Bytes return whole byte content of the buffer
@@ -166,7 +178,9 @@ func (b *Buffer) Insert(offset int, text []byte) {
 	if len(text) == 0 {
 		return
 	}
+	offset = min(offset, b.size)
 	b.bump()
+	b.size += len(text)
 	pNum, location := b.locate(offset)
 	addStart := len(b.add)
 	b.add = append(b.add, text...)
@@ -176,7 +190,10 @@ func (b *Buffer) Insert(offset int, text []byte) {
 		length: len(text),
 	}
 
-	if location == 0 {
+	if location == 0 && pNum > 0 && b.extendsPrev(pNum, addStart) {
+		// typing on: one piece for the whole run, not one per key
+		b.pieces[pNum-1].length += len(text)
+	} else if location == 0 {
 		b.pieces = slices.Insert(b.pieces, pNum, newPiece)
 	} else {
 		old := b.pieces[pNum]
@@ -215,11 +232,20 @@ func (b *Buffer) Insert(offset int, text []byte) {
 	b.notify(offset, 0, len(text))
 }
 
+// extendsPrev reports whether the piece before pNum ends exactly where the
+// text just appended to add starts, so that text continues it.
+func (b *Buffer) extendsPrev(pNum, addStart int) bool {
+	prev := b.pieces[pNum-1]
+	return prev.src == add && prev.start+prev.length == addStart
+}
+
 func (b *Buffer) Delete(start, end int) {
+	end = min(end, b.size) // a cut past the end stops at it; size must stay true
 	if start >= end {
 		return
 	}
 	b.bump()
+	b.size -= end - start
 
 	startPiece, startLocal := b.locate(start)
 	endPiece, endLocal := b.locate(end)
@@ -362,13 +388,13 @@ func (b *Buffer) RunesBack(from int) iter.Seq2[int, rune] {
 	}
 }
 
-// Snapshot copies the piece list and line index: edits mutate them in place,
-// so sharing their arrays would leak later edits into the snapshot.
+// Snapshot copies the piece list: edits mutate it in place, so sharing its
+// array would leak later edits into the snapshot.
 func (b *Buffer) Snapshot() Snapshot {
 	return Snapshot{
-		pieces:     slices.Clone(b.pieces),
-		lineStarts: slices.Clone(b.lineStarts),
-		version:    b.version,
+		pieces:  slices.Clone(b.pieces),
+		size:    b.size,
+		version: b.version,
 	}
 }
 
@@ -376,6 +402,7 @@ func (b *Buffer) Snapshot() Snapshot {
 // the restore can't corrupt s if it is restored later.
 func (b *Buffer) Restore(s Snapshot) {
 	b.version = s.version
-	b.lineStarts = slices.Clone(s.lineStarts)
+	b.size = s.size
 	b.pieces = slices.Clone(s.pieces)
+	b.scanLines()
 }

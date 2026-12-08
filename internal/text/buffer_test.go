@@ -2,6 +2,7 @@ package text
 
 import (
 	"fmt"
+	"math/rand"
 	"slices"
 	"testing"
 	"unicode/utf8"
@@ -677,13 +678,11 @@ func TestSnapshotDoesNotLeak(t *testing.T) {
 	b.Insert(8, []byte("gh")) // spare capacity: the next Insert mutates in place
 	s := b.Snapshot()
 	pieces := slices.Clone(s.pieces)
-	lineStarts := slices.Clone(s.lineStarts)
 
 	b.Insert(1, []byte("X\n")) // splits a piece and shifts line starts
 	b.Delete(0, 4)
 
 	require.Equal(t, pieces, s.pieces)
-	require.Equal(t, lineStarts, s.lineStarts)
 	require.Equal(t, 1, s.version)
 }
 
@@ -719,4 +718,107 @@ func TestVersionNeverReusedAfterRestore(t *testing.T) {
 	b.Insert(1, []byte("y")) // "ay": differs from what was saved
 
 	require.NotEqual(t, saved, b.Version(), "unsaved \"ay\" looks saved")
+}
+
+// The line index is not in the snapshot: Restore must rebuild exactly what
+// the incremental updates had, whatever edits came in between.
+func TestRestoreRebuildsLineIndex(t *testing.T) {
+	b := New([]byte("ab\ncd\n\nef"))
+	b.Insert(3, []byte("x\ny\n"))
+	s := b.Snapshot()
+	want := slices.Clone(b.lineStarts)
+
+	b.Delete(0, 5)
+	b.Insert(b.Len(), []byte("\n\n\n"))
+	b.Insert(1, []byte("\n"))
+	b.Restore(s)
+
+	require.Equal(t, want, b.lineStarts)
+	require.Equal(t, scanLineStarts(b.Bytes()), b.lineStarts)
+	require.Equal(t, len(want), b.LineCount())
+
+	// and the restored buffer goes on editing with a correct index
+	b.Insert(0, []byte("\n"))
+	require.Equal(t, scanLineStarts(b.Bytes()), b.lineStarts)
+}
+
+// Keys typed one after another extend one piece instead of adding one each;
+// anything else (a jump, a delete between) still starts a new piece.
+func TestInsertRunIsOnePiece(t *testing.T) {
+	b := New([]byte("start|end"))
+	for i, c := range "hello" {
+		b.Insert(5+i, []byte(string(c)))
+	}
+	require.Equal(t, "starthello|end", b.String())
+	require.Len(t, b.pieces, 3, "[start][hello][|end]")
+
+	b.Insert(0, []byte("X")) // elsewhere: a piece of its own
+	require.Len(t, b.pieces, 4)
+	b.Insert(6, []byte("Y")) // right after "start": not the add tail anymore
+	require.Equal(t, "XstartYhello|end", b.String())
+
+	// a run at the very end of the buffer, and over a snapshot
+	b2 := New(nil)
+	b2.Insert(0, []byte("a"))
+	snap := b2.Snapshot()
+	b2.Insert(1, []byte("b"))
+	b2.Insert(2, []byte("c"))
+	require.Equal(t, "abc", b2.String())
+	require.Len(t, b2.pieces, 1)
+	b2.Restore(snap)
+	require.Equal(t, "a", b2.String(), "the snapshot's piece wasn't stretched")
+	b2.Insert(1, []byte("z"))
+	require.Equal(t, "az", b2.String())
+}
+
+// Random inserts, deletes, snapshots and restores against the obvious
+// model, a plain []byte: content, line index and length must agree after
+// every step, with runs of typing in the mix to exercise piece merging.
+func TestBufferAgainstModel(t *testing.T) {
+	r := rand.New(rand.NewSource(7))
+	b := New([]byte("one\ntwo\nthree\n"))
+	model := []byte("one\ntwo\nthree\n")
+	type saved struct {
+		snap  Snapshot
+		model []byte
+	}
+	var snaps []saved
+	pos := 0
+	for step := range 3000 {
+		switch op := r.Intn(10); {
+		case op < 5: // typing: continue where the last insert ended
+			if r.Intn(4) == 0 {
+				pos = r.Intn(len(model) + 1)
+			}
+			pos = min(pos, len(model))
+			text := []byte([]string{"a", "b", "\n", "п", "z"}[r.Intn(5)])
+			b.Insert(pos, text)
+			model = slices.Insert(model, pos, text...)
+			pos += len(text)
+		case op < 7: // delete
+			from := r.Intn(len(model) + 1)
+			to := min(from+r.Intn(6), len(model))
+			b.Delete(from, to)
+			model = slices.Delete(model, from, to)
+			pos = min(pos, len(model))
+		case op < 8:
+			snaps = append(snaps, saved{b.Snapshot(), slices.Clone(model)})
+		default:
+			if len(snaps) > 0 {
+				s := snaps[r.Intn(len(snaps))]
+				b.Restore(s.snap)
+				model = slices.Clone(s.model)
+				pos = min(pos, len(model))
+			}
+		}
+		if string(b.Bytes()) != string(model) {
+			t.Fatalf("step %d: content %q, model %q", step, b.Bytes(), model)
+		}
+		if !slices.Equal(b.lineStarts, scanLineStarts(model)) {
+			t.Fatalf("step %d: lineStarts %v, want %v", step, b.lineStarts, scanLineStarts(model))
+		}
+		if b.Len() != len(model) {
+			t.Fatalf("step %d: Len %d, want %d", step, b.Len(), len(model))
+		}
+	}
 }
