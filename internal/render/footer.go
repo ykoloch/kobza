@@ -12,6 +12,7 @@ import (
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/tree"
+	"github.com/ykoloch/kobza/internal/vcs"
 	"github.com/ykoloch/kobza/internal/view"
 )
 
@@ -33,6 +34,9 @@ type Status struct {
 	// the worst diagnostic's severity (1 error .. 4 hint) by line, for the
 	// gutter's sign column
 	Signs map[int]int
+	// how each line differs from the last commit, for the gutter bar after
+	// the line numbers
+	Git map[int]vcs.Kind
 	// the diagnostics to underline, as byte ranges of the text
 	Diags []Diag
 	// the function or type the cursor is in, for the statusline

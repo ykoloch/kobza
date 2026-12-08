@@ -352,6 +352,11 @@ func drawPane(scr tcell.Screen, u *ui, p pane) {
 		if sev, ok := st.Signs[n]; ok {
 			scr.SetContent(left, y, signGlyph(sev), nil, u.sign(sev, gutterStyle))
 		}
+		// the separator after the numbers carries the change bar
+		if kind, ok := st.Git[n]; ok {
+			glyph, style := u.diffMark(kind, gutterStyle)
+			scr.SetContent(textLeft-1, y, glyph, nil, style)
+		}
 
 		// draw lines numbers: the distance counts the lines on the screen,
 		// folded ones not, so it is what 5j and 5k move by

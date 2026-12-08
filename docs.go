@@ -30,6 +30,7 @@ type doc struct {
 	practice bool
 
 	syn syntaxCache
+	git gitCache
 }
 
 // modified reports unsaved changes in the buffer.
@@ -51,6 +52,7 @@ func (a *App) stash() {
 		insertSaved: a.insertSaved,
 		practice:    a.practice,
 		syn:         a.syn,
+		git:         a.git,
 	}
 }
 
@@ -61,6 +63,7 @@ func (a *App) load(d *doc) {
 	a.insertSaved = d.insertSaved
 	a.practice = d.practice
 	a.syn = d.syn
+	a.git = d.git
 	a.count, a.pending = 0, 0
 }
 

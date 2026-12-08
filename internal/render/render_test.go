@@ -16,6 +16,7 @@ import (
 	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/theme"
+	"github.com/ykoloch/kobza/internal/vcs"
 	"github.com/ykoloch/kobza/internal/view"
 )
 
@@ -1169,4 +1170,34 @@ func runeAt(scr tcell.Screen, x, y int) rune {
 	s, _, _ := scr.Get(x, y)
 	r, _ := utf8.DecodeRuneInString(s)
 	return r
+}
+
+// Lines that differ from the last commit get a bar in the column after the
+// line numbers: a bar for added and changed lines, a line over the line
+// after a removal, in the theme's diff colors; others stay blank.
+func TestDrawGitBars(t *testing.T) {
+	scr := newScreen(t, 20, 6)
+	th := mustLoad("ao") // diff.delta brown, diff.minus red
+	buf := text.New([]byte("a\nb\nc\nd\n"))
+	Draw(scr, buf, 0, text.Single(text.Range{}), mode.Normal, th, Status{
+		Git: map[int]vcs.Kind{1: vcs.Modified, 2: vcs.Added, 3: vcs.Removed},
+	})
+	// one digit of line numbers: sign, number, then the bar
+	const bar = 2
+	require.Equal(t, ' ', runeAt(scr, bar, 0), "line 0 is as committed")
+	require.Equal(t, '▍', runeAt(scr, bar, 1))
+	require.Equal(t, '▍', runeAt(scr, bar, 2))
+	require.Equal(t, '▔', runeAt(scr, bar, 3))
+
+	fg := func(y int) tcell.Color {
+		_, st, _ := scr.Get(bar, y)
+		c, _, _ := st.Decompose()
+		return c
+	}
+	require.Equal(t, th.Get("diff.delta").Fg, fg(1), "changed: diff.delta")
+	require.Equal(t, th.Get("diff.minus").Fg, fg(3), "removed: diff.minus")
+	require.NotEqual(t, fg(1), fg(3))
+
+	// the text didn't move for the bar
+	require.Equal(t, 'a', runeAt(scr, bar+1, 0))
 }

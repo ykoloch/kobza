@@ -302,9 +302,12 @@ func (a *App) windowsView() *render.Windows {
 		}
 		if d == live {
 			st.Path, st.Modified, st.Folds, st.Spans = a.path, a.modified(), &a.folds, a.syn.spans
+			st.Git = a.git.marks
 		} else {
 			d.syn.refresh(d.buf, d.path)
 			st.Spans = d.syn.spans
+			d.git.refresh(d.buf, d.path)
+			st.Git = d.git.marks
 		}
 		st.Lang = lang.Detect(st.Path)
 		w.sel = clampSelection(d.buf, w.sel)

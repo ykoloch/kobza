@@ -78,6 +78,7 @@ type App struct {
 	docs      []*doc
 	cur, prev int
 	syn       syntaxCache
+	git       gitCache // how the buffer differs from the last commit
 	// the current Insert session already has its undo point
 	insertSaved bool
 	practice    bool // see doc
@@ -193,6 +194,7 @@ func (a *App) Run() {
 		}
 		a.top = view.ScrollFolded(a.top, a.height, cursorLine, &a.folds)
 		a.refreshHighlight()
+		a.git.refresh(a.buf, a.path)
 		a.syncLSP()
 		a.refreshHints()
 		a.refreshOccurrences()
@@ -205,6 +207,7 @@ func (a *App) Run() {
 			Modified: a.modified(),
 			Spans:    a.syn.spans,
 			Signs:    a.signs(),
+			Git:      a.git.marks,
 			Tabs:     a.tabs(),
 			Diags:    a.diagSpans(),
 

@@ -4,6 +4,7 @@ import (
 	tcell "github.com/gdamore/tcell/v2"
 
 	"github.com/ykoloch/kobza/internal/theme"
+	"github.com/ykoloch/kobza/internal/vcs"
 )
 
 // ui holds what Draw paints with, resolved from the theme once per frame.
@@ -114,6 +115,19 @@ func (u *ui) sign(severity int, gutter tcell.Style) tcell.Style {
 	name := [...]string{"error", "error", "warning", "info", "hint"}[min(max(severity, 0), 4)]
 	fg := u.th.Get(name).Fg
 	return gutter.Foreground(fg)
+}
+
+// diffMark is the gutter bar of a line that differs from the last commit,
+// as Helix draws it: a bar for added and changed lines, a line over the
+// one after a removal, in the theme's diff.plus, diff.delta and diff.minus.
+func (u *ui) diffMark(kind vcs.Kind, gutter tcell.Style) (rune, tcell.Style) {
+	switch kind {
+	case vcs.Added:
+		return '▍', gutter.Foreground(u.th.Get("diff.plus.gutter").Fg)
+	case vcs.Removed:
+		return '▔', gutter.Foreground(u.th.Get("diff.minus.gutter").Fg)
+	}
+	return '▍', gutter.Foreground(u.th.Get("diff.delta.gutter").Fg)
 }
 
 // modeCursorStyle is the cursor block's style in a mode, built as Helix does:
