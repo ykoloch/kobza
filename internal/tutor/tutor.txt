@@ -300,6 +300,10 @@
    g g   go to the start of the file
    g e   go to the end of the file
    G     go to a line: type the number first, 12G goes to line 12
+   g g   with a number does the same: 12gg is line 12, like 12G
+
+ A number goes through a prefix, so 10g| goes to column 10 of
+ the line.
 
  Screen:
 
@@ -311,7 +315,7 @@
    z z   scroll so the cursor is in the middle of the screen
 
  Try them on this lesson: go to the start of the file with gg,
- then to line 150 with 150G, then to the end with ge.
+ then to line 150 with 150gg (or 150G), then to the end with ge.
 
  To delete from here to the end of the line, press gl then d:
 
@@ -534,7 +538,8 @@
 =================================================================
 
  * w b e W B E select words; f t F T select up to a character.
- * g h, g l, g s, g g, g e and G go places in a line or file.
+ * g h, g l, g s, g g, g e and G go places in a line or file;
+   12gg and 12G go to line 12.
  * x selects lines; v extends the selection with any movement.
  * c changes, r replaces, y p P R copy and paste.
  * mi and ma select inside and around objects; ms md mr deal
