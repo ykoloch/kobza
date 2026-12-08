@@ -1,6 +1,8 @@
 package highlight
 
 import (
+	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
@@ -302,4 +304,75 @@ func TestScopes(t *testing.T) {
 	defer s.Close()
 	s.Highlight([]byte("package p\n\nvar x = 1\n"))
 	require.Empty(t, s.Scopes(2))
+}
+
+// Lazy spans name a chunk at a time; stitched together they must equal a
+// fresh whole-text parse, also where a comment or a string crosses the
+// border between two chunks.
+func TestLazySpansMatchFullParseAcrossChunks(t *testing.T) {
+	h, ok := New("go")
+	require.True(t, ok)
+	var sb strings.Builder
+	sb.WriteString("package p\n\n")
+	// a block comment that starts shortly before the first border and ends after it
+	for sb.Len() < chunkSize-100 {
+		sb.WriteString("var x = 1 // c\n")
+	}
+	sb.WriteString("/*\n")
+	sb.WriteString(strings.Repeat("comment line crossing the border\n", 10))
+	sb.WriteString("*/\n")
+	// a raw string across the second border
+	for sb.Len() < 2*chunkSize-100 {
+		sb.WriteString("func f() int { return 1 }\n")
+	}
+	sb.WriteString("var s = `\n")
+	sb.WriteString(strings.Repeat("raw string line crossing the border\n", 10))
+	sb.WriteString("`\n")
+	for sb.Len() < 3*chunkSize+500 {
+		sb.WriteString("var y = \"s\"\n")
+	}
+	src := []byte(sb.String())
+	require.Greater(t, len(src), 3*chunkSize)
+
+	s := h.Session()
+	defer s.Close()
+	got := s.Highlight(src)
+	want := h.Highlight(src)
+	require.Equal(t, want.Len(), got.Len())
+	// ask backwards: the order of the questions must not matter
+	for i := len(src) - 1; i >= 0; i-- {
+		if got.Scope(i) != want.Scope(i) {
+			t.Fatalf("byte %d (%q): lazy %q, full %q", i, src[i], got.Scope(i), want.Scope(i))
+		}
+	}
+	require.Equal(t, "", got.Scope(len(src)), "past the end")
+	require.Equal(t, "", got.Scope(-1))
+}
+
+// Spans taken before a new Parse or a Close must not touch the freed tree.
+func TestLazySpansDieWithTheirTree(t *testing.T) {
+	h, ok := New("go")
+	require.True(t, ok)
+	s := h.Session()
+	old := s.Highlight([]byte("package p\n"))
+	require.NotEmpty(t, old.Scope(0))
+
+	s.Parse([]byte("package q\n"))
+	require.Equal(t, "", old.Scope(0), "the tree behind old spans is gone")
+	require.Equal(t, 0, old.Len())
+
+	cur := s.Spans()
+	require.NotEmpty(t, cur.Scope(0))
+	s.Close()
+	require.Equal(t, "", cur.Scope(0))
+}
+
+func TestCommonPrefixSuffix(t *testing.T) {
+	a := bytes.Repeat([]byte("ab"), 5000)
+	b := append(slices.Clone(a[:6000]), append([]byte("X"), a[6000:]...)...)
+	require.Equal(t, 6000, commonPrefix(a, b))
+	require.Equal(t, len(a)-6000, commonSuffix(a, b))
+	require.Equal(t, 0, commonPrefix(nil, a))
+	require.Equal(t, len(a), commonPrefix(a, a))
+	require.Equal(t, len(a), commonSuffix(a, a))
 }

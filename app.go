@@ -472,7 +472,8 @@ func (a *App) anythingToEdit() bool {
 }
 
 // refreshHighlight reparses the buffer when it, or the file's language,
-// changed since the spans were made: the whole text on every edit for now.
+// changed since the spans were made. The tree is reparsed after an edit;
+// the scopes are named lazily, as the renderer asks for them.
 func (a *App) refreshHighlight() { a.syn.refresh(a.buf, a.path) }
 
 // refresh makes the cache hold the scopes of buf at its present version,
@@ -482,12 +483,16 @@ func (c *syntaxCache) refresh(buf *text.Buffer, path string) {
 	if c.buf == buf && c.ver == buf.Version() && c.lang == name {
 		return
 	}
-	// another file or language: the old tree is of no use
-	if c.buf != buf || c.lang != name {
+	// another file or language, or too big for a tree: the old one is of no use
+	tooBig := buf.Len() > highlight.MaxSize
+	if c.buf != buf || c.lang != name || tooBig {
 		if c.session != nil {
 			c.session.Close()
 			c.session = nil
 		}
+	}
+	// also after the text shrank back under the limit
+	if c.session == nil && !tooBig {
 		if h, ok := highlight.Cached(name); ok {
 			c.session = h.Session()
 		}
