@@ -269,3 +269,22 @@ func TestExpandShrinkKeys(t *testing.T) {
 	pressAlt(b, 'o')
 	require.True(t, b.msg.err, "no tree")
 }
+
+// A count before g reaches the key after it: 3gg is line 3, like 3G, and
+// gg alone is the start of the file. The line is clamped to the last one.
+func TestCountedGotoThroughG(t *testing.T) {
+	src := "one\ntwo\nthree\nfour\nfive"
+	lineOf := func(keys string) int {
+		a := &App{buf: text.New([]byte(src))}
+		typeKeys(a, "G") // start from the last line
+		typeKeys(a, keys)
+		line, _ := a.buf.LineOf(a.sel.Primary().Cursor(a.buf))
+		return line + 1
+	}
+	require.Equal(t, 1, lineOf("gg"), "no count: the start")
+	require.Equal(t, 3, lineOf("3gg"))
+	require.Equal(t, 3, lineOf("3G"), "the same as G")
+	require.Equal(t, 5, lineOf("12gg"), "past the end: the last line")
+	require.Equal(t, 1, lineOf("1gg"))
+	require.Equal(t, 5, lineOf("ge"), "ge is unchanged")
+}

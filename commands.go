@@ -83,12 +83,17 @@ func init() {
 		{name: "half_page_down", doc: "Scroll half a page down", keys: "C-d", run: func(a *App, _ int) { a.halfPage(true) }},
 		{name: "half_page_up", doc: "Scroll half a page up", keys: "C-u", run: func(a *App, _ int) { a.halfPage(false) }},
 
-		{name: "goto_prefix", keys: "g", prefix: true, run: func(a *App, _ int) { a.pending = 'g' }},
+		{name: "goto_prefix", keys: "g", prefix: true, run: func(a *App, n int) { a.pending, a.objCount = 'g', n }},
 		{name: "goto_line_end", doc: "Select to the line end", keys: "g l", run: jump(motion.LineEnd)},
 		{name: "goto_line_start", doc: "Select to the line start", keys: "g h", run: jump(motion.LineStart)},
 		{name: "goto_first_nonwhitespace", doc: "Select to the first non-blank of the line", keys: "g s", run: jump(motion.FirstNonBlank)},
-		{name: "goto_file_start", doc: "Go to the start of the file", keys: "g g", run: func(a *App, n int) {
+		// 42gg is line 42, like 42G; no count is the start of the file
+		{name: "goto_file_start", doc: "Go to the start of the file, or to line N", keys: "g g", run: func(a *App, n int) {
 			a.pushJump()
+			if a.counted {
+				a.sel = a.jumpTo0(motion.GotoLine(a.buf, n-1))
+				return
+			}
 			jump(motion.FileStart)(a, n)
 		}},
 		{name: "goto_last_line", doc: "Go to the last line", keys: "g e", run: func(a *App, n int) {
