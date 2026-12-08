@@ -147,7 +147,7 @@ func (a *App) refreshOccurrences() {
 		return
 	}
 	// off a word nothing is marked
-	if src := a.buf.Bytes(); cursor >= len(src) || !isWordByte(src[cursor]) {
+	if cursor >= a.buf.Len() || !isWordByte(a.buf.Slice(cursor, cursor+1)[0]) {
 		o.spans, o.asked, o.buf, o.ver, o.cursor = nil, true, a.buf, a.buf.Version(), cursor
 		return
 	}
@@ -157,11 +157,10 @@ func (a *App) refreshOccurrences() {
 		if a.buf != buf || a.buf.Version() != ver || err != nil {
 			return
 		}
-		src := a.buf.Bytes()
 		enc := cl.Encoding()
 		spans := make([][2]int, 0, len(hs))
 		for _, h := range hs {
-			spans = append(spans, [2]int{offsetIn(src, h.Range.Start, enc), offsetIn(src, h.Range.End, enc)})
+			spans = append(spans, [2]int{bufOffset(a.buf, h.Range.Start, enc), bufOffset(a.buf, h.Range.End, enc)})
 		}
 		// a symbol that occurs only here has nothing to point at
 		if len(spans) < 2 {

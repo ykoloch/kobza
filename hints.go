@@ -65,7 +65,6 @@ func (a *App) refreshHints() {
 	h.inflight = true
 	h.reqVer, h.reqFrom, h.reqTo = buf.Version(), from, to
 	enc := cl.Encoding()
-	content := buf.Bytes()
 	cl.InlayHints(a.path, from, to, func(got []lsp.InlayHint, err error) {
 		h.inflight = false
 		if a.buf != buf {
@@ -80,7 +79,7 @@ func (a *App) refreshHints() {
 		}
 		h.hints = h.hints[:0]
 		for _, g := range got {
-			off := offsetIn(content, g.Pos, enc)
+			off := bufOffset(buf, g.Pos, enc)
 			h.hints = append(h.hints, hintAt{off, render.Hint{
 				Text: g.Label, Kind: g.Kind, PadLeft: g.PadLeft, PadRight: g.PadRight,
 			}})

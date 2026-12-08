@@ -122,16 +122,15 @@ func (a *App) requestCompletion(cl *lsp.Client, trigger string, manual bool) {
 			return
 		}
 		a.lsp.complShown = id
-		content := a.buf.Bytes()
 		cur := a.sel.Primary().Head
 		lc := &lspCompletion{idx: -1}
 		for _, it := range items {
 			c := candidate{item: it, start: a.wordStart(cur)}
 			if it.Edit != nil {
-				c.start = offsetIn(content, it.Edit.Start, enc)
+				c.start = bufOffset(a.buf, it.Edit.Start, enc)
 			}
 			for _, e := range it.Extra {
-				c.extra = append(c.extra, byteEdit{offsetIn(content, e.Range.Start, enc), offsetIn(content, e.Range.End, enc), e.NewText})
+				c.extra = append(c.extra, byteEdit{bufOffset(a.buf, e.Range.Start, enc), bufOffset(a.buf, e.Range.End, enc), e.NewText})
 			}
 			lc.all = append(lc.all, c)
 		}

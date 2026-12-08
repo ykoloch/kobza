@@ -23,6 +23,23 @@ func TestOffsetIn(t *testing.T) {
 	require.Equal(t, len(src), offsetIn(src, lsp.Position{Line: 9}, lsp.UTF16), "past the last line: the end")
 }
 
+// bufOffset reads one line of the buffer and must agree with offsetIn on
+// the whole text, also after edits split the buffer into pieces.
+func TestBufOffsetAgreesWithOffsetIn(t *testing.T) {
+	buf := text.New([]byte("ab\néx😀y\nlast"))
+	buf.Insert(1, []byte("Q\n")) // a piece boundary and a new line
+	buf.Delete(8, 9)
+	src := buf.Bytes()
+	for _, enc := range []lsp.Encoding{lsp.UTF8, lsp.UTF16} {
+		for line := range 6 {
+			for ch := range 12 {
+				pos := lsp.Position{Line: line, Character: ch}
+				require.Equal(t, offsetIn(src, pos, enc), bufOffset(buf, pos, enc), "%+v enc %v", pos, enc)
+			}
+		}
+	}
+}
+
 func TestLineAt(t *testing.T) {
 	src := []byte("one\ntwo\nthree")
 	require.Equal(t, "two", lineAt(src, 5))

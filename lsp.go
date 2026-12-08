@@ -79,6 +79,9 @@ func absPath(p string) string {
 	return p
 }
 
+// maxLSPSize is the biggest buffer worth a language server.
+const maxLSPSize = 8 << 20
+
 // syncLSP keeps the server's copy of the buffer current: it opens the
 // document when the buffer or file changes, and sends the text after
 // every edit.
@@ -87,7 +90,11 @@ func (a *App) syncLSP() {
 	if a.path == "" {
 		return
 	}
-	cl := a.clientFor(lang.Detect(a.path).Name)
+	var cl *lsp.Client
+	// every edit sends the whole text, and a server chokes on a text this big
+	if a.buf.Len() <= maxLSPSize {
+		cl = a.clientFor(lang.Detect(a.path).Name)
+	}
 	if s.client == cl && s.buf == a.buf && s.path == a.path {
 		if cl != nil && s.ver != a.buf.Version() {
 			s.ver = a.buf.Version()
@@ -315,8 +322,7 @@ func (a *App) jumpTo(enc lsp.Encoding, l lsp.Location) {
 			return
 		}
 	}
-	off := offsetIn(a.buf.Bytes(), l.Range.Start, enc)
-	off = a.clampToRune(off)
+	off := a.clampToRune(bufOffset(a.buf, l.Range.Start, enc))
 	a.sel = text.Single(text.Range{Anchor: off, Head: off})
 }
 
@@ -335,6 +341,15 @@ func offsetIn(content []byte, pos lsp.Position, enc lsp.Encoding) int {
 		end = off + i
 	}
 	return off + enc.ToColumn(content[off:end], pos.Character)
+}
+
+// bufOffset is offsetIn for a buffer: it reads the one line the position
+// is on, where offsetIn needs the whole text copied out.
+func bufOffset(buf *text.Buffer, pos lsp.Position, enc lsp.Encoding) int {
+	if pos.Line >= buf.LineCount() {
+		return buf.Len()
+	}
+	return buf.Offset(pos.Line, enc.ToColumn(buf.Line(pos.Line), pos.Character))
 }
 
 func lineStart(content []byte, off int) int {
