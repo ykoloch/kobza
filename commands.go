@@ -304,6 +304,7 @@ func init() {
 		{name: "goto_previous_buffer", doc: "Go to the previous buffer", keys: "g p", run: func(a *App, n int) { a.cycle(-n) }},
 		{name: "goto_last_accessed_file", doc: "Go to the last accessed buffer", keys: "g a", run: func(a *App, _ int) { a.switchTo(a.prev) }},
 		{name: "buffer_picker", doc: "Open the buffer picker", keys: "space b", run: func(a *App, _ int) { a.bufferPicker() }},
+		{name: "changed_file_picker", doc: "Open the changed file picker", keys: "space g", run: func(a *App, _ int) { a.changedFilePicker() }},
 		{name: "goto_definition", doc: "Go to the definition", keys: "g d", run: func(a *App, _ int) { a.gotoLSP(lsp.Definition) }},
 		{name: "goto_declaration", doc: "Go to the declaration", keys: "g D", run: func(a *App, _ int) { a.gotoLSP(lsp.Declaration) }},
 		{name: "goto_type_definition", doc: "Go to the type definition", keys: "g y", run: func(a *App, _ int) { a.gotoLSP(lsp.TypeDefinition) }},
