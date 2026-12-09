@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -85,6 +86,46 @@ func TestTutorLessonsHold(t *testing.T) {
 			require.Equal(t, c.want, play(c.src, c.keys))
 		})
 	}
+}
+
+// Lesson 6.2 teaches two ways to switch soft wrap, in the command line.
+func TestTutorSoftWrapCommands(t *testing.T) {
+	a := &App{buf: text.New(nil)}
+	run(a, "toggle-soft-wrap")
+	require.True(t, a.cfg.Editor.SoftWrap.Enable)
+	run(a, "toggle-soft-wrap")
+	require.False(t, a.cfg.Editor.SoftWrap.Enable)
+	run(a, "set soft-wrap on")
+	require.True(t, a.cfg.Editor.SoftWrap.Enable)
+	run(a, "set soft-wrap off")
+	require.False(t, a.cfg.Editor.SoftWrap.Enable)
+}
+
+// The tutorial says a key that is not a plain letter: every command with a
+// prefix or a chord is in the text, in the way the lessons write it. A
+// feature with no word there is one nobody learns; this fails the day one
+// is added. The window keys (C-w) are taught as a menu, in lesson 4.5.
+func TestTutorMentionsEveryChord(t *testing.T) {
+	page := string(tutor.Text())
+	var missing []string
+	for _, c := range commands {
+		if !strings.Contains(c.keys, " ") || strings.HasPrefix(c.keys, "C-w ") {
+			continue
+		}
+		forms := []string{
+			c.keys,
+			strings.ReplaceAll(c.keys, " ", ""),
+			strings.ReplaceAll(c.keys, "space", "Space"),
+		}
+		found := false
+		for _, f := range forms {
+			found = found || strings.Contains(page, f)
+		}
+		if !found {
+			missing = append(missing, fmt.Sprintf("%q (%s)", c.keys, c.name))
+		}
+	}
+	require.Empty(t, missing, "not in the tutorial")
 }
 
 // :tutor opens the text in a buffer with no file behind it.
@@ -180,7 +221,7 @@ func TestTutorLessonsAreNumbered(t *testing.T) {
 		require.False(t, seen[num], "lesson %s appears twice", num)
 		seen[num] = true
 	}
-	for _, want := range []string{"1.1", "1.7", "2.1", "2.9", "3.1", "3.2", "4.1", "4.5", "5.1", "5.5", "6.1"} {
+	for _, want := range []string{"1.1", "1.7", "2.1", "2.9", "3.1", "3.2", "4.1", "4.5", "4.6", "5.1", "5.5", "6.1", "6.2"} {
 		require.True(t, seen[want], "lesson %s is missing", want)
 	}
 }

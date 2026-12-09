@@ -39,6 +39,10 @@
  Some icons in the statusline come from a Nerd Font. If you see
  empty boxes, set a Nerd Font in your terminal.
 
+ Keys written A-x mean Alt held with x. On a Mac, switch on
+ "Option as Meta" (or "as Alt") in the terminal's settings, or
+ those keys will type odd letters instead.
+
  Make sure CapsLock is off. Hold the j key until you reach the
  first lesson.
 
@@ -230,6 +234,13 @@
  Note: when the file is written, Kobza formats it first if the
  language has a formatter. See lesson 5.5.
 
+ If another program changes the open file, Kobza reads it again
+ by itself, as long as you have no unsaved changes in it. If you
+ do, it tells you, and :w will not write over the other change:
+
+   :reload       take the file from the disk, drop your changes
+   :w!           write yours over the file on the disk
+
 
 
 
@@ -313,6 +324,8 @@
    g t   go to the top of the screen  g c   to the middle
    g b   go to the bottom of the screen
    z z   scroll so the cursor is in the middle of the screen
+   z t   scroll so the cursor is at the top of the screen
+   z b   scroll so the cursor is at the bottom of the screen
 
  Try them on this lesson: go to the start of the file with gg,
  then to line 150 with 150gg (or 150G), then to the end with ge.
@@ -456,6 +469,10 @@
    Space p   paste from it after the selection
    Space P   paste from it before the selection
    Space R   replace the selection with it
+   Space Y   yank only the main selection to the clipboard
+
+ On Linux the system clipboard needs wl-clipboard or xclip
+ installed; a Mac has its own.
 
  Space is a prefix too: after it Kobza shows a menu of what the
  next key does. Press Space now and read it, then Esc.
@@ -661,6 +678,7 @@
    Space F   the same from the current working directory
    Space b   switch to an open buffer
    Space /   search for text in all the files of the project
+   Space g   the files changed since the last commit
    Space j   go back to a place in the jumplist
    Space s   jump to a symbol in this file
    Space S   search symbols in the whole project
@@ -669,6 +687,11 @@
  In a picker: type to filter, C-n and C-p or the arrow keys
  move, Enter picks, Esc closes. Files and search results show a
  preview of what you would open.
+
+ Space / is a picker too, but what you type is a regex. The
+ project is searched again at every key, and the hits appear as
+ the files are read: the place, the line and a preview of the
+ file around it. Enter opens the place.
 
  Press Space ? now. Type "yank". Read what is there, then Esc.
 
@@ -772,10 +795,45 @@
 
 
 =================================================================
+=             4.6 CHANGES SINCE THE LAST COMMIT                 =
+=================================================================
+
+ In a git repository the gutter marks the lines that differ
+ from the last commit, in the thin column right after the line
+ numbers. The colors come from the theme, usually:
+
+   green bar     a line was added
+   yellow bar    a line was changed
+   red overline  lines were removed just above this one
+
+   ] g   go to the next change      [ g   to the previous one
+   ] G   go to the last change      [ G   to the first one
+
+ They select the lines of the change, so ]g and then d deletes
+ what was added there. A count skips: 3]g is the third change.
+
+   Space g   the changed files, with what happened to each
+
+ The git branch is in the statusline.
+
+ This tutor has no file, so there is nothing to compare. Open
+ one in a repository with :o <path>, change a line, and look at
+ the gutter. Then press gg and ]g to go to the change.
+
+
+
+
+
+
+
+=================================================================
 =                      CHAPTER 4 SUMMARY                        =
 =================================================================
 
  * / ? n N * search; Space f, b, / and ? open pickers.
+   Space / takes a regex and searches as you type.
+ * ]g and [g walk through the changes since the last commit;
+   Space g lists the changed files.
  * Space e shows the file tree.
  * C-o and C-i walk through the places you jumped from.
  * g n and g p switch buffers; C-w opens the window commands.
@@ -812,6 +870,7 @@
    ] a   next parameter        [ a   previous parameter
    ] c   next comment          [ c   previous comment
    ] T   next test             [ T   previous test
+   ] e   next data entry       [ e   previous data entry
 
  These select the thing they land on, so ]f then d deletes a
  function. They wrap around at the end of the file. A file with
@@ -953,6 +1012,7 @@
      auto-format = true
      auto-pairs = true
      auto-save = { focus-lost = true }
+     auto-reload = true
 
      [editor.lsp]
      display-inlay-hints = true
@@ -966,6 +1026,43 @@
  shows it, Enter keeps it, Esc brings back the old one.
 
  :reload reloads the current buffer from the disk.
+
+ auto-reload = false stops Kobza reading a file again when
+ another program changes it (lesson 1.7).
+
+
+
+
+
+
+
+=================================================================
+=                  6.2 LONG LINES: SOFT WRAP                    =
+=================================================================
+
+ A line longer than the window is cut at its edge. Soft wrap
+ shows the rest of it on the next rows instead. The file does
+ not change: the line is only drawn that way.
+
+   :toggle-soft-wrap     wrap long lines, or stop wrapping
+   :set soft-wrap on     the same in words; off turns it off
+
+ A wrapped line keeps its indent, and each further row starts
+ with an arrow. A word that fits on the next row is not cut in
+ two. j and k move by rows of the screen, so they go through a
+ long line one row at a time; the line number is on its first
+ row only.
+
+ Try it on a file with long lines, such as a README: type
+ :o README.md and Enter, then :toggle-soft-wrap.
+
+ To have it always, put this in the config:
+
+     [editor.soft-wrap]
+     enable = true
+
+ max-wrap, max-indent-retain and wrap-indicator tune it, as in
+ Helix.
 
 
 
