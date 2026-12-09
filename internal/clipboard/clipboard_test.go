@@ -2,6 +2,8 @@ package clipboard
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -29,20 +31,28 @@ func noRun([]string, string) (string, error) { return "", nil }
 func TestDetect(t *testing.T) {
 	cases := []struct {
 		name string
+		goos string
 		env  map[string]string
 		have []string
 		want string // the copy command, "" for none
 	}{
-		{"wayland", map[string]string{"WAYLAND_DISPLAY": "w0", "DISPLAY": ":0"}, []string{"wl-copy", "wl-paste", "xclip"}, "wl-copy"},
-		{"x11 xclip", map[string]string{"DISPLAY": ":0"}, []string{"xclip", "xsel"}, "xclip"},
-		{"x11 xsel", map[string]string{"DISPLAY": ":0"}, []string{"xsel"}, "xsel"},
+		{"wayland", "linux", map[string]string{"WAYLAND_DISPLAY": "w0", "DISPLAY": ":0"}, []string{"wl-copy", "wl-paste", "xclip"}, "wl-copy"},
+		{"x11 xclip", "linux", map[string]string{"DISPLAY": ":0"}, []string{"xclip", "xsel"}, "xclip"},
+		{"x11 xsel", "linux", map[string]string{"DISPLAY": ":0"}, []string{"xsel"}, "xsel"},
 		// wl-copy without wl-paste is half a tool: skipped
-		{"half a wayland tool", map[string]string{"WAYLAND_DISPLAY": "w0"}, []string{"wl-copy"}, ""},
-		{"tools but no session", nil, []string{"xclip", "wl-copy", "wl-paste"}, ""},
+		{"half a wayland tool", "linux", map[string]string{"WAYLAND_DISPLAY": "w0"}, []string{"wl-copy"}, ""},
+		{"tools but no session", "linux", nil, []string{"xclip", "wl-copy", "wl-paste"}, ""},
+		// macOS: its own tools, in any session, and before XQuartz's xclip
+		{"macos", "darwin", nil, []string{"pbcopy", "pbpaste"}, "pbcopy"},
+		{"macos under xquartz", "darwin", map[string]string{"DISPLAY": ":0"}, []string{"xclip", "pbcopy", "pbpaste"}, "pbcopy"},
+		{"macos with half of them", "darwin", nil, []string{"pbcopy"}, ""},
+		{"macos has no use for x11 tools", "darwin", map[string]string{"DISPLAY": ":0"}, []string{"xclip"}, ""},
+		// the macOS tools mean nothing on Linux
+		{"linux ignores pbcopy", "linux", nil, []string{"pbcopy", "pbpaste"}, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			s := detect(env(c.env), installed(c.have...), noRun)
+			s := detect(c.goos, env(c.env), installed(c.have...), noRun)
 			if c.want == "" {
 				require.Nil(t, s)
 				return
@@ -61,7 +71,7 @@ func TestSetGet(t *testing.T) {
 		gotArgs, gotStdin = args, stdin
 		return "from clipboard", nil
 	}
-	s := detect(env(map[string]string{"WAYLAND_DISPLAY": "w0"}), installed("wl-copy", "wl-paste"), run)
+	s := detect("linux", env(map[string]string{"WAYLAND_DISPLAY": "w0"}), installed("wl-copy", "wl-paste"), run)
 
 	require.NoError(t, s.Set("hello"))
 	require.Equal(t, []string{"wl-copy"}, gotArgs)
@@ -71,4 +81,18 @@ func TestSetGet(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "from clipboard", text)
 	require.Equal(t, "wl-paste", gotArgs[0])
+}
+
+// pbcopy and pbpaste take the text's encoding from the locale: they are run
+// with a UTF-8 one even when the terminal was started with none.
+func TestMacToolsGetAUTF8Locale(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\nprintf %s \"$LC_CTYPE\"\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "pbpaste"), []byte(script), 0o755))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("LC_CTYPE", "C")
+
+	out, err := execRun([]string{"pbpaste"}, "")
+	require.NoError(t, err)
+	require.Equal(t, "UTF-8", out)
 }

@@ -10,8 +10,11 @@ permissions:
 
 jobs:
   test:
-    name: test
-    runs-on: ubuntu-22.04
+    name: test ${{ matrix.runner }}
+    strategy:
+      matrix:
+        runner: [ubuntu-22.04, macos-latest]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -30,6 +33,9 @@ jobs:
           # the oldest runners, so the binary needs an older glibc
           - { goos: linux, goarch: amd64, runner: ubuntu-22.04 }
           - { goos: linux, goarch: arm64, runner: ubuntu-22.04-arm }
+          # one arm64 runner builds both: clang there targets either arch
+          - { goos: darwin, goarch: arm64, runner: macos-latest }
+          - { goos: darwin, goarch: amd64, runner: macos-latest }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4

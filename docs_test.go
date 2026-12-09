@@ -148,3 +148,23 @@ func TestBufferArg(t *testing.T) {
 	run(a, "b zzz")
 	require.True(t, a.msg.err)
 }
+
+// The same file under another name is the same buffer: a link to it, or on
+// a case-insensitive disk (macOS) the name in other letters.
+func TestOpenSameFileOtherNameSwitches(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.txt")
+	other := filepath.Join(dir, "other.txt")
+	require.NoError(t, os.WriteFile(real, []byte("real"), 0o644))
+	require.NoError(t, os.WriteFile(other, []byte("other"), 0o644))
+	link := filepath.Join(dir, "link.txt")
+	require.NoError(t, os.Symlink(real, link))
+
+	a := &App{buf: text.New(nil)}
+	a.open(real)
+	a.open(other)
+	a.open(link)
+
+	require.Equal(t, "real", a.buf.String(), "the link is the first file")
+	require.Len(t, a.docs, 2)
+}

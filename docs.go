@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -94,11 +95,20 @@ func (a *App) addDoc(d *doc) {
 	a.load(d)
 }
 
-// docIndex is the buffer holding the file at path, or -1.
+// docIndex is the buffer holding the file at path, or -1. The same file
+// under another spelling counts: on macOS, where "Foo.go" and "foo.go" are
+// one file, or through a link.
 func (a *App) docIndex(path string) int {
 	a.stash()
+	want, wantErr := os.Stat(path)
 	for i, d := range a.docs {
-		if d.path != "" && absPath(d.path) == absPath(path) {
+		if d.path == "" {
+			continue
+		}
+		if absPath(d.path) == absPath(path) {
+			return i
+		}
+		if have, err := os.Stat(d.path); wantErr == nil && err == nil && os.SameFile(want, have) {
 			return i
 		}
 	}

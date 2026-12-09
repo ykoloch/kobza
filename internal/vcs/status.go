@@ -40,15 +40,23 @@ func Status(dir string) ([]Change, error) {
 		cmd.Dir = dir
 		return cmd.Output()
 	}
-	top, err := run("rev-parse", "--show-toplevel")
+	// the top as dir spells it: --show-toplevel gives the real path, and a
+	// folder reached through a link (every temp folder on macOS) would then
+	// not contain the files its own status lists
+	up, err := run("rev-parse", "--show-cdup")
 	if err != nil {
 		return nil, errors.New("not a git repository")
 	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	top := filepath.Join(abs, strings.TrimSpace(string(up)))
 	out, err := run("status", "--porcelain=v1", "-z", "--untracked-files=all")
 	if err != nil {
 		return nil, err
 	}
-	return parseStatus(out, strings.TrimSpace(string(top))), nil
+	return parseStatus(out, top), nil
 }
 
 // parseStatus reads `git status --porcelain=v1 -z`: entries "XY path" cut

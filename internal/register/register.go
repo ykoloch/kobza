@@ -22,7 +22,7 @@ type System interface {
 }
 
 // ErrNoClipboard is the error of the '+' register without a provider.
-var ErrNoClipboard = errors.New("no clipboard provider: install wl-clipboard or xclip")
+var ErrNoClipboard = errors.New("no clipboard provider: install wl-clipboard or xclip (macOS has pbcopy)")
 
 // Registers is the editor's registers. The zero value works, with no
 // system clipboard until Sys is set.

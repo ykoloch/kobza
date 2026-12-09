@@ -60,7 +60,7 @@ func TestStatusInARealRepository(t *testing.T) {
 	sort.Slice(got, func(i, j int) bool { return got[i].Path < got[j].Path })
 	byName := map[string]Change{}
 	for _, c := range got {
-		rel, _ := filepath.Rel(resolved(t, dir), c.Path)
+		rel, _ := filepath.Rel(dir, c.Path)
 		byName[rel] = c
 	}
 	require.Equal(t, FileChanged, byName["edit.txt"].Kind)
@@ -68,17 +68,32 @@ func TestStatusInARealRepository(t *testing.T) {
 	require.Equal(t, FileAdded, byName["staged.txt"].Kind)
 	require.Equal(t, FileUntracked, byName["sub/new.txt"].Kind)
 	require.Equal(t, FileRenamed, byName["новое имя.txt"].Kind)
-	require.Equal(t, filepath.Join(resolved(t, dir), "old name.txt"), byName["новое имя.txt"].From)
+	require.Equal(t, filepath.Join(dir, "old name.txt"), byName["новое имя.txt"].From)
 	require.NotContains(t, byName, "keep.txt")
 
 	_, err = Status(t.TempDir())
 	require.Error(t, err, "not a repository")
 }
 
-// resolved is dir with symlinks followed: git reports the real path.
-func resolved(t *testing.T, dir string) string {
-	t.Helper()
-	p, err := filepath.EvalSymlinks(dir)
-	require.NoError(t, err)
-	return p
+// A repository reached through a link is listed under the link's name, the
+// way the editor's own working folder is spelled: git itself reports the
+// real path, which on macOS is /private/var for every temp folder, and the
+// files would not be inside the folder that was asked about.
+func TestStatusKeepsTheFoldersSpelling(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	real := t.TempDir()
+	git(t, real, "init", "-q")
+	require.NoError(t, os.MkdirAll(filepath.Join(real, "sub"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(real, "sub", "new.txt"), []byte("n\n"), 0o644))
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(real, link))
+
+	for _, from := range []string{link, filepath.Join(link, "sub")} {
+		got, err := Status(from)
+		require.NoError(t, err)
+		require.Len(t, got, 1)
+		require.Equal(t, filepath.Join(link, "sub", "new.txt"), got[0].Path, "from %s", from)
+	}
 }

@@ -8,7 +8,8 @@ graphical editors.
 
 > **Status: early alpha.** It is my daily editor for Go, C and small
 > projects, and it is rough in places. Expect missing features and changed
-> keys. Linux only for now. Bug reports are welcome.
+> keys. Linux is the platform it is developed on; macOS builds exist but are
+> new. Bug reports are welcome.
 
 *(Kobza is a Ukrainian stringed folk instrument.)*
 
@@ -33,13 +34,15 @@ graphical editors.
 
 ### Download
 
-Binaries for Linux (amd64 and arm64) are attached to each
+Binaries for Linux and macOS (amd64 and arm64 each) are attached to each
 [release](../../releases). Unpack the archive and put `kobza` on your `PATH`.
-Each release has a `SHA256SUMS` file.
+Each release has a `SHA256SUMS` file. A binary downloaded in a browser is
+quarantined by macOS: run `xattr -d com.apple.quarantine kobza` once.
 
 ### Build from source
 
-You need Go 1.27 or newer and a C compiler (tree-sitter is built with cgo).
+You need Go 1.27 or newer and a C compiler (tree-sitter is built with cgo;
+on macOS that is the Xcode command line tools, `xcode-select --install`).
 
 ```sh
 git clone https://github.com/ykoloch/kobza
@@ -48,15 +51,27 @@ go build -o kobza .
 ```
 
 For the system clipboard install `wl-clipboard` (Wayland) or `xclip` / `xsel`
-(X11). Without them Kobza still works with its own registers.
+(X11); macOS has `pbcopy` and `pbpaste` already. Without a clipboard tool Kobza
+still works with its own registers.
 
 ### Platforms
 
 | Platform | State |
 |----------|-------|
 | Linux    | developed and tested here |
-| macOS    | not supported yet: no system clipboard, not tested |
+| macOS    | experimental: built and tested in CI, system clipboard through `pbcopy`; not used daily by the author yet |
 | Windows  | not supported |
+
+### macOS terminal setup
+
+- **Alt keys.** Bindings like `A-d` need Option to act as Alt. In Terminal.app:
+  Settings → Profiles → Keyboard → "Use Option as Meta key". In iTerm2:
+  Profiles → Keys → Left Option key: Esc+. In kitty, WezTerm and Ghostty:
+  `macos_option_as_alt yes` / `macos-option-as-alt = true`.
+- **Colors.** Terminal.app has 256 colors, not true color: themes are
+  approximated there. iTerm2, kitty, WezTerm and Ghostty show them as designed.
+- **Icons.** The file tree and statusline use Nerd Font glyphs: set a
+  [Nerd Font](https://www.nerdfonts.com) in the terminal profile.
 
 ## Start
 
@@ -164,7 +179,7 @@ option until you quit.
    ghost text. Completion only, no chat or agents: next.
 5. Plugins, last, if ever.
 
-Not done: macOS and Windows, resizing windows, a debugger.
+Not done: Windows, resizing windows, a debugger.
 
 ## Contributing
 
