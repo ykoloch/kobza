@@ -51,6 +51,10 @@ type Picker struct {
 	dynamic bool
 	// column titles above the matches; "" for none
 	Header string
+	// Columns says the items are cells joined by ColSep, which the drawing
+	// lines up: for a list that fills while it is open, whose widest cell
+	// isn't known when the first rows are
+	Columns bool
 	// Tint says how much of an item, from its start, is a label and the
 	// theme scope that colors it; nil, or n == 0, for none.
 	Tint func(item string) (n int, scope string)
@@ -100,6 +104,18 @@ func (p *Picker) SetItems(items []string) {
 		p.matches = append(p.matches, Item{Text: it})
 	}
 	p.cursor, p.previewOf = 0, ""
+}
+
+// Append adds items to the end of a dynamic picker's list, shown as they
+// are; the cursor stays on its item. For results that arrive in parts.
+func (p *Picker) Append(items []string) {
+	if len(p.matches) == 0 {
+		p.previewOf = "" // the first one is selected now
+	}
+	p.all = append(p.all, items...)
+	for _, it := range items {
+		p.matches = append(p.matches, Item{Text: it})
+	}
 }
 
 // AddItems appends candidates to a list picker, keeping the query and the
@@ -380,4 +396,49 @@ func FirstColumn(scopes map[string]string) func(string) (int, string) {
 		}
 		return len(col), scopes[col]
 	}
+}
+
+// ColSep joins the cells of an item of a picker with Columns set.
+const ColSep = "\x1f"
+
+// ColumnWidths are the widths of the columns of the first n items, in
+// runes. The first column is no wider than limit: a long path must leave
+// room for what comes after it. The last column has no width, it is what
+// is left of the row.
+func ColumnWidths(items []Item, n, limit int) []int {
+	var widths []int
+	for _, it := range items[:min(len(items), n)] {
+		cells := strings.Split(it.Text, ColSep)
+		for i, c := range cells[:len(cells)-1] {
+			for len(widths) <= i {
+				widths = append(widths, 0)
+			}
+			widths[i] = max(widths[i], utf8.RuneCountInString(c))
+		}
+	}
+	if len(widths) > 0 {
+		widths[0] = min(widths[0], max(limit, 1))
+	}
+	return widths
+}
+
+// Align lays an item's cells out in columns of the given widths, two
+// blanks between them; a cell wider than its column is cut with "…".
+func Align(item string, widths []int) string {
+	cells := strings.Split(item, ColSep)
+	var b strings.Builder
+	for i, c := range cells {
+		if i == len(cells)-1 || i >= len(widths) {
+			b.WriteString(strings.Join(cells[i:], "  "))
+			break
+		}
+		n := utf8.RuneCountInString(c)
+		if n > widths[i] {
+			r := []rune(c)
+			c, n = string(r[:max(widths[i]-1, 0)])+"…", widths[i]
+		}
+		b.WriteString(c)
+		b.WriteString(strings.Repeat(" ", widths[i]-n+2))
+	}
+	return b.String()
 }

@@ -236,3 +236,42 @@ func TestFirstColumn(t *testing.T) {
 	n, _ = tint("lonely")
 	require.Zero(t, n)
 }
+
+// Append adds results to the end of a dynamic list, shown as they are, and
+// the cursor stays on its row while more come in.
+func TestAppend(t *testing.T) {
+	p := NewDynamic(nil)
+	p.Append([]string{"a", "b"})
+	require.Equal(t, []string{"a", "b"}, texts(p))
+	p.Move(1)
+	p.Append([]string{"c"})
+	require.Equal(t, []string{"a", "b", "c"}, texts(p))
+	require.Equal(t, 3, p.Total())
+	sel, _ := p.Selected()
+	require.Equal(t, "b", sel, "the cursor did not move")
+
+	p.SetItems(nil)
+	require.Empty(t, p.Matches(), "a new query starts from nothing")
+}
+
+// Cells are lined up by the widest first column, two blanks between them, so
+// a list that fills while it is open reads as a table whatever came first.
+func TestAlign(t *testing.T) {
+	items := []Item{
+		{Text: "a.go:1" + ColSep + "x"},
+		{Text: "internal/long/path.go:120" + ColSep + "y"},
+	}
+	widths := ColumnWidths(items, 100, 80)
+	require.Equal(t, []int{len("internal/long/path.go:120")}, widths)
+	require.Equal(t, "a.go:1                     x", Align(items[0].Text, widths))
+	require.Equal(t, "internal/long/path.go:120  y", Align(items[1].Text, widths))
+
+	// a first column past the limit is cut, and the rest still lines up
+	widths = ColumnWidths(items, 100, 10)
+	require.Equal(t, []int{10}, widths)
+	require.Equal(t, "a.go:1      x", Align(items[0].Text, widths))
+	require.Equal(t, "internal/…  y", Align(items[1].Text, widths))
+
+	// no separator: the text as it is
+	require.Equal(t, "plain", Align("plain", nil))
+}

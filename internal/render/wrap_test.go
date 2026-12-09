@@ -3,10 +3,12 @@ package render
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/ykoloch/kobza/internal/mode"
+	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/vcs"
 	"github.com/ykoloch/kobza/internal/view"
@@ -123,4 +125,30 @@ func TestDrawWrapGutterMarksFirstRowOnly(t *testing.T) {
 		require.Equal(t, ' ', runeAt(scr, 0, y), "no sign on row %d", y)
 		require.Equal(t, ' ', runeAt(scr, 2, y), "no bar on row %d", y)
 	}
+}
+
+// The results of a project search are a table: the places in one column,
+// the lines after them, whatever the length of each place.
+func TestDrawPickerColumnsAlign(t *testing.T) {
+	scr := newScreen(t, 60, 8)
+	p := picker.NewDynamic(nil)
+	p.Columns = true
+	p.Append([]string{
+		"a.go:1" + picker.ColSep + "first",
+		"internal/long/path.go:120" + picker.ColSep + "second",
+		"b.go:33" + picker.ColSep + "third",
+	})
+	Draw(scr, text.New(nil), 0, text.Single(text.Range{}), mode.Normal, ao, Status{Picker: p})
+
+	var starts []int
+	for _, row := range rows(scr, 0) {
+		for _, word := range []string{"first", "second", "third"} {
+			if i := strings.Index(row, word); i >= 0 {
+				starts = append(starts, utf8.RuneCountInString(row[:i]))
+			}
+		}
+	}
+	require.Len(t, starts, 3, "all three rows are drawn")
+	require.Equal(t, starts[0], starts[1])
+	require.Equal(t, starts[1], starts[2])
 }

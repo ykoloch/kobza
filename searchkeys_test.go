@@ -1,13 +1,15 @@
 package main
 
 import (
-	"github.com/ykoloch/kobza/internal/config"
 	"strings"
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ykoloch/kobza/internal/config"
+	"github.com/ykoloch/kobza/internal/mode"
+	"github.com/ykoloch/kobza/internal/picker"
 	"github.com/ykoloch/kobza/internal/text"
 )
 
@@ -80,10 +82,11 @@ func TestSearchExtends(t *testing.T) {
 	require.Equal(t, text.Range{Anchor: 0, Head: 11}, a.sel.Primary())
 }
 
-// A project search fills its list as files are read, and Enter opens the
-// match; a search with no hits closes the list with a message.
-func TestGlobalSearchStreams(t *testing.T) {
-	a := bufDir(t, map[string]string{"a.txt": "one needle\n", "b.txt": "none\n", "c.txt": "two\nneedle again\n"})
+// searchScreen is an App over files, with a screen whose events are
+// collected, for the searches that answer from another goroutine.
+func searchScreen(t *testing.T, files map[string]string) (*App, tcell.SimulationScreen, chan tcell.Event) {
+	t.Helper()
+	a := bufDir(t, files)
 	a.cfg = config.Default()
 	scr := tcell.NewSimulationScreen("")
 	require.NoError(t, scr.Init())
@@ -100,24 +103,73 @@ func TestGlobalSearchStreams(t *testing.T) {
 		}
 	}()
 	t.Cleanup(scr.Fini)
+	return a, scr, events
+}
+
+// space / opens a picker at once and the query is typed in it, as in Helix:
+// the list fills as files are read, Enter opens the match.
+func TestGlobalSearchStreams(t *testing.T) {
+	a, scr, events := searchScreen(t, map[string]string{"a.txt": "one needle\n", "b.txt": "none\n", "c.txt": "two\nneedle again\n"})
 
 	a.globalSearch()
+	require.NotNil(t, a.picker, "the list is open before anything is typed")
+	require.Empty(t, a.picker.Matches())
+	require.Equal(t, mode.Normal, a.mode, "no prompt on the command line")
+
 	typeKeys(a, "needle")
-	pressKey(a, tcell.KeyEnter)
-	require.NotNil(t, a.picker, "the list is open at once")
 	pumpUntil(t, scr, events, func() bool { return a.picker.Total() == 2 })
 	sel, ok := a.picker.Selected()
 	require.True(t, ok)
-	require.Contains(t, sel, "a.txt:1:5")
+	require.Equal(t, "a.txt:1"+picker.ColSep+"one needle", sel)
 	require.True(t, a.picker.HasPreview())
 	require.Equal(t, "one needle", strings.Join(a.picker.Preview().Lines, "")[:10])
 
 	pressKey(a, tcell.KeyEnter)
 	require.Equal(t, 4, a.sel.Primary().Anchor)
+	require.Equal(t, "a.txt", a.path)
+}
 
+// Every key is a new search: the results of the old query go, and an answer
+// that was still on its way for it is not shown.
+func TestGlobalSearchFollowsTheQuery(t *testing.T) {
+	a, scr, events := searchScreen(t, map[string]string{"a.txt": "alpha\nbeta\n", "b.txt": "beta\ngamma\n"})
+	a.globalSearch()
+
+	typeKeys(a, "beta")
+	pumpUntil(t, scr, events, func() bool { return a.picker.Total() == 2 })
+
+	for range 4 {
+		pressKey(a, tcell.KeyBackspace2)
+	}
+	require.Equal(t, 0, a.picker.Total(), "an empty query lists nothing")
+
+	typeKeys(a, "gamma")
+	pumpUntil(t, scr, events, func() bool { return a.picker.Total() == 1 })
+	sel, _ := a.picker.Selected()
+	require.Contains(t, sel, "b.txt:2")
+	require.Equal(t, 1, a.picker.Total(), "nothing of beta is left")
+}
+
+// A query with no hits keeps the picker, so it can be typed on; Esc ends it.
+func TestGlobalSearchNoMatchesStaysOpen(t *testing.T) {
+	a, scr, events := searchScreen(t, map[string]string{"a.txt": "one\n"})
 	a.globalSearch()
 	typeKeys(a, "zzzz")
-	pressKey(a, tcell.KeyEnter)
-	pumpUntil(t, scr, events, func() bool { return a.picker == nil })
+	pumpUntil(t, scr, events, func() bool { return a.msg.text == "0 matches" })
+	require.NotNil(t, a.picker)
+
+	pressKey(a, tcell.KeyEscape)
+	require.Nil(t, a.picker)
+}
+
+// A regex that does not compile is said so in the footer; the picker stays,
+// the rest of the query will make it one.
+func TestGlobalSearchBadRegex(t *testing.T) {
+	a, _, _ := searchScreen(t, map[string]string{"a.txt": "f(x)\n"})
+	a.globalSearch()
+	typeKeys(a, "f(")
+	require.NotNil(t, a.picker)
 	require.True(t, a.msg.err)
+	require.Contains(t, a.msg.text, "invalid regex")
+	require.Zero(t, a.picker.Total())
 }

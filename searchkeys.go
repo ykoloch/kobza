@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/ykoloch/kobza/internal/mode"
 	"github.com/ykoloch/kobza/internal/picker"
@@ -95,74 +96,82 @@ func isWord(s string) bool {
 	return true
 }
 
-// globalSearch reads a regex and lists its matches in the project's
-// files as they are found, with a preview of the place; Enter opens the
-// file at the match. Closing the list stops the search.
+// globalSearch is space /: a picker whose query is a regex, searched in the
+// project's files again at every key, as in Helix. The hits come in as the
+// files are read, each with its place and line, and the file around the
+// selected one is on the right; Enter opens the file at the match.
 func (a *App) globalSearch() {
-	a.openPromptWith("global search:", search.Compile, func(re *regexp.Regexp) {
-		root := a.root()
-		a.searchRe = re
-		byItem := map[string]search.Hit{}
-		a.picker = picker.NewListPreview(nil, func(item string) picker.Preview {
-			h, ok := byItem[item]
-			if !ok {
-				return picker.Preview{}
-			}
-			full := filepath.Join(root, h.Path)
-			return picker.TextPreview(full, a.contentOf(full), h.Line)
-		})
-		mine := a.picker
-		a.msg = message{text: "searching: " + re.String()}
-		ctx, cancel := context.WithCancel(context.Background())
-		total := 0
-		// the picker is the search's lifetime: once it is gone, so is the work
-		stop := func() bool {
-			if a.picker != mine {
-				cancel()
-				return true
-			}
-			return false
+	root := a.root()
+	byItem := map[string]search.Hit{}
+	p := picker.NewDynamic(func(item string) picker.Preview {
+		h, ok := byItem[item]
+		if !ok {
+			return picker.Preview{}
 		}
+		full := filepath.Join(root, h.Path)
+		return picker.TextPreview(full, a.contentOf(full), h.Line)
+	})
+	p.Columns = true
+	a.picker = p
+
+	// the files are listed once, by whichever search asks first
+	files := sync.OnceValue(func() []string { return picker.Files(root, picker.MaxFiles) })
+	stop := func() {}
+	round := 0 // each query is a search of its own; the answers of older ones are dropped
+	a.hooks.onQuery = func(query string) {
+		stop()
+		round++
+		mine := round
+		byItem = map[string]search.Hit{}
+		p.SetItems(nil)
+		a.msg = message{}
+		if query == "" {
+			return
+		}
+		re, err := search.Compile(query)
+		if err != nil {
+			a.msg = message{text: "invalid regex: " + err.Error(), err: true}
+			return
+		}
+		a.searchRe = re
+		ctx, cancel := context.WithCancel(context.Background())
+		stop = cancel
+		total := 0
+		live := func() bool { return a.picker == p && round == mine }
 		go func() {
 			defer cancel()
-			paths := picker.Files(root, picker.MaxFiles)
-			search.Stream(ctx, root, paths, re, func(hits []search.Hit) {
+			search.Stream(ctx, root, files(), re, func(hits []search.Hit) {
 				a.post(func() {
-					if stop() {
+					if !live() {
 						return
 					}
 					items := make([]string, len(hits))
 					for i, h := range hits {
-						items[i] = fmt.Sprintf("%s:%d:%d  %s", h.Path, h.Line+1, h.Col+1, strings.TrimSpace(h.Text))
+						items[i] = fmt.Sprintf("%s:%d%s%s", h.Path, h.Line+1, picker.ColSep, strings.TrimSpace(h.Text))
 						byItem[items[i]] = h
 					}
 					total += len(hits)
-					mine.AddItems(items)
+					p.Append(items)
 				})
 			})
 			a.post(func() {
-				if stop() {
-					return
+				if live() {
+					a.msg = message{text: fmt.Sprintf("%d matches", total)}
 				}
-				if total == 0 {
-					a.closePicker()
-					a.msg = message{text: "no matches: " + re.String(), err: true}
-					return
-				}
-				a.msg = message{text: fmt.Sprintf("%d matches", total)}
 			})
 		}()
-		a.hooks.onPick = func(item string) bool {
-			cancel()
-			h := byItem[item]
-			a.open(cwdRelative(filepath.Join(root, h.Path)))
-			if a.msg.err {
-				return false
-			}
-			off := min(a.buf.Offset(h.Line, 0)+h.Col, a.buf.Len())
-			off = a.clampToRune(off)
-			a.sel = text.Single(text.Range{Anchor: off, Head: off})
+	}
+	a.hooks.onCancel = func() { stop() }
+	a.hooks.onPick = func(item string) bool {
+		stop()
+		h := byItem[item]
+		a.open(cwdRelative(filepath.Join(root, h.Path)))
+		if a.msg.err {
 			return false
 		}
-	})
+		off := min(a.buf.Offset(h.Line, 0)+h.Col, a.buf.Len())
+		off = a.clampToRune(off)
+		a.sel = text.Single(text.Range{Anchor: off, Head: off})
+		return false
+	}
 }

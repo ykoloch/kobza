@@ -151,6 +151,11 @@ func drawMatches(scr tcell.Screen, u *ui, p *picker.Picker, box rect) {
 		return
 	}
 	matches := p.Matches()
+	var widths []int
+	if p.Columns {
+		// the widest cells of the first rows: more would cost a frame too much
+		widths = picker.ColumnWidths(matches, 1000, in.w/2)
+	}
 	first := p.Cursor() - p.Cursor()%rows
 	for i := first; i < min(first+rows, len(matches)); i++ {
 		y := top + i - first
@@ -164,6 +169,10 @@ func drawMatches(scr tcell.Screen, u *ui, p *picker.Picker, box rect) {
 			symbol = " > "
 		}
 		x := setStringN(scr, in.x, y, symbol, in.w, style)
+		m := matches[i]
+		if p.Columns {
+			m = picker.Item{Text: picker.Align(m.Text, widths)}
+		}
 		label, labelEnd := style, 0
 		if p.Tint != nil {
 			if n, scope := p.Tint(matches[i].Text); n > 0 {
@@ -172,7 +181,7 @@ func drawMatches(scr tcell.Screen, u *ui, p *picker.Picker, box rect) {
 				labelEnd = n
 			}
 		}
-		drawMatch(scr, x, y, in.x+in.w-x, matches[i], style, hl, label, labelEnd)
+		drawMatch(scr, x, y, in.x+in.w-x, m, style, hl, label, labelEnd)
 	}
 }
 
