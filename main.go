@@ -27,6 +27,7 @@ var version = "dev"
 func main() {
 	var content []byte
 	var path string
+	var stamp fileStamp // how the file looked as it was read
 	project, practice := false, false
 	if len(os.Args) >= 2 {
 		switch arg := os.Args[1]; {
@@ -56,6 +57,7 @@ func main() {
 
 		if path != "" {
 			var err error
+			stamp = diskStamp(path)
 			if content, err = readFile(path); err != nil {
 				log.Fatalln(err)
 			}
@@ -66,6 +68,9 @@ func main() {
 	app.cfg, app.cfgErr = config.Load(config.Path())
 	app.buf = text.New(content)
 	app.path = path
+	if path != "" {
+		app.noteDisk(path, stamp)
+	}
 	app.practice = practice
 	// a nil *System in the interface would not be nil: set it only if found
 	if sys := clipboard.Detect(); sys != nil {

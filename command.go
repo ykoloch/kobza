@@ -94,6 +94,8 @@ func (a *App) runCommand(line string) (quit bool) {
 		a.reload()
 	case "w", "write":
 		a.write(args)
+	case "w!", "write!":
+		a.writeFile(args, true)
 	case "wq", "x", "write-quit":
 		if !a.write(args) {
 			return false
@@ -127,7 +129,11 @@ func (a *App) runCommand(line string) (quit bool) {
 
 // write saves the buffer to args[0] if given, which becomes the file's
 // path, else to a.path. It reports whether the file was written.
-func (a *App) write(args []string) bool {
+func (a *App) write(args []string) bool { return a.writeFile(args, false) }
+
+// writeFile is write; force writes over a file someone else changed since
+// it was read, which write refuses to.
+func (a *App) writeFile(args []string, force bool) bool {
 	if a.practice {
 		a.msg = message{text: "the tutorial is for practice: it is never saved", err: true}
 		return false
@@ -137,6 +143,10 @@ func (a *App) write(args []string) bool {
 	}
 	if a.path == "" {
 		a.msg = message{text: "no file name: :w <path>", err: true}
+		return false
+	}
+	if !force && a.staleOnDisk() {
+		a.msg = message{text: "file changed on disk: :reload takes it, :w! overwrites it", err: true}
 		return false
 	}
 
@@ -154,6 +164,7 @@ func (a *App) write(args []string) bool {
 		return false
 	}
 	a.saved = a.buf.Version()
+	a.noteDisk(a.path, diskStamp(a.path))
 	a.syncLSP()
 	a.lspSaved()
 	// Helix's format, 12 lines and 340 bytes: 'main.go' written, 12L 340B

@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bytes"
 	"errors"
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -79,6 +77,10 @@ type App struct {
 	cur, prev int
 	syn       syntaxCache
 	git       gitCache // how the buffer differs from the last commit
+	// how each file looked when it was last read or written here, by absolute
+	// path, and the change of it the user has been told about
+	disk       map[string]fileStamp
+	diskWarned map[string]fileStamp
 	// the current Insert session already has its undo point
 	insertSaved bool
 	practice    bool // see doc
@@ -177,6 +179,7 @@ func (a *App) setTheme(name string) error {
 }
 
 func (a *App) Run() {
+	a.watchDisk()
 	for {
 		a.height = render.TextHeight(a.scr)
 		if len(a.docs) > 1 {
@@ -263,6 +266,9 @@ func (a *App) Run() {
 			if !ev.Focused && a.cfg.Editor.AutoSave().FocusLost {
 				a.saveQuietly()
 			}
+			if ev.Focused {
+				a.checkDisk()
+			}
 		case *tcell.EventResize:
 			// N.B. - expensive, according to tcell docs
 			a.scr.Sync()
@@ -285,6 +291,8 @@ func (a *App) open(path string) {
 		a.switchTo(i)
 		return
 	}
+	// looked at before it is read: a write between the two is seen next time
+	stamp := diskStamp(path)
 	content, err := readFile(path)
 	if err != nil {
 		a.msg = message{text: err.Error(), err: true}
@@ -292,6 +300,7 @@ func (a *App) open(path string) {
 	}
 	b := text.New(content)
 	a.addDoc(&doc{buf: b, path: path, saved: b.Version(), sel: text.Single(text.Range{})})
+	a.noteDisk(path, stamp)
 	a.restoreFolds()
 }
 
@@ -348,25 +357,7 @@ func (a *App) replace(with string) {
 // reload swaps the buffer's content for the file on disk, like Helix's
 // :reload: unsaved changes go without asking. It is an edit, so u brings
 // them back, and the result counts as saved. No path: nothing to do.
-func (a *App) reload() {
-	if a.path == "" {
-		return
-	}
-	content, err := os.ReadFile(a.path)
-	if err != nil {
-		a.msg = message{text: fmt.Sprintf("can't reload %s: %v", a.path, err), err: true}
-		return
-	}
-	if !bytes.Equal(a.buf.Bytes(), content) {
-		a.checkpoint()
-		a.buf.Delete(0, a.buf.Len())
-		a.buf.Insert(0, content)
-	}
-	a.saved = a.buf.Version()
-	a.sel = a.sel.Transform(func(r text.Range) text.Range {
-		return text.Range{Anchor: a.clampToRune(r.Anchor), Head: a.clampToRune(r.Head)}
-	})
-}
+func (a *App) reload() { a.reloadFile() }
 
 // clampToRune pulls off back inside the buffer and onto the start of a
 // rune: after a reload the old offset may be past the end or mid-rune.

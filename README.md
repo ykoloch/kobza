@@ -129,6 +129,7 @@ scrolloff = 5
 line-number = "relative"        # or "absolute"
 undercurl = true
 auto-format = true
+auto-reload = true              # re-read files changed by other programs
 auto-save = { focus-lost = true, after-delay = { enable = true, timeout = 3000 } }
 
 [editor.lsp]
@@ -145,6 +146,10 @@ wrap-indicator = "↪ "
 name = "go"
 formatter = { command = "gofumpt" }
 ```
+
+A file changed by another program is read again at once if the buffer has no
+edits of its own (`u` brings the old text back). If it has, you are told, and
+`:w` refuses to overwrite the other change: `:reload` takes it, `:w!` writes yours.
 
 `:config` opens the file, `:cfgr` applies it without a restart, `:theme`
 picks a theme with a live preview, and `:set line-number relative` changes an

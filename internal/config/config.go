@@ -102,6 +102,9 @@ type Editor struct {
 	LSP         LSP      `toml:"lsp"`
 	FileTree    FileTree `toml:"file-tree"`
 	SoftWrap    SoftWrap `toml:"soft-wrap"`
+	// a file changed by another program is read again when the buffer has
+	// no edits of its own, and said so when it has
+	AutoReload bool `toml:"auto-reload"`
 }
 
 // SoftWrap is the [editor.soft-wrap] table, Helix's: long lines are drawn
@@ -165,7 +168,7 @@ func Default() Config {
 	return Config{
 		Theme: DefaultTheme,
 		Editor: Editor{
-			Scrolloff: 5, AutoFormat: true, AutoCompletion: true, CompletionTriggerLen: 2, LSP: LSP{},
+			Scrolloff: 5, AutoFormat: true, AutoReload: true, AutoCompletion: true, CompletionTriggerLen: 2, LSP: LSP{},
 			SoftWrap: SoftWrap{MaxWrap: 20, MaxIndentRetain: 40, WrapIndicator: "↪ "},
 		},
 	}

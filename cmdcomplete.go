@@ -49,6 +49,7 @@ var typedCmds = []typedCmd{
 	{"quit-all!", []string{"qa!"}, "Close the editor, dropping unsaved changes", argNone},
 	{"open", []string{"o", "e", "edit"}, "Open a file", argFile},
 	{"write", []string{"w"}, "Write the buffer to its file, or to a path", argFile},
+	{"write!", []string{"w!"}, "Write over a file changed on disk since it was read", argFile},
 	{"write-quit", []string{"wq", "x"}, "Write the buffer and close the window", argFile},
 	{"write-all", []string{"wa"}, "Write every changed buffer", argNone},
 	{"write-quit-all", []string{"wqa", "xa"}, "Write every changed buffer and close the editor", argNone},
