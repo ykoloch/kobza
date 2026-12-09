@@ -237,7 +237,11 @@ func (a *App) diagnosticsPicker() {
 		places[i] = place{items[i], lsp.Location{URI: lsp.URI(a.path), Range: d.Range}}
 	}
 	a.placeTable(cl.Encoding(), head, places)
+	a.picker.Tint = picker.FirstColumn(severityScopes)
 }
+
+// severityScopes colors a diagnostics picker's first column.
+var severityScopes = map[string]string{"error": "error", "warning": "warning", "info": "info", "hint": "hint"}
 
 func severityName(s lsp.Severity) string {
 	return [...]string{"", "error", "warning", "info", "hint"}[min(max(int(s), 1), 4)]

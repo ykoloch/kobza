@@ -59,7 +59,7 @@ func drawTree(scr tcell.Screen, u *ui, t *tree.Tree, focused bool, area rect) {
 		x := area.x + 1 + 2*r.Depth
 		n := area.x + area.w - x // cells left on the row
 		x = setStringN(scr, x, area.y+y, string(rowIcon(r))+" ", n, style.Tcell())
-		drawMatch(scr, x, area.y+y, area.x+area.w-x, picker.Item{Text: r.Name, Pos: r.Match}, style.Tcell(), style.Patch(u.special).Tcell())
+		drawMatch(scr, x, area.y+y, area.x+area.w-x, picker.Item{Text: r.Name, Pos: r.Match}, style.Tcell(), style.Patch(u.special).Tcell(), style.Tcell(), 0)
 	}
 }
 

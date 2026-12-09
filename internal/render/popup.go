@@ -164,20 +164,32 @@ func drawMatches(scr tcell.Screen, u *ui, p *picker.Picker, box rect) {
 			symbol = " > "
 		}
 		x := setStringN(scr, in.x, y, symbol, in.w, style)
-		drawMatch(scr, x, y, in.x+in.w-x, matches[i], style, hl)
+		label, labelEnd := style, 0
+		if p.Tint != nil {
+			if n, scope := p.Tint(matches[i].Text); n > 0 {
+				// only the color: the row's background and the cursor's stay
+				label = style.Foreground(u.scope(scope).Fg)
+				labelEnd = n
+			}
+		}
+		drawMatch(scr, x, y, in.x+in.w-x, matches[i], style, hl, label, labelEnd)
 	}
 }
 
 // drawMatch writes a match's text in n cells from x, its matched runes
-// in hl so the eye sees why it matched.
-func drawMatch(scr tcell.Screen, x, y, n int, m picker.Item, style, hl tcell.Style) {
+// in hl so the eye sees why it matched. The first labelEnd bytes are in
+// label instead of style.
+func drawMatch(scr tcell.Screen, x, y, n int, m picker.Item, style, hl, label tcell.Style, labelEnd int) {
 	next := 0 // index into m.Pos, which is sorted
 	i := 0
-	for _, r := range m.Text {
+	for off, r := range m.Text {
 		if n <= 0 {
 			return
 		}
 		st := style
+		if off < labelEnd {
+			st = label
+		}
 		if next < len(m.Pos) && m.Pos[next] == i {
 			st = hl
 			next++

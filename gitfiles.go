@@ -20,6 +20,12 @@ var changeLabels = map[vcs.ChangeKind]string{
 	vcs.FileConflict:  "x conflict",
 }
 
+// changeScopes colors the first column like the gutter's change bars.
+var changeScopes = map[string]string{
+	"+ untracked": "diff.plus", "+ added": "diff.plus", "~ modified": "diff.delta",
+	"- deleted": "diff.minus", "> renamed": "diff.delta", "x conflict": "error",
+}
+
 // changedFilePicker is space g: the files git says changed in the working
 // folder's repository, with what happened to each; Enter opens one.
 func (a *App) changedFilePicker() {
@@ -67,6 +73,7 @@ func (a *App) changedFilePicker() {
 		return pv
 	})
 	a.picker.Header = head
+	a.picker.Tint = picker.FirstColumn(changeScopes)
 	a.hooks.onPick = func(item string) bool {
 		c := byItem[item]
 		if c.Kind == vcs.FileDeleted {

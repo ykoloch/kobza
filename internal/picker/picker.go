@@ -51,6 +51,9 @@ type Picker struct {
 	dynamic bool
 	// column titles above the matches; "" for none
 	Header string
+	// Tint says how much of an item, from its start, is a label and the
+	// theme scope that colors it; nil, or n == 0, for none.
+	Tint func(item string) (n int, scope string)
 }
 
 // New opens a picker over items with an empty query: everything matches,
@@ -365,4 +368,16 @@ func Table(header []string, rows [][]string) (head string, items []string) {
 		items = append(items, line(r))
 	}
 	return line(header), items
+}
+
+// FirstColumn is a Tint for a Table: the first column, colored by the
+// scope its text maps to; a text not in scopes stays plain.
+func FirstColumn(scopes map[string]string) func(string) (int, string) {
+	return func(item string) (int, string) {
+		col, _, ok := strings.Cut(item, "  ")
+		if !ok {
+			return 0, ""
+		}
+		return len(col), scopes[col]
+	}
 }

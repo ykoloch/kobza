@@ -214,3 +214,25 @@ func TestTable(t *testing.T) {
 	require.Equal(t, "a  b  c", head)
 	require.Empty(t, items)
 }
+
+func TestFirstColumn(t *testing.T) {
+	_, items := Table([]string{"kind", "name"}, [][]string{{"enum member", "A"}, {"func", "B"}, {"?", "C"}})
+	tint := FirstColumn(map[string]string{"enum member": "constant", "func": "function"})
+
+	// a label with a space in it is one column; the cut is two blanks
+	n, scope := tint(items[0])
+	require.Equal(t, len("enum member"), n)
+	require.Equal(t, "constant", scope)
+
+	n, scope = tint(items[1])
+	require.Equal(t, 4, n)
+	require.Equal(t, "function", scope)
+
+	// a label nobody mapped has no scope: stays plain
+	_, scope = tint(items[2])
+	require.Empty(t, scope)
+
+	// no second column, nothing to color
+	n, _ = tint("lonely")
+	require.Zero(t, n)
+}

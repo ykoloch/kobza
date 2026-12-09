@@ -104,6 +104,16 @@ var kindNames = map[int]string{
 	lsp.KindStruct: "struct", 25: "operator", 26: "type parameter",
 }
 
+// kindScopes colors a symbol picker's first column like the same thing in
+// code: a function as a function, a type as a type.
+var kindScopes = map[string]string{
+	"module": "namespace", "namespace": "namespace", "package": "namespace",
+	"class": "type", "struct": "type", "interface": "type", "enum": "type", "type parameter": "type",
+	"method": "function", "function": "function", "constructor": "function",
+	"property": "variable.other.member", "field": "variable.other.member", "variable": "variable",
+	"constant": "constant", "enum member": "constant", "string": "string", "operator": "operator",
+}
+
 func kindName(k int) string {
 	if n, ok := kindNames[k]; ok {
 		return n
@@ -162,6 +172,7 @@ func (a *App) workspaceSymbolPicker() {
 		return picker.TextPreview(path, a.contentOf(path), l.Range.Start.Line)
 	})
 	a.picker = p
+	p.Tint = picker.FirstColumn(kindScopes)
 	query := func(q string) {
 		cl.WorkspaceSymbols(q, func(syms []lsp.Symbol, err error) {
 			// the answer to an older query, or to a picker that is gone
@@ -207,6 +218,7 @@ func (a *App) showSymbols(enc lsp.Encoding, syms []lsp.Symbol, _ []int, inFile b
 		places[i] = place{items[i], symbolPlace(s)}
 	}
 	a.placeTable(enc, head, places)
+	a.picker.Tint = picker.FirstColumn(kindScopes)
 }
 
 // workspaceDiagnostics lists every diagnostic the servers published,
@@ -252,6 +264,7 @@ func (a *App) workspaceDiagnostics() {
 		places[i] = place{items[i], lsp.Location{URI: lsp.URI(e.path), Range: e.d.Range}}
 	}
 	a.placeTable(cl.Encoding(), head, places)
+	a.picker.Tint = picker.FirstColumn(severityScopes)
 }
 
 // wordAtCursor is the identifier under the primary cursor.
