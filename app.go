@@ -83,6 +83,7 @@ type App struct {
 	insertSaved bool
 	practice    bool // see doc
 	top         int
+	topSub      int // the row of the top line the screen starts at, when it is wrapped
 	count       int // zero means "not typed in"
 	path        string
 	saved       int // the buffer's Version as of the last load or write
@@ -192,7 +193,7 @@ func (a *App) Run() {
 		for a.folds.Hidden(cursorLine) {
 			a.folds.Remove(cursorLine)
 		}
-		a.top = view.ScrollFolded(a.top, a.height, cursorLine, &a.folds)
+		a.follow()
 		a.refreshHighlight()
 		a.git.refresh(a.buf, a.path)
 		a.syncLSP()
@@ -240,6 +241,7 @@ func (a *App) Run() {
 			st.Tree, st.TreeFocus, st.TreeWidth = a.tree, a.treeFocus, a.cfg.Editor.FileTree.Width
 		}
 		st.Folds = &a.folds
+		st.Wrap, st.TopSub = a.wrapOptions(), a.topSub
 		st.Hints = a.hintsView()
 		st.Signature = a.signatureView()
 		st.Occurrences = a.occ.spans
@@ -580,6 +582,11 @@ func (a *App) toggleBlockComment() {
 // folded lines counting as one.
 func (a *App) vertical(dir int) motion.Motion {
 	return func(buf *text.Buffer, r text.Range) text.Range {
+		// a wrapped line is several rows: j goes to the next of them
+		if l := a.layout(); l.Wrap.Active() {
+			l.Buf = buf
+			return motion.Visual(l, r, dir)
+		}
 		line, _ := buf.LineOf(r.Cursor(buf))
 		target := a.folds.Prev(line)
 		if dir > 0 {

@@ -44,6 +44,7 @@ var typedCmds = []typedCmd{
 	{"config-open", []string{"config", "cfg"}, "Open the config file", argNone},
 	{"config-reload", []string{"cfgr"}, "Read the config file again and apply it", argNone},
 	{"set", []string{"set-option"}, "Change an option: :set line-number relative", argNone},
+	{"toggle-soft-wrap", []string{"wrap"}, "Draw long lines on several rows, or on one", argNone},
 	{"quit-all", []string{"qa"}, "Close the editor", argNone},
 	{"quit-all!", []string{"qa!"}, "Close the editor, dropping unsaved changes", argNone},
 	{"open", []string{"o", "e", "edit"}, "Open a file", argFile},

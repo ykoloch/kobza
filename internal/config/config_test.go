@@ -127,3 +127,15 @@ name = "python"
 	_, ok = cfg.Formatter("python")
 	require.False(t, ok)
 }
+
+// [editor.soft-wrap] is Helix's table: off unless asked for, and the keys
+// left out keep Helix's defaults.
+func TestSoftWrap(t *testing.T) {
+	cfg, err := Load(write(t, "[editor.soft-wrap]\nenable = true\nwrap-indicator = \">\"\n"))
+	require.NoError(t, err)
+	require.Equal(t, SoftWrap{Enable: true, MaxWrap: 20, MaxIndentRetain: 40, WrapIndicator: ">"}, cfg.Editor.SoftWrap)
+
+	cfg, err = Load(write(t, ""))
+	require.NoError(t, err)
+	require.Equal(t, SoftWrap{MaxWrap: 20, MaxIndentRetain: 40, WrapIndicator: "↪ "}, cfg.Editor.SoftWrap)
+}

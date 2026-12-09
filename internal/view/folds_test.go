@@ -1,6 +1,7 @@
 package view
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -64,7 +65,7 @@ func TestRowsSkipFolded(t *testing.T) {
 	f.Add(Fold{Start: 1, End: 3})
 	var lines []int
 	var folded []int
-	for r := range Rows(buf, f, 0) {
+	for r := range (Layout{Buf: buf, Folds: f}).Rows(Pos{}) {
 		lines = append(lines, r.Line)
 		folded = append(folded, r.Folded)
 	}
@@ -72,7 +73,7 @@ func TestRowsSkipFolded(t *testing.T) {
 	require.Equal(t, []int{0, 2, 0, 0}, folded)
 
 	lines = nil
-	for r := range Rows(buf, nil, 4) {
+	for r := range (Layout{Buf: buf}).Rows(Pos{Line: 4}) {
 		lines = append(lines, r.Line)
 	}
 	require.Equal(t, []int{4, 5}, lines, "from top, no folds")
@@ -91,9 +92,11 @@ func TestCells(t *testing.T) {
 func TestScrollFolded(t *testing.T) {
 	ScrollOff = 0
 	defer func() { ScrollOff = 5 }()
+	buf := text.New([]byte(strings.Repeat("x\n", 20)))
 	f := &Folds{}
 	f.Add(Fold{Start: 1, End: 10})
+	l := Layout{Buf: buf, Folds: f}
 	// screen of 3 rows: lines 0, 1(fold), 11, 12...; cursor on 12 is the 4th
-	require.Equal(t, 1, ScrollFolded(0, 3, 12, f), "top goes down to line 1: rows 1, 11, 12")
-	require.Equal(t, 0, ScrollFolded(0, 3, 11, f), "11 is the third row: no scroll")
+	require.Equal(t, Pos{Line: 1}, l.Scroll(Pos{}, 3, Pos{Line: 12}), "top goes down to line 1: rows 1, 11, 12")
+	require.Equal(t, Pos{}, l.Scroll(Pos{}, 3, Pos{Line: 11}), "11 is the third row: no scroll")
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/ykoloch/kobza/internal/render"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/tree"
+	"github.com/ykoloch/kobza/internal/view"
 )
 
 // maxCount caps the count, like Helix: a held digit can't overflow it.
@@ -329,17 +330,23 @@ func (a *App) handleKey(ev *tcell.EventKey) (quit bool) {
 }
 
 // halfPage scrolls half the text area and takes the cursor along; no
-// further than the last line at the bottom of the screen.
+// further than the last row at the bottom of the screen.
 func (a *App) halfPage(down bool) {
 	half := max(a.height/2, 1)
+	l := a.layout()
+	top := l.Clamp(view.Pos{Line: a.top, Sub: a.topSub})
+	dir := -1
 	if down {
-		rows := a.folds.Visible(a.buf.LineCount()-1) + 1 // lines on the screen
-		a.top = a.folds.LineAt(min(a.folds.Visible(a.top)+half, max(rows-a.height, 0)))
-		a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(a.vertical(1), a.buf, r, half) })
-		return
+		dir = 1
+		top = l.Move(top, half)
+		if last := l.Move(l.Last(), -max(a.height-1, 0)); last.Before(top) {
+			top = last
+		}
+	} else {
+		top = l.Move(top, -half)
 	}
-	a.top = a.folds.LineAt(max(a.folds.Visible(a.top)-half, 0))
-	a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(a.vertical(-1), a.buf, r, half) })
+	a.top, a.topSub = top.Line, top.Sub
+	a.sel = a.sel.Transform(func(r text.Range) text.Range { return motion.Repeat(a.vertical(dir), a.buf, r, half) })
 }
 
 // change cuts the selections and starts typing in their place; the cut

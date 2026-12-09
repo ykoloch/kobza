@@ -326,20 +326,24 @@ func drawPane(scr tcell.Screen, u *ui, p pane) {
 	// the screen column where text starts with an empty separator
 	textLeft := left + signWidth + numLinesWidth + 1
 
+	wrap := st.Wrap
+	wrap.Width = TextWidth(width, left, buf.LineCount())
+	layout := view.Layout{Buf: buf, Folds: st.Folds, Wrap: wrap}
+
 	row, cursorY, cursorX := 0, 0, 0
-	for vr := range view.Rows(buf, st.Folds, top) {
+	for vr := range layout.Rows(view.Pos{Line: top, Sub: st.TopSub}) {
 		y := row
 		if y >= height {
 			break
 		}
 		n, line, lineStart := vr.Line, vr.Content, vr.Start
+		first := vr.Seg == 0 // a wrapped line's other rows have no number, no sign
 		row++
 
 		// the cursor's line gets a solid gutter (sign, number, separator)
 		// and a band across the text area up to the right edge
 		gutterStyle, lineBase := u.linenr, u.base
 		if n == cursorLineNumber && p.active {
-			cursorY = y
 			gutterStyle, lineBase = u.linenrSel, u.cursorline
 			for x := left; x < textLeft; x++ {
 				scr.SetContent(x, y, ' ', nil, gutterStyle)
@@ -349,34 +353,56 @@ func drawPane(scr tcell.Screen, u *ui, p pane) {
 			}
 		}
 
-		if sev, ok := st.Signs[n]; ok {
-			scr.SetContent(left, y, signGlyph(sev), nil, u.sign(sev, gutterStyle))
-		}
-		// the separator after the numbers carries the change bar
-		if kind, ok := st.Git[n]; ok {
-			glyph, style := u.diffMark(kind, gutterStyle)
-			scr.SetContent(textLeft-1, y, glyph, nil, style)
+		// the cursor is on this row: in its text, or in the cell after it
+		// when this is the line's last row
+		if p.active && cursor >= lineStart && (cursor < lineStart+len(line) || vr.Last && cursor == lineStart+len(line)) {
+			cursorY = y
 		}
 
-		// draw lines numbers: the distance counts the lines on the screen,
-		// folded ones not, so it is what 5j and 5k move by
-		shown := n + 1
-		if st.Relative && p.active && m != mode.Insert && n != cursorLineNumber {
-			shown = abs32(st.Folds.Visible(n) - st.Folds.Visible(cursorLineNumber))
-		}
-		num := fmt.Sprintf("%*d", numLinesWidth, shown)
-		for i, c := range num {
-			scr.SetContent(left+signWidth+i, y, c, nil, gutterStyle)
+		if first {
+			if sev, ok := st.Signs[n]; ok {
+				scr.SetContent(left, y, signGlyph(sev), nil, u.sign(sev, gutterStyle))
+			}
+			// the separator after the numbers carries the change bar
+			if kind, ok := st.Git[n]; ok {
+				glyph, style := u.diffMark(kind, gutterStyle)
+				scr.SetContent(textLeft-1, y, glyph, nil, style)
+			}
+
+			// draw lines numbers: the distance counts the lines on the screen,
+			// folded ones not, so it is what 5j and 5k move by
+			shown := n + 1
+			if st.Relative && p.active && m != mode.Insert && n != cursorLineNumber {
+				shown = abs32(st.Folds.Visible(n) - st.Folds.Visible(cursorLineNumber))
+			}
+			num := fmt.Sprintf("%*d", numLinesWidth, shown)
+			for i, c := range num {
+				scr.SetContent(left+signWidth+i, y, c, nil, gutterStyle)
+			}
+		} else {
+			// the wrapped row: the indicator, after the indent the line keeps
+			mark := u.base.Patch(u.scope("ui.virtual.wrap")).Tcell()
+			if n == cursorLineNumber && p.active {
+				mark = lineBase.Patch(u.scope("ui.virtual.wrap")).Tcell()
+			}
+			ix := textLeft + vr.Indent
+			for _, r := range st.Wrap.Indicator {
+				if ix >= textLeft+vr.X {
+					break
+				}
+				scr.SetContent(ix, y, r, nil, mark)
+				ix++
+			}
 		}
 
 		// inlay hints push the text after them to the right
-		x, shift := 0, 0
+		x, shift := vr.X, 0
 		hint := func(off int) {
 			for _, h := range st.Hints[off] {
 				shift += drawHint(scr, u, h, textLeft+x+shift, y, width, lineBase)
 			}
 		}
-		for c := range view.Cells(line) {
+		for c := range view.CellsFrom(line, vr.X) {
 			off := lineStart + c.Off
 			x = c.X
 			hint(off)
@@ -400,6 +426,9 @@ func drawPane(scr tcell.Screen, u *ui, p pane) {
 				scr.SetContent(c.X+shift+textLeft, y, c.Rune, nil, style)
 			}
 			x = c.End
+		}
+		if !vr.Last {
+			continue
 		}
 		hint(lineStart + len(line))
 
@@ -448,6 +477,13 @@ func drawPane(scr tcell.Screen, u *ui, p pane) {
 	if st.Menu != nil && m == mode.Insert {
 		drawMenu(scr, u, st.Menu, textLeft+cursorX, cursorY, width, height)
 	}
+}
+
+// TextWidth is the columns the text gets in a window paneW wide whose
+// gutter starts after left columns: what is left of the row after the
+// sign, the line numbers of a buffer of lines lines, and the blank.
+func TextWidth(paneW, left, lines int) int {
+	return paneW - left - signWidth - len(strconv.Itoa(lines)) - 1
 }
 
 // TextHeight is how many screen rows the text gets: all but the footer's,

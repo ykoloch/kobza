@@ -10,6 +10,7 @@ import (
 	"github.com/ykoloch/kobza/internal/selection"
 	"github.com/ykoloch/kobza/internal/text"
 	"github.com/ykoloch/kobza/internal/textobject"
+	"github.com/ykoloch/kobza/internal/view"
 )
 
 // pending values of the commands that wait for a char; not keys
@@ -234,20 +235,21 @@ func (a *App) gotoColumn(n int) {
 	})
 }
 
-// gotoRow is gt, gc, gb: the cursor to a screen row's line.
+// gotoRow is gt, gc, gb: the cursor to a screen row.
 func (a *App) gotoRow(row int) {
-	line := a.folds.LineAt(a.folds.Visible(a.top) + max(row, 0))
-	line = min(line, a.buf.LineCount()-1)
-	at := a.buf.Offset(line, 0)
-	a.sel = a.sel.Transform(func(r text.Range) text.Range {
-		return motion.VerticalTo(a.buf, text.Range{Anchor: at, Head: at}, line)
+	l := a.layout()
+	target := l.Move(l.Clamp(view.Pos{Line: a.top, Sub: a.topSub}), max(row, 0))
+	a.sel = a.sel.Transform(func(text.Range) text.Range {
+		return motion.VisualTo(l, text.Range{HasGoal: true}, target)
 	})
 }
 
-// alignView scrolls so the cursor's line is at the screen row.
+// alignView scrolls so the cursor's row is at the screen row.
 func (a *App) alignView(row int) {
-	v := a.folds.Visible(a.cursorLine())
-	a.top = a.folds.LineAt(max(v-row, 0))
+	l := a.layout()
+	cursorRow, _ := l.RowOf(a.sel.Primary().Cursor(a.buf))
+	top := l.Move(cursorRow, -row)
+	a.top, a.topSub = top.Line, top.Sub
 }
 
 // page scrolls a screenful, the cursor along.

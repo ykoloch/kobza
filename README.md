@@ -135,6 +135,12 @@ auto-save = { focus-lost = true, after-delay = { enable = true, timeout = 3000 }
 display-inlay-hints = true
 highlight-references = false
 
+[editor.soft-wrap]
+enable = false                  # long lines on several rows; `:toggle-soft-wrap`
+max-wrap = 20                   # a word up to this wide moves whole to the next row
+max-indent-retain = 40          # the indent a wrapped row keeps, at most
+wrap-indicator = "↪ "
+
 [[language]]
 name = "go"
 formatter = { command = "gofumpt" }

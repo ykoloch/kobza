@@ -126,6 +126,30 @@ func VerticalTo(buf *text.Buffer, r text.Range, target int) text.Range {
 	return text.Range{Anchor: offset, Head: offset, GoalCol: col, HasGoal: true}
 }
 
+// Visual is vertical for text on the screen: a row down or up, which for a
+// wrapped line is a part of it. The goal column is a column of the row.
+func Visual(l view.Layout, r text.Range, dir int) text.Range {
+	curs := r.Cursor(l.Buf)
+	pos, _ := l.RowOf(curs)
+	target, ok := l.Step(pos, dir)
+	if !ok {
+		return text.Range{Anchor: curs, Head: curs, GoalCol: r.GoalCol, HasGoal: r.HasGoal}
+	}
+	return VisualTo(l, r, target)
+}
+
+// VisualTo is Visual to a given row: for movement that skips rows, like
+// folded ones or a page.
+func VisualTo(l view.Layout, r text.Range, target view.Pos) text.Range {
+	_, x := l.RowOf(r.Cursor(l.Buf))
+	col := x
+	if r.HasGoal {
+		col = r.GoalCol
+	}
+	off := l.OffsetAt(target, col)
+	return text.Range{Anchor: off, Head: off, GoalCol: col, HasGoal: true}
+}
+
 // runeBefore returns the rune ending at offset and its width in bytes.
 // offset must be greater than 0.
 func runeBefore(buf *text.Buffer, offset int) (rune, int) {

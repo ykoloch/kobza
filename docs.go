@@ -23,6 +23,7 @@ type doc struct {
 	path        string
 	saved       int
 	top         int
+	topSub      int // the row of the top line, when it is wrapped
 	folds       view.Folds
 	insertSaved bool
 	// a practice buffer, like the tutorial: edits are never saved and never
@@ -48,7 +49,7 @@ func (a *App) ensureDocs() {
 func (a *App) stash() {
 	a.ensureDocs()
 	*a.docs[a.cur] = doc{
-		buf: a.buf, sel: a.sel, hist: a.hist, path: a.path, saved: a.saved, top: a.top, folds: a.folds,
+		buf: a.buf, sel: a.sel, hist: a.hist, path: a.path, saved: a.saved, top: a.top, topSub: a.topSub, folds: a.folds,
 		insertSaved: a.insertSaved,
 		practice:    a.practice,
 		syn:         a.syn,
@@ -58,7 +59,7 @@ func (a *App) stash() {
 
 // load makes d the live state.
 func (a *App) load(d *doc) {
-	a.buf, a.sel, a.hist, a.path, a.saved, a.top = d.buf, d.sel, d.hist, d.path, d.saved, d.top
+	a.buf, a.sel, a.hist, a.path, a.saved, a.top, a.topSub = d.buf, d.sel, d.hist, d.path, d.saved, d.top, d.topSub
 	a.folds = d.folds
 	a.insertSaved = d.insertSaved
 	a.practice = d.practice

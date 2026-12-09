@@ -33,6 +33,7 @@ type window struct {
 	doc *doc
 	sel text.Selection
 	top int
+	sub int // the row of the top line, when it is wrapped
 }
 
 // windowSet is the text area's windows. The zero value is one window with
@@ -85,7 +86,7 @@ func (a *App) ensureWindows() {
 	a.stash()
 	a.wins.tree = layout.New()
 	a.wins.active = 1
-	a.wins.byID = map[int]*window{1: {doc: a.docs[a.cur], sel: a.sel, top: a.top}}
+	a.wins.byID = map[int]*window{1: {doc: a.docs[a.cur], sel: a.sel, top: a.top, sub: a.topSub}}
 }
 
 // saveWindow writes the live state into the active window, which is
@@ -93,7 +94,7 @@ func (a *App) ensureWindows() {
 func (a *App) saveWindow() {
 	a.stash()
 	w := a.wins.byID[a.wins.active]
-	w.doc, w.sel, w.top = a.docs[a.cur], a.sel, a.top
+	w.doc, w.sel, w.top, w.sub = a.docs[a.cur], a.sel, a.top, a.topSub
 	a.watchWindows(w.doc.buf)
 }
 
@@ -110,6 +111,7 @@ func (a *App) enterWindow(id int) {
 	a.count, a.pending = 0, 0
 	a.sel = clampSelection(a.buf, w.sel)
 	a.top = min(max(w.top, 0), max(a.buf.LineCount()-1, 0))
+	a.topSub = w.sub
 }
 
 // focusWindow moves the cursor to window id.
@@ -135,7 +137,7 @@ func (a *App) splitWindow(axis layout.Axis) {
 			return
 		}
 	}
-	a.wins.byID[id] = &window{doc: here.doc, sel: here.sel, top: here.top}
+	a.wins.byID[id] = &window{doc: here.doc, sel: here.sel, top: here.top, sub: here.sub}
 	// same buffer, same cursor, same scroll: the live state is the new
 	// window's as it stands
 	a.wins.active = id
@@ -299,6 +301,7 @@ func (a *App) windowsView() *render.Windows {
 		st := render.Status{
 			Path: d.path, Modified: d.modified(), Folds: &d.folds,
 			Hints: a.hintsFor(d.buf), Signs: a.signsFor(d.path), Diags: a.diagSpansFor(d.buf, d.path),
+			Wrap: a.wrapOptions(),
 		}
 		if d == live {
 			st.Path, st.Modified, st.Folds, st.Spans = a.path, a.modified(), &a.folds, a.syn.spans
@@ -311,9 +314,11 @@ func (a *App) windowsView() *render.Windows {
 		}
 		st.Lang = lang.Detect(st.Path)
 		w.sel = clampSelection(d.buf, w.sel)
-		w.top = min(max(w.top, 0), max(d.buf.LineCount()-1, 0))
-		line, _ := d.buf.LineOf(w.sel.Primary().Cursor(d.buf))
-		w.top = view.ScrollFolded(w.top, max(rects[id].H-1, 0), line, st.Folds)
+		lay := a.layoutOf(d.buf, st.Folds, rects[id].W)
+		cursorRow, _ := lay.RowOf(w.sel.Primary().Cursor(d.buf))
+		top := lay.Scroll(view.Pos{Line: w.top, Sub: w.sub}, max(rects[id].H-1, 0), cursorRow)
+		w.top, w.sub = top.Line, top.Sub
+		st.TopSub = w.sub
 		others[id] = render.Pane{Buf: d.buf, Top: w.top, Sel: w.sel, Status: st}
 	}
 	return &render.Windows{Tree: a.wins.tree, Active: a.wins.active, Others: others}

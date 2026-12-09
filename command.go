@@ -63,6 +63,8 @@ func (a *App) runCommand(line string) (quit bool) {
 		a.reloadConfig()
 	case "set", "set-option":
 		a.setOption(args)
+	case "toggle-soft-wrap", "wrap":
+		a.cfg.Editor.SoftWrap.Enable = !a.cfg.Editor.SoftWrap.Enable
 	// o, open, e and edit open a file in place of this one
 	case "o", "open", "e", "edit":
 		if len(args) == 0 {
@@ -238,7 +240,7 @@ func (a *App) openTutor() {
 		a.switchTo(i)
 		old := a.buf
 		b := text.New(tutor.Text())
-		a.buf, a.sel, a.hist, a.saved, a.top = b, text.Single(text.Range{}), history.History{}, b.Version(), 0
+		a.buf, a.sel, a.hist, a.saved, a.top, a.topSub = b, text.Single(text.Range{}), history.History{}, b.Version(), 0, 0
 		a.folds = view.Folds{}
 		a.mode = mode.Normal
 		a.jumps.drop(old)
@@ -254,7 +256,7 @@ func (a *App) openTutor() {
 // the editor runs; the config file has the lasting one.
 func (a *App) setOption(args []string) {
 	if len(args) != 2 {
-		a.msg = message{text: "usage: :set line-number absolute|relative, :set tree-width <columns>", err: true}
+		a.msg = message{text: "usage: :set line-number absolute|relative, :set tree-width <columns>, :set soft-wrap on|off", err: true}
 		return
 	}
 	switch key, value := args[0], args[1]; key {
@@ -264,6 +266,13 @@ func (a *App) setOption(args []string) {
 			return
 		}
 		a.cfg.Editor.LineNumber = value
+	case "soft-wrap":
+		on, ok := map[string]bool{"on": true, "off": false, "true": true, "false": false}[value]
+		if !ok {
+			a.msg = message{text: "soft-wrap is on or off (or :toggle-soft-wrap)", err: true}
+			return
+		}
+		a.cfg.Editor.SoftWrap.Enable = on
 	case "tree-width":
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 0 {
@@ -272,6 +281,6 @@ func (a *App) setOption(args []string) {
 		}
 		a.cfg.Editor.FileTree.Width = n
 	default:
-		a.msg = message{text: "unknown option: " + key + " (there are line-number and tree-width)", err: true}
+		a.msg = message{text: "unknown option: " + key + " (there are line-number, tree-width and soft-wrap)", err: true}
 	}
 }

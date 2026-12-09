@@ -58,7 +58,11 @@ type Status struct {
 	// drawn inside the line that is not in the buffer
 	Hints map[int][]Hint
 	// Folds are the folded lines: hidden, with a note on the line above
-	Folds   *view.Folds
+	Folds *view.Folds
+	// Wrap is how long lines are broken; its Width is set per window. TopSub
+	// is the row of the top line the window starts at, when it is wrapped.
+	Wrap    view.Wrap
+	TopSub  int
 	Tabs    []Tab  // the open buffers; the bufferline shows when there are two
 	Cmdline string // typed after ':'; shown in command mode only
 	Prompt  string // the label before it; empty means ":"

@@ -101,6 +101,20 @@ type Editor struct {
 	AutoSaveRaw any      `toml:"auto-save"`
 	LSP         LSP      `toml:"lsp"`
 	FileTree    FileTree `toml:"file-tree"`
+	SoftWrap    SoftWrap `toml:"soft-wrap"`
+}
+
+// SoftWrap is the [editor.soft-wrap] table, Helix's: long lines are drawn
+// on several rows, the file is not changed.
+type SoftWrap struct {
+	Enable bool `toml:"enable"`
+	// a word of at most this many columns that doesn't fit goes whole to
+	// the next row; a longer one is cut at the edge
+	MaxWrap int `toml:"max-wrap"`
+	// the indent a wrapped row keeps, at most
+	MaxIndentRetain int `toml:"max-indent-retain"`
+	// drawn at the start of a wrapped row, after the indent
+	WrapIndicator string `toml:"wrap-indicator"`
 }
 
 // FileTree is the [editor.file-tree] table.
@@ -149,8 +163,11 @@ func (e Editor) AutoSave() AutoSave {
 // Default is what a missing config means.
 func Default() Config {
 	return Config{
-		Theme:  DefaultTheme,
-		Editor: Editor{Scrolloff: 5, AutoFormat: true, AutoCompletion: true, CompletionTriggerLen: 2, LSP: LSP{}},
+		Theme: DefaultTheme,
+		Editor: Editor{
+			Scrolloff: 5, AutoFormat: true, AutoCompletion: true, CompletionTriggerLen: 2, LSP: LSP{},
+			SoftWrap: SoftWrap{MaxWrap: 20, MaxIndentRetain: 40, WrapIndicator: "↪ "},
+		},
 	}
 }
 

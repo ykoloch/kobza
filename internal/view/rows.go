@@ -1,36 +1,22 @@
 package view
 
-import (
-	"iter"
+import "iter"
 
-	"github.com/ykoloch/kobza/internal/text"
-)
-
-// Row is a line of text on the screen.
+// Row is a row of text on the screen: a line, or a part of a wrapped one.
 type Row struct {
 	Line    int    // the buffer line
 	Start   int    // offset of its first byte
 	Content []byte // without the '\n'
+	// Seg is the row's place in its line, 0 for the first (and, unwrapped,
+	// the only) one; Last is the line's last row, the one the cell after
+	// the text and the fold's mark go on
+	Seg  int
+	Last bool
+	// where the text starts on the row: wrapped ones keep an Indent of
+	// blank and an indicator before it, up to column X
+	Indent, X int
 	// Folded is how many lines are hidden below this one in a fold
 	Folded int
-}
-
-// Rows yields the lines of buf from top down, the folded ones left out:
-// the one layout the screen, the scroll and the cursor all read.
-func Rows(buf *text.Buffer, f *Folds, top int) iter.Seq[Row] {
-	return func(yield func(Row) bool) {
-		for line := top; line < buf.LineCount(); {
-			row := Row{Line: line, Start: buf.Offset(line, 0), Content: buf.Line(line)}
-			next := f.Next(line)
-			if next > line+1 {
-				row.Folded = next - line - 1
-			}
-			if !yield(row) {
-				return
-			}
-			line = next
-		}
-	}
 }
 
 // Cell is a rune of a line and where it is drawn: columns X up to End,
@@ -43,9 +29,12 @@ type Cell struct {
 }
 
 // Cells yields the runes of a line with their columns.
-func Cells(content []byte) iter.Seq[Cell] {
+func Cells(content []byte) iter.Seq[Cell] { return CellsFrom(content, 0) }
+
+// CellsFrom is Cells for a row whose text starts at column x0.
+func CellsFrom(content []byte, x0 int) iter.Seq[Cell] {
 	return func(yield func(Cell) bool) {
-		x := 0
+		x := x0
 		for off, r := range string(content) {
 			end := RuneEnd(r, x)
 			if !yield(Cell{off, r, x, end}) {
@@ -63,10 +52,4 @@ func Width(content []byte) int {
 		x = RuneEnd(r, x)
 	}
 	return x
-}
-
-// ScrollFolded is Scroll for lines with folds: the margins count lines on
-// the screen, not hidden ones.
-func ScrollFolded(top, height, line int, f *Folds) int {
-	return f.LineAt(Scroll(f.Visible(top), height, f.Visible(line)))
 }

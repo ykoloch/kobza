@@ -327,6 +327,7 @@ func init() {
 		{name: ":write-quit", doc: "Write changes to disk and quit", typed: "wq"},
 		{name: ":quit", doc: "Close the window, or quit from the last one", typed: "quit"},
 		{name: ":quit!", doc: "Close the window, discarding unsaved changes", typed: "quit!"},
+		{name: ":toggle-soft-wrap", doc: "Draw long lines on several rows, or on one", typed: "toggle-soft-wrap"},
 		{name: ":tutor", doc: "Open the tutorial", typed: "tutor"},
 		{name: ":reload", doc: "Discard changes and reload from the source file", typed: "reload"},
 		{name: ":open", doc: "Open a file: :open <path>", run: func(a *App, _ int) {
