@@ -152,6 +152,7 @@ func (a *App) Init() {
 		log.Fatal(err)
 	}
 
+	quietWin32Input()
 	a.scr.EnableFocus()
 	view.ScrollOff = a.cfg.Editor.Scrolloff
 	if err = a.setTheme(a.cfg.Theme); err != nil {
