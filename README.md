@@ -13,7 +13,19 @@ graphical editors.
 
 *(Kobza is a Ukrainian stringed folk instrument.)*
 
-<!-- screenshot or GIF goes here -->
+![Kobza editing a Go file: select first, then act](docs/demo/demo.gif)
+
+What the recording does, step by step. Click the picture to see it full size.
+
+| Keys | What happens |
+|------|--------------|
+| `3w` `d` `u` | select three words, delete them, bring them back |
+| `mi"` `c` | select what is inside the quotes, change it |
+| `miw` `A-o` `A-o` `A-o` | the word, then the syntax node around it, three times, up to the body of the function |
+| `s` `names` `c` | select every match of a regex inside the selection, change all of them at once |
+| `]f` `z a` | select the next function, fold it |
+| `]g` | go to the next change since the last commit |
+| `Space /` `Space f` | search the whole project, open a file by a few letters |
 
 ## Why another modal editor
 
@@ -125,6 +137,10 @@ The language client starts the first of these that is on your `PATH`:
 | TOML | `taplo` |
 | YAML | `yaml-language-server` |
 | CSS, HTML | `vscode-css-language-server`, `vscode-html-language-server` |
+
+![Kobza editing a C file with the ao theme](docs/demo/demo-c.gif)
+
+The same keys on a C file, with `clangd` and the bundled `ao` theme.
 
 With a server running you get diagnostics, go to definition, references,
 hover, completion with snippets, inlay hints, rename, code actions, symbol

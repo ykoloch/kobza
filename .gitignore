@@ -13,3 +13,6 @@ zig-pkg/
 # Go
 /kobza
 dummy/
+
+# a cut for social networks, built by docs/demo/short.tape
+docs/demo/*.mp4
